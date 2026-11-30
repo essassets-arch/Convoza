@@ -80,26 +80,35 @@ function FeatureBox({
   isEven: boolean;
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
-  const [isVisible, setIsVisible] = useState(false);
+  const [isVisible, setIsVisible] = useState(true);
 
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setIsVisible(true);
-        }
-      },
-      {
-        threshold: 0.12,
-        rootMargin: '0px 0px -40px 0px',
-      }
-    );
-
-    if (cardRef.current) {
-      observer.observe(cardRef.current);
+    if (
+      typeof window === 'undefined' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
     }
 
-    return () => observer.disconnect();
+    const el = cardRef.current;
+    if (el && el.getBoundingClientRect().top > window.innerHeight) {
+      setIsVisible(false);
+      const observer = new IntersectionObserver(
+        ([entry]) => {
+          if (entry.isIntersecting) {
+            setIsVisible(true);
+            observer.disconnect();
+          }
+        },
+        {
+          threshold: 0.08,
+          rootMargin: '0px 0px -20px 0px',
+        }
+      );
+
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
   }, []);
 
   return (
@@ -108,7 +117,7 @@ function FeatureBox({
       className={`group relative rounded-[32px] sm:rounded-[40px] bg-gradient-to-br from-white via-slate-50/70 to-emerald-50/20 border border-slate-200/80 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.05),0_1px_3px_rgba(0,0,0,0.02)] hover:shadow-[0_30px_70px_-15px_rgba(18,140,126,0.12)] hover:border-emerald-500/40 p-8 sm:p-10 lg:p-12 overflow-hidden transform transition-all duration-700 ease-out ${
         isVisible
           ? 'opacity-100 translate-y-0 scale-100 blur-0'
-          : 'opacity-0 translate-y-16 scale-[0.97] blur-[1px]'
+          : 'opacity-95 translate-y-8 scale-[0.99]'
       }`}
     >
       {/* Decorative ambient radial glow */}

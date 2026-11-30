@@ -3,11 +3,13 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateContactDto, UpdateContactDto, CsvImportDto } from './dto/contact.dto';
 import { normalizeE164, validateContactInput } from '@convoza/validation';
+import { maskPhoneNumber, shouldMaskPhoneForRole } from '@convoza/configuration';
 import { ConsentStatus, ConsentSource } from '@convoza/shared-types';
 
 @Injectable()
@@ -25,6 +27,8 @@ export class ContactsService {
       tagId?: string;
       listId?: string;
       consentStatus?: string;
+      userRole?: string;
+      maskAgentPhones?: boolean;
     }
   ) {
     const page = Math.max(1, Number(query.page) || 1);
@@ -69,10 +73,12 @@ export class ContactsService {
       }),
     ]);
 
+    const mask = shouldMaskPhoneForRole(query.userRole, query.maskAgentPhones);
+
     return {
       items: contacts.map((c) => ({
         id: c.id,
-        phone: c.phone,
+        phone: mask ? maskPhoneNumber(c.phone) : c.phone,
         name: c.name,
         email: c.email,
         consentStatus: c.consentStatus,
@@ -92,7 +98,11 @@ export class ContactsService {
     };
   }
 
-  async getContactById(organizationId: string, id: string) {
+  async getContactById(
+    organizationId: string,
+    id: string,
+    opts?: { userRole?: string; maskAgentPhones?: boolean }
+  ) {
     const contact = await this.prisma.contact.findFirst({
       where: { id, organizationId },
       include: {
@@ -106,8 +116,11 @@ export class ContactsService {
       throw new NotFoundException('Contact not found');
     }
 
+    const mask = shouldMaskPhoneForRole(opts?.userRole, opts?.maskAgentPhones);
+
     return {
       ...contact,
+      phone: mask ? maskPhoneNumber(contact.phone) : contact.phone,
       tags: contact.tags.map((t) => t.tag),
       lists: contact.listMemberships.map((l) => l.contactList),
     };
@@ -373,7 +386,15 @@ export class ContactsService {
   /**
    * Export contacts to CSV format
    */
-  async exportContacts(organizationId: string) {
+  async exportContacts(
+    organizationId: string,
+    opts?: { userRole?: string; maskAgentPhones?: boolean }
+  ) {
+    if (shouldMaskPhoneForRole(opts?.userRole, opts?.maskAgentPhones)) {
+      throw new ForbiddenException(
+        'Phone Number Masking is active for Agent seats; bulk contact CSV export is restricted to Administrators.'
+      );
+    }
     const contacts = await this.prisma.contact.findMany({
       where: { organizationId },
       include: {

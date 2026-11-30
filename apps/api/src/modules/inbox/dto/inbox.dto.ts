@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, IsOptional, IsEnum } from 'class-validator';
+import { IsNotEmpty, IsString, IsOptional, IsEnum, IsBoolean, IsObject } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ConversationStatus, MessageType } from '@convoza/shared-types';
 
@@ -20,6 +20,15 @@ export class AddInternalNoteDto {
   @IsString()
   @IsNotEmpty()
   content!: string;
+}
+
+export class ToggleConversationBotDto {
+  @IsBoolean()
+  aiBotPaused!: boolean;
+
+  @IsOptional()
+  @IsString()
+  reason?: string;
 }
 
 export class InboxReplyDto {
@@ -44,6 +53,10 @@ export class InboxReplyDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  templateParameters?: Record<string, string>;
-}
+  templateParameters?: Record<string, any>;
 
+  @ApiPropertyOptional({ description: 'Interactive buttons, list menu, location request, or flow config' })
+  @IsOptional()
+  @IsObject()
+  interactive?: Record<string, any>;
+}

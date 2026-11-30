@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, IsOptional } from 'class-validator';
+import { IsNotEmpty, IsString, IsOptional, IsBoolean, IsArray } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class ManualConnectDto {
@@ -50,5 +50,48 @@ export class EmbeddedSignupCallbackDto {
   @IsOptional()
   @IsString()
   phoneNumberId?: string;
+
+  @ApiPropertyOptional({ description: 'Enable WhatsApp Coexistence (Mobile Business App + Cloud API)' })
+  @IsOptional()
+  @IsBoolean()
+  isCoexistence?: boolean;
+}
+
+export class EmbeddedSignupSessionDto {
+  @IsOptional()
+  @IsBoolean()
+  isCoexistence?: boolean;
+}
+
+export class UpdateBusinessProfileDto {
+  @IsOptional()
+  @IsString()
+  about?: string;
+
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @IsOptional()
+  @IsString()
+  address?: string;
+
+  @IsOptional()
+  @IsString()
+  email?: string;
+
+  @IsOptional()
+  @IsArray()
+  websites?: string[];
+
+  @IsOptional()
+  @IsString()
+  vertical?: string;
+}
+
+export class CreateQrCodeDto {
+  @IsString()
+  @IsNotEmpty()
+  prefilledMessage!: string;
 }
 

@@ -216,6 +216,24 @@ export const Navbar = () => {
               Pricing
             </Link>
             <Link
+              href="/integrations"
+              className="text-sm font-semibold text-slate-200 hover:text-emerald-400 transition-colors"
+            >
+              Integrations
+            </Link>
+            <Link
+              href="/tools"
+              className="text-sm font-semibold text-slate-200 hover:text-emerald-400 transition-colors"
+            >
+              Free Tools
+            </Link>
+            <Link
+              href="/compare"
+              className="text-sm font-semibold text-slate-200 hover:text-emerald-400 transition-colors"
+            >
+              Compare
+            </Link>
+            <Link
               href="/api-docs"
               className="text-sm font-semibold text-slate-200 hover:text-emerald-400 transition-colors"
             >
@@ -322,6 +340,27 @@ export const Navbar = () => {
             className="block px-3 py-2 text-base font-semibold text-slate-200 hover:bg-emerald-950/60 rounded-lg"
           >
             Pricing
+          </Link>
+          <Link
+            href="/integrations"
+            onClick={() => setMobileMenuOpen(false)}
+            className="block px-3 py-2 text-base font-semibold text-slate-200 hover:bg-emerald-950/60 rounded-lg"
+          >
+            Integrations
+          </Link>
+          <Link
+            href="/tools"
+            onClick={() => setMobileMenuOpen(false)}
+            className="block px-3 py-2 text-base font-semibold text-slate-200 hover:bg-emerald-950/60 rounded-lg"
+          >
+            Free Tools
+          </Link>
+          <Link
+            href="/compare"
+            onClick={() => setMobileMenuOpen(false)}
+            className="block px-3 py-2 text-base font-semibold text-slate-200 hover:bg-emerald-950/60 rounded-lg"
+          >
+            Compare
           </Link>
           <Link
             href="/api-docs"

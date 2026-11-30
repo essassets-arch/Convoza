@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Put,
   Delete,
   Body,
   Param,
@@ -15,6 +16,9 @@ import {
   ManualConnectDto,
   ValidateManualCredentialsDto,
   EmbeddedSignupCallbackDto,
+  EmbeddedSignupSessionDto,
+  UpdateBusinessProfileDto,
+  CreateQrCodeDto,
 } from './dto/whatsapp.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
@@ -53,9 +57,12 @@ export class WhatsAppController {
   @Post('embedded-signup/session')
   @UseGuards(RolesGuard)
   @Roles(UserRole.ORG_ADMIN, UserRole.ORG_OWNER)
-  @ApiOperation({ summary: 'Initiate Meta Embedded Signup session' })
-  async getEmbeddedSignupSession(@CurrentOrg() org: any) {
-    return this.whatsAppService.getEmbeddedSignupSession(org.id);
+  @ApiOperation({ summary: 'Initiate Meta Embedded Signup session (with optional Coexistence)' })
+  async getEmbeddedSignupSession(
+    @CurrentOrg() org: any,
+    @Body() dto?: EmbeddedSignupSessionDto
+  ) {
+    return this.whatsAppService.getEmbeddedSignupSession(org.id, dto?.isCoexistence);
   }
 
   @Post('embedded-signup/callback')
@@ -82,5 +89,52 @@ export class WhatsAppController {
   async disconnectAccount(@CurrentOrg() org: any, @Param('id') accountId: string) {
     return this.whatsAppService.disconnectAccount(org.id, accountId);
   }
-}
 
+  @Get('phones/:phoneId/profile')
+  @ApiOperation({ summary: 'Fetch official WhatsApp Business Profile for a phone number' })
+  async getBusinessProfile(@CurrentOrg() org: any, @Param('phoneId') phoneId: string) {
+    return this.whatsAppService.getBusinessProfile(org.id, phoneId);
+  }
+
+  @Put('phones/:phoneId/profile')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ORG_ADMIN, UserRole.ORG_OWNER, UserRole.MANAGER)
+  @ApiOperation({ summary: 'Update official WhatsApp Business Profile on Meta Cloud API' })
+  async updateBusinessProfile(
+    @CurrentOrg() org: any,
+    @Param('phoneId') phoneId: string,
+    @Body() dto: UpdateBusinessProfileDto
+  ) {
+    return this.whatsAppService.updateBusinessProfile(org.id, phoneId, dto);
+  }
+
+  @Get('phones/:phoneId/qr-codes')
+  @ApiOperation({ summary: 'List trackable WhatsApp QR codes & deep links for a phone number' })
+  async getQrCodes(@CurrentOrg() org: any, @Param('phoneId') phoneId: string) {
+    return this.whatsAppService.getQrCodes(org.id, phoneId);
+  }
+
+  @Post('phones/:phoneId/qr-codes')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ORG_ADMIN, UserRole.ORG_OWNER, UserRole.MANAGER)
+  @ApiOperation({ summary: 'Generate an official Meta trackable WhatsApp QR code link' })
+  async createQrCode(
+    @CurrentOrg() org: any,
+    @Param('phoneId') phoneId: string,
+    @Body() dto: CreateQrCodeDto
+  ) {
+    return this.whatsAppService.createQrCode(org.id, phoneId, dto);
+  }
+
+  @Delete('phones/:phoneId/qr-codes/:qrId')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ORG_ADMIN, UserRole.ORG_OWNER, UserRole.MANAGER)
+  @ApiOperation({ summary: 'Delete a WhatsApp QR code link' })
+  async deleteQrCode(
+    @CurrentOrg() org: any,
+    @Param('phoneId') phoneId: string,
+    @Param('qrId') qrId: string
+  ) {
+    return this.whatsAppService.deleteQrCode(org.id, phoneId, qrId);
+  }
+}

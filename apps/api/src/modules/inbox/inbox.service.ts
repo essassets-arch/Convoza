@@ -7,13 +7,21 @@ import {
 import axios from 'axios';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BillingService } from '../billing/billing.service';
+import { SpamShieldService } from '../../common/services/spam-shield.service';
 import { InboxGateway } from './inbox.gateway';
-import { decryptSecret, META_CONFIG, buildMetaMessagePayload } from '@convoza/configuration';
+import {
+  decryptSecret,
+  META_CONFIG,
+  buildMetaMessagePayload,
+  maskPhoneNumber,
+  shouldMaskPhoneForRole,
+} from '@convoza/configuration';
 import {
   AssignConversationDto,
   ResolveConversationDto,
   AddInternalNoteDto,
   InboxReplyDto,
+  ToggleConversationBotDto,
 } from './dto/inbox.dto';
 import {
   ConversationStatus,
@@ -32,7 +40,8 @@ export class InboxService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly gateway: InboxGateway,
-    private readonly billingService: BillingService
+    private readonly billingService: BillingService,
+    private readonly spamShield: SpamShieldService
   ) {}
 
   async getConversations(
@@ -43,6 +52,8 @@ export class InboxService {
       unreadOnly?: boolean;
       search?: string;
       currentUserId?: string;
+      userRole?: string;
+      maskAgentPhones?: boolean;
       page?: number;
       limit?: number;
     }
@@ -101,6 +112,7 @@ export class InboxService {
       }),
     ]);
 
+    const mask = shouldMaskPhoneForRole(query.userRole, query.maskAgentPhones);
     const enriched = items.map((c) => {
       const isWindowActive =
         c.customerWindowExpiresAt && new Date(c.customerWindowExpiresAt) > new Date();
@@ -110,6 +122,7 @@ export class InboxService {
         isWindowActive,
         contact: {
           ...c.contact,
+          phone: mask ? maskPhoneNumber(c.contact.phone) : c.contact.phone,
           tags: c.contact.tags.map((t) => t.tag),
         },
       };
@@ -126,7 +139,11 @@ export class InboxService {
     };
   }
 
-  async getConversationById(organizationId: string, id: string) {
+  async getConversationById(
+    organizationId: string,
+    id: string,
+    opts?: { userRole?: string; maskAgentPhones?: boolean }
+  ) {
     const conversation = await this.prisma.conversation.findFirst({
       where: { id, organizationId },
       include: {
@@ -168,11 +185,14 @@ export class InboxService {
       conversation.customerWindowExpiresAt &&
       new Date(conversation.customerWindowExpiresAt) > new Date();
 
+    const mask = shouldMaskPhoneForRole(opts?.userRole, opts?.maskAgentPhones);
+
     return {
       ...conversation,
       isWindowActive,
       contact: {
         ...conversation.contact,
+        phone: mask ? maskPhoneNumber(conversation.contact.phone) : conversation.contact.phone,
         tags: conversation.contact.tags.map((t) => t.tag),
       },
     };
@@ -290,6 +310,17 @@ export class InboxService {
 
     let liveWamid: string | undefined;
 
+    await this.spamShield.assertCleanContent({
+      organizationId,
+      userId,
+      source: 'MESSAGE',
+      textPayloads: [
+        dto.body || '',
+        dto.interactive?.bodyText || '',
+        dto.interactive?.headerText || '',
+      ],
+    });
+
     if (hasLiveMetaToken) {
       const metaPayload = buildMetaMessagePayload({
         recipientPhone: conversation.contact.phone,
@@ -301,6 +332,7 @@ export class InboxService {
         templateCategory: template?.category,
         templateComponents: (template?.components as any[]) || [],
         templateParameters: dto.templateParameters || null,
+        interactive: dto.interactive as any,
       });
 
       try {
@@ -498,7 +530,7 @@ export class InboxService {
       throw new NotFoundException('Conversation not found');
     }
 
-    return this.prisma.internalNote.create({
+      return this.prisma.internalNote.create({
       data: {
         conversationId,
         userId,
@@ -508,6 +540,30 @@ export class InboxService {
         user: { select: { id: true, name: true, avatarUrl: true } },
       },
     });
+  }
+
+  async toggleConversationBot(
+    organizationId: string,
+    conversationId: string,
+    dto: ToggleConversationBotDto
+  ) {
+    const conversation = await this.prisma.conversation.findFirst({
+      where: { id: conversationId, organizationId },
+    });
+    if (!conversation) {
+      throw new NotFoundException('Conversation not found');
+    }
+
+    const updated = await this.prisma.conversation.update({
+      where: { id: conversationId },
+      data: {
+        aiBotPaused: dto.aiBotPaused,
+        aiPausedReason: dto.aiBotPaused ? dto.reason || 'Paused by agent' : null,
+      },
+    });
+
+    this.gateway.broadcastConversationUpdate(organizationId, updated);
+    return updated;
   }
 }
 

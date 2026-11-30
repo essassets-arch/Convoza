@@ -142,3 +142,24 @@ export class AdminUpdatePlanDto {
   @IsNumber()
   campaignMonthlyLimit?: number;
 }
+
+export class AdminVerifySenderDto {
+  @ApiProperty({ example: true })
+  @IsBoolean()
+  isVerifiedSender!: boolean;
+
+  @ApiPropertyOptional({ example: 100 })
+  @IsOptional()
+  @IsNumber()
+  @Min(10)
+  dailyUnverifiedCap?: number;
+}
+
+export class SyncMetaCostsDto {
+  @ApiPropertyOptional({ example: 30 })
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  days?: number;
+}
+

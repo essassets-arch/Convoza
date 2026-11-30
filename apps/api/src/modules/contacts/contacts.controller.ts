@@ -16,7 +16,7 @@ import { ContactsService } from './contacts.service';
 import { CreateContactDto, UpdateContactDto, CsvImportDto } from './dto/contact.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
-import { CurrentOrg } from '../../common/decorators';
+import { CurrentOrg, CurrentMembership } from '../../common/decorators';
 
 @ApiTags('Contacts & Audience Management')
 @Controller('contacts')
@@ -35,6 +35,7 @@ export class ContactsController {
   @ApiQuery({ name: 'consentStatus', required: false })
   async getContacts(
     @CurrentOrg() org: any,
+    @CurrentMembership() membership: any,
     @Query('page') page?: number,
     @Query('limit') limit?: number,
     @Query('search') search?: string,
@@ -49,6 +50,8 @@ export class ContactsController {
       tagId,
       listId,
       consentStatus,
+      userRole: membership?.role,
+      maskAgentPhones: org.maskAgentPhones,
     });
   }
 
@@ -66,8 +69,14 @@ export class ContactsController {
 
   @Get('export')
   @ApiOperation({ summary: 'Export contacts to CSV file' })
-  async exportContacts(@CurrentOrg() org: any) {
-    return this.contactsService.exportContacts(org.id);
+  async exportContacts(
+    @CurrentOrg() org: any,
+    @CurrentMembership() membership: any
+  ) {
+    return this.contactsService.exportContacts(org.id, {
+      userRole: membership?.role,
+      maskAgentPhones: org.maskAgentPhones,
+    });
   }
 
   @Get('tags')
@@ -84,8 +93,15 @@ export class ContactsController {
 
   @Get(':id')
   @ApiOperation({ summary: 'Get details of a specific contact' })
-  async getContact(@CurrentOrg() org: any, @Param('id') id: string) {
-    return this.contactsService.getContactById(org.id, id);
+  async getContact(
+    @CurrentOrg() org: any,
+    @CurrentMembership() membership: any,
+    @Param('id') id: string
+  ) {
+    return this.contactsService.getContactById(org.id, id, {
+      userRole: membership?.role,
+      maskAgentPhones: org.maskAgentPhones,
+    });
   }
 
   @Patch(':id')

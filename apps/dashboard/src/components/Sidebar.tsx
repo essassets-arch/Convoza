@@ -18,6 +18,7 @@ import {
   CreditCard,
   Settings,
   ShieldCheck,
+  PhoneCall,
   X,
 } from 'lucide-react';
 
@@ -89,23 +90,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
     } catch {}
   }, [pathname]);
 
-  const navSections: { title: string; items: NavItem[] }[] = [
+  const navSections: { title: string; dividerBefore?: boolean; items: NavItem[] }[] = [
     {
-      title: 'OVERVIEW',
+      title: 'CORE',
       items: [
         { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-        {
-          name: 'WhatsApp Numbers',
-          href: '/dashboard/whatsapp',
-          icon: Smartphone,
-          badge: connectedCount > 0 ? `${connectedCount} Live` : undefined,
-          badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
-        },
-      ],
-    },
-    {
-      title: 'BROADCAST & INBOX',
-      items: [
         {
           name: 'Shared Team Inbox',
           href: '/dashboard/inbox',
@@ -125,22 +114,38 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
           name: 'Template Builder',
           href: '/dashboard/templates',
           icon: FileCode2,
-          badge: 'Meta Sync',
-          badgeColor: 'bg-blue-500/20 text-blue-300 border-blue-500/30',
         },
+      ],
+    },
+    {
+      title: 'MANAGEMENT',
+      items: [
         { name: 'Contacts & Lists', href: '/dashboard/contacts', icon: Users2 },
+        {
+          name: 'WhatsApp Numbers',
+          href: '/dashboard/whatsapp',
+          icon: Smartphone,
+          badge: connectedCount > 0 ? `${connectedCount} Live` : undefined,
+          badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
+        },
+        {
+          name: 'Voice Calls',
+          href: '/dashboard/calls',
+          icon: PhoneCall,
+        },
       ],
     },
     {
-      title: 'AUTOMATION & DATA',
+      title: 'INSIGHTS',
       items: [
-        { name: 'Automations & Bots', href: '/dashboard/automations', icon: Bot },
-        { name: 'Analytics & Reports', href: '/dashboard/analytics', icon: BarChart3 },
+        { name: 'Analytics & CTWA', href: '/dashboard/analytics', icon: BarChart3 },
       ],
     },
     {
-      title: 'ORGANIZATION',
+      title: 'SYSTEM',
+      dividerBefore: true,
       items: [
+        { name: 'AI & Automations', href: '/dashboard/automations', icon: Bot },
         {
           name: 'Billing & Quota',
           href: '/dashboard/billing',
@@ -148,7 +153,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
           badge: planTier || undefined,
           badgeColor: 'bg-purple-500/20 text-purple-300 border-purple-500/30',
         },
-        { name: 'Team & API Settings', href: '/dashboard/settings', icon: Settings },
+        { name: 'Team & Security', href: '/dashboard/settings', icon: Settings },
       ],
     },
   ];
@@ -204,14 +209,20 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
           </div>
 
           {/* Navigation Sections */}
-          <div className="p-3 space-y-6">
+          <div className="p-3 space-y-5">
             {navSections.map((section, idx) => (
-              <div key={idx} className="space-y-1">
+              <div
+                key={idx}
+                className={`space-y-1 ${section.dividerBefore ? 'pt-3 border-t border-slate-800/80' : ''}`}
+              >
                 <div className="px-3 pb-1 text-[10px] font-bold text-slate-500 tracking-wider">
                   {section.title}
                 </div>
                 {section.items.map((item) => {
-                  const isActive = pathname === item.href;
+                  const isActive =
+                    item.href === '/dashboard'
+                      ? pathname === '/dashboard'
+                      : pathname === item.href || pathname?.startsWith(`${item.href}/`);
                   const Icon = item.icon;
 
                   return (

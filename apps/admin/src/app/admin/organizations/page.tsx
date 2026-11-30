@@ -215,6 +215,25 @@ function OrganizationsContent() {
     }
   };
 
+  const handleToggleVerifySender = async (org: any) => {
+    const nextVerified = !org.isVerifiedSender;
+    try {
+      await adminFetch(`/admin/organizations/${org.id}/verify-sender`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isVerifiedSender: nextVerified }),
+      });
+      setBannerMsg({
+        type: 'success',
+        text: nextVerified
+          ? `Approved "${org.name}" as Verified Sender (trial recipient cap lifted).`
+          : `Reverted "${org.name}" to standard unverified trial cap.`,
+      });
+      await loadOrganizations();
+    } catch (err: any) {
+      setBannerMsg({ type: 'error', text: err.message || 'Failed to update sender trust status' });
+    }
+  };
+
   const handleSaveBilling = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!drawerOrgId) return;
@@ -534,9 +553,23 @@ function OrganizationsContent() {
                           )}
                         </div>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-[10px] bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 font-bold px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
-                          ACTIVE
-                        </span>
+                        <div className="space-y-1">
+                          <span className="inline-flex items-center gap-1 text-[10px] bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 font-bold px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                            ACTIVE
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleVerifySender(org)}
+                            className={`block text-[10px] font-bold px-2 py-0.5 rounded border cursor-pointer ${
+                              org.isVerifiedSender
+                                ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800'
+                                : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                            }`}
+                            title="Click to toggle Verified Sender status"
+                          >
+                            {org.isVerifiedSender ? '✓ Verified Sender' : `Trial Cap (${org.dailyUnverifiedCap || 100}/d)`}
+                          </button>
+                        </div>
                       )}
                     </td>
 

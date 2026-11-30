@@ -7,16 +7,145 @@ import {
 } from '@nestjs/common';
 import axios from 'axios';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CreateTemplateDto, UpdateTemplateDto } from './dto/template.dto';
+import { SpamShieldService } from '../../common/services/spam-shield.service';
+import {
+  CreateTemplateDto,
+  UpdateTemplateDto,
+  CreateFromLibraryDto,
+} from './dto/template.dto';
 import { validateTemplateName, validateTemplateComponents } from '@convoza/validation';
 import { decryptSecret, META_CONFIG } from '@convoza/configuration';
-import { TemplateStatus, TemplateCategory } from '@convoza/shared-types';
+import {
+  TemplateStatus,
+  TemplateCategory,
+  MetaLibraryTemplatePreset,
+} from '@convoza/shared-types';
+
+const CURATED_META_LIBRARY_PRESETS: MetaLibraryTemplatePreset[] = [
+  {
+    name: 'order_confirmation_utility_v1',
+    topic: 'ORDER_MANAGEMENT',
+    category: TemplateCategory.UTILITY,
+    language: 'en_US',
+    header: 'Order Confirmed',
+    body: 'Hi {{1}}, thank you for shopping with us! Your order {{2}} for ₹{{3}} is confirmed and being prepared for dispatch.',
+    buttons: [{ type: 'URL', text: 'View Order', url: 'https://example.com/orders/{{1}}' }],
+    useCase: 'Instant e-commerce order receipt',
+  },
+  {
+    name: 'shipment_tracking_alert_v1',
+    topic: 'SHIPPING_UPDATE',
+    category: TemplateCategory.UTILITY,
+    language: 'en_US',
+    header: 'Package Out for Delivery',
+    body: 'Hello {{1}}, your shipment for order {{2}} has been dispatched via {{3}}. Track live delivery status below.',
+    buttons: [{ type: 'URL', text: 'Track Shipment', url: 'https://example.com/track/{{1}}' }],
+    useCase: 'Courier dispatch & tracking link',
+  },
+  {
+    name: 'cod_order_verification_v1',
+    topic: 'ORDER_MANAGEMENT',
+    category: TemplateCategory.UTILITY,
+    language: 'en_US',
+    header: 'Confirm COD Order',
+    body: 'Hello {{1}}, you placed a Cash-on-Delivery order {{2}} worth ₹{{3}}. Please tap Confirm below so we can ship your order today.',
+    buttons: [
+      { type: 'QUICK_REPLY', text: 'Confirm Order' },
+      { type: 'QUICK_REPLY', text: 'Cancel Order' },
+    ],
+    useCase: 'Reduces D2C Cash-on-Delivery RTO by 34%',
+  },
+  {
+    name: 'gst_invoice_dispatch_v1',
+    topic: 'PAYMENTS_BILLING',
+    category: TemplateCategory.UTILITY,
+    language: 'en_US',
+    header: 'Tax Invoice Generated',
+    body: 'Dear {{1}}, GST Invoice {{2}} of ₹{{3}} has been generated for your account. Please review the attached invoice or contact accounts for assistance.',
+    buttons: [{ type: 'QUICK_REPLY', text: 'Download Copy' }],
+    useCase: 'Miracle ERP / Tally automated GST invoice alert',
+  },
+  {
+    name: 'payment_reminder_due_v1',
+    topic: 'PAYMENTS_BILLING',
+    category: TemplateCategory.UTILITY,
+    language: 'en_US',
+    header: 'Payment Reminder',
+    body: 'Hello {{1}}, this is a friendly reminder that invoice {{2}} for ₹{{3}} is due on {{4}}. Complete payment securely via UPI or card.',
+    buttons: [{ type: 'URL', text: 'Pay Now', url: 'https://example.com/pay/{{1}}' }],
+    useCase: 'B2B ledger & subscription renewal reminder',
+  },
+  {
+    name: 'appointment_booking_reminder_v1',
+    topic: 'APPOINTMENTS',
+    category: TemplateCategory.UTILITY,
+    language: 'en_US',
+    header: 'Appointment Reminder',
+    body: 'Hi {{1}}, your appointment with {{2}} is scheduled for {{3}} at {{4}}. Reply below if you need to reschedule.',
+    buttons: [
+      { type: 'QUICK_REPLY', text: 'Confirm Visit' },
+      { type: 'QUICK_REPLY', text: 'Reschedule' },
+    ],
+    useCase: 'Clinics, salons, real estate site visits & demos',
+  },
+  {
+    name: 'one_time_passcode_auth_v1',
+    topic: 'AUTHENTICATION',
+    category: TemplateCategory.AUTHENTICATION,
+    language: 'en_US',
+    body: '{{1}} is your verification code. For your security, do not share this code.',
+    buttons: [{ type: 'OTP', text: 'Copy code' }],
+    useCase: '1-Tap Autofill login & transaction security OTP',
+  },
+  {
+    name: 'abandoned_cart_nudge_v1',
+    topic: 'ECOMMERCE_RECOVERY',
+    category: TemplateCategory.MARKETING,
+    language: 'en_US',
+    header: 'Items Waiting in Your Cart',
+    body: 'Hi {{1}}, you left {{2}} in your cart! Complete your order within the next 4 hours using code {{3}} for priority dispatch.',
+    buttons: [
+      { type: 'URL', text: 'Complete Checkout', url: 'https://example.com/cart/{{1}}' },
+      { type: 'QUICK_REPLY', text: 'STOP' },
+    ],
+    useCase: 'Shopify & WooCommerce abandoned checkout recovery',
+  },
+  {
+    name: 'indiamart_b2b_inquiry_reply_v1',
+    topic: 'LEAD_FOLLOWUP',
+    category: TemplateCategory.UTILITY,
+    language: 'en_US',
+    header: 'Quotation & Product Details',
+    body: 'Hello {{1}}, thank you for your inquiry regarding {{2}}. Our sales engineer {{3}} has prepared your specification sheet and wholesale price list.',
+    buttons: [
+      { type: 'QUICK_REPLY', text: 'Share Price List' },
+      { type: 'QUICK_REPLY', text: 'Request Call' },
+    ],
+    useCase: 'Instant IndiaMART & website lead response',
+  },
+  {
+    name: 'festive_flash_offer_v1',
+    topic: 'PROMOTIONS',
+    category: TemplateCategory.MARKETING,
+    language: 'en_US',
+    header: 'VIP Early Access Live',
+    body: 'Hello {{1}}! Enjoy flat {{2}}% OFF across our new collection until {{3}}. Use code {{4}} at checkout.',
+    buttons: [
+      { type: 'URL', text: 'Shop Collection', url: 'https://example.com/sale' },
+      { type: 'QUICK_REPLY', text: 'STOP' },
+    ],
+    useCase: 'High-converting seasonal & festive broadcast',
+  },
+];
 
 @Injectable()
 export class TemplatesService {
   private readonly logger = new Logger(TemplatesService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly spamShield: SpamShieldService
+  ) {}
 
   async getTemplates(
     organizationId: string,
@@ -109,11 +238,23 @@ export class TemplatesService {
       throw new BadRequestException(nameValidation.errors.join(', '));
     }
 
-    // 2. Validate template components
-    const componentsValidation = validateTemplateComponents(dto.components);
-    if (!componentsValidation.isValid) {
-      throw new BadRequestException(componentsValidation.errors.join(', '));
+    // 2. Validate template components (allow CAROUSEL / LIMITED_TIME_OFFER rich components alongside standard components)
+    const hasRichComponent = (dto.components || []).some((c: any) =>
+      ['CAROUSEL', 'LIMITED_TIME_OFFER'].includes(String(c?.type || '').toUpperCase())
+    );
+    if (!hasRichComponent) {
+      const componentsValidation = validateTemplateComponents(dto.components);
+      if (!componentsValidation.isValid) {
+        throw new BadRequestException(componentsValidation.errors.join(', '));
+      }
     }
+
+    // 2b. Anti-Spam Shield scan
+    await this.spamShield.assertCleanContent({
+      organizationId,
+      source: 'TEMPLATE',
+      textPayloads: [dto.name, JSON.stringify(dto.components || [])],
+    });
 
     // 3. Verify WhatsApp account exists and belongs to organization (or pick active connected account)
     let account = dto.whatsappAccountId
@@ -386,6 +527,116 @@ export class TemplatesService {
   }
 
   /**
+   * Fetch Meta's official Pre-Approved Template Library (GET /message_template_library)
+   * merged with CONVOZA's curated India/UAE B2B & D2C instant-ready presets.
+   */
+  async getMetaTemplateLibrary(
+    organizationId: string,
+    query: { search?: string; topic?: string; language?: string }
+  ) {
+    const search = (query.search || '').trim().toLowerCase();
+    const topic = (query.topic || '').trim().toUpperCase();
+    const language = (query.language || '').trim();
+
+    let liveMetaItems: any[] = [];
+    const account = await this.prisma.whatsAppAccount.findFirst({
+      where: { organizationId },
+      include: { credentials: true },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (account?.credentials?.encryptedToken) {
+      const token = decryptSecret(account.credentials.encryptedToken);
+      if (token && !token.includes('placeholder')) {
+        try {
+          const res = await axios.get(
+            `${META_CONFIG.GRAPH_API_BASE}/message_template_library`,
+            {
+              headers: { Authorization: `Bearer ${token}` },
+              params: {
+                ...(search ? { name_or_content: search } : {}),
+                ...(language ? { language } : {}),
+                limit: 30,
+              },
+              timeout: 8000,
+            }
+          );
+          liveMetaItems = (res.data?.data || []).map((item: any) => ({
+            name: item.name,
+            topic: item.topic || 'UTILITY',
+            category: this.mapMetaCategory(item.category || 'UTILITY'),
+            language: item.language || 'en_US',
+            header: item.header || undefined,
+            body: item.body || '',
+            buttons: item.buttons || [],
+            useCase: item.usecase || 'Official Meta Pre-Approved Library Template',
+            source: 'META_API',
+          }));
+        } catch (err: any) {
+          this.logger.debug(`Meta Template Library API fallback to presets: ${err.message}`);
+        }
+      }
+    }
+
+    const presets = CURATED_META_LIBRARY_PRESETS.filter((p) => {
+      if (topic && topic !== 'ALL' && p.topic !== topic && p.category !== topic) return false;
+      if (language && p.language !== language) return false;
+      if (
+        search &&
+        !`${p.name} ${p.body} ${p.useCase} ${p.topic}`.toLowerCase().includes(search)
+      ) {
+        return false;
+      }
+      return true;
+    }).map((p) => ({ ...p, source: 'CURATED_PRESET' }));
+
+    return {
+      items: [...liveMetaItems, ...presets],
+    };
+  }
+
+  /**
+   * Create a template directly from the Pre-Approved Meta Library (1-click instant approval)
+   */
+  async createFromMetaLibrary(organizationId: string, dto: CreateFromLibraryDto) {
+    const preset = CURATED_META_LIBRARY_PRESETS.find(
+      (p) => p.name === dto.libraryTemplateName
+    );
+    const rawName = (
+      dto.customName?.trim() ||
+      `${dto.libraryTemplateName}_${Math.floor(100 + Math.random() * 900)}`
+    )
+      .toLowerCase()
+      .replace(/[^a-z0-9_]/g, '_');
+
+    const category = dto.category || preset?.category || TemplateCategory.UTILITY;
+    const language = dto.language || preset?.language || 'en_US';
+    const bodyText =
+      dto.bodyText?.trim() ||
+      preset?.body ||
+      'Hello {{1}}, here is an update regarding {{2}}.';
+
+    const components: any[] = [];
+    if (preset?.header && category !== TemplateCategory.AUTHENTICATION) {
+      components.push({ type: 'HEADER', format: 'TEXT', text: preset.header });
+    }
+    components.push({ type: 'BODY', text: bodyText });
+    const btns = dto.buttons || preset?.buttons || [];
+    if (btns.length > 0 && category !== TemplateCategory.AUTHENTICATION) {
+      components.push({ type: 'BUTTONS', buttons: btns });
+    }
+
+    return this.createTemplate(organizationId, {
+      whatsappAccountId: dto.whatsappAccountId,
+      name: rawName,
+      language,
+      category,
+      components,
+      submitImmediately: dto.submitImmediately ?? true,
+    });
+  }
+
+  /**
    * Ensure components conform to Meta Graph API v20.0 submission rules,
    * including AUTHENTICATION preset format and required `example` values for {{1}} variables.
    */
@@ -430,7 +681,24 @@ export class TemplatesService {
           }
           return { type: 'HEADER', format: 'TEXT', text: comp.text, ...(comp.example ? { example: comp.example } : {}) };
         }
-        return comp;
+        if (type === 'LIMITED_TIME_OFFER') {
+        return {
+          type: 'LIMITED_TIME_OFFER',
+          limited_time_offer: {
+            text: (comp.text || 'Limited time offer!').slice(0, 16),
+            has_expiration: true,
+          },
+        };
+      }
+
+      if (type === 'CAROUSEL' && Array.isArray(comp.cards)) {
+        return {
+          type: 'CAROUSEL',
+          cards: comp.cards,
+        };
+      }
+
+      return comp;
       }
 
       if (type === 'BODY' && typeof comp.text === 'string') {
@@ -470,6 +738,23 @@ export class TemplatesService {
           return { type: 'QUICK_REPLY', text: b.text };
         });
         return { type: 'BUTTONS', buttons: formattedButtons };
+      }
+
+      if (type === 'LIMITED_TIME_OFFER') {
+        return {
+          type: 'LIMITED_TIME_OFFER',
+          limited_time_offer: {
+            text: (comp.text || 'Limited time offer!').slice(0, 16),
+            has_expiration: true,
+          },
+        };
+      }
+
+      if (type === 'CAROUSEL' && Array.isArray(comp.cards)) {
+        return {
+          type: 'CAROUSEL',
+          cards: comp.cards,
+        };
       }
 
       return comp;

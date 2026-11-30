@@ -42,6 +42,12 @@ export default function SettingsPage() {
   const [timezone, setTimezone] = useState('Asia/Kolkata');
   const [gstin, setGstin] = useState('');
   const [billingAddress, setBillingAddress] = useState('');
+  const [maskAgentPhones, setMaskAgentPhones] = useState(false);
+  const [metaPixelId, setMetaPixelId] = useState('');
+  const [metaCapiToken, setMetaCapiToken] = useState('');
+  const [hasMetaCapiToken, setHasMetaCapiToken] = useState(false);
+  const [isVerifiedSender, setIsVerifiedSender] = useState(false);
+  const [dailyUnverifiedCap, setDailyUnverifiedCap] = useState(100);
   const [savingOrg, setSavingOrg] = useState(false);
 
   // Tab 3: Team & Seats State
@@ -101,6 +107,11 @@ export default function SettingsPage() {
           setTimezone(o.timezone || 'Asia/Kolkata');
           setGstin(o.gstin || '');
           setBillingAddress(o.billingAddress || '');
+          setMaskAgentPhones(Boolean(o.maskAgentPhones));
+          setMetaPixelId(o.metaPixelId || '');
+          setHasMetaCapiToken(Boolean(o.hasMetaCapiToken || o.encryptedMetaCapiToken));
+          setIsVerifiedSender(Boolean(o.isVerifiedSender || (o.gstin && o.gstin.length >= 10)));
+          setDailyUnverifiedCap(Number(o.dailyUnverifiedCap || 100));
         }
 
         if (memRes.status === 'fulfilled' && memRes.value) {
@@ -175,8 +186,12 @@ export default function SettingsPage() {
           timezone,
           gstin: gstin.trim(),
           billingAddress: billingAddress.trim(),
+          maskAgentPhones,
+          metaPixelId: metaPixelId.trim(),
+          ...(metaCapiToken.trim() ? { metaCapiToken: metaCapiToken.trim() } : {}),
         }),
       });
+      setMetaCapiToken('');
       if (updated?.name) {
         localStorage.setItem('convoza_org_name', updated.name);
       }
@@ -575,6 +590,69 @@ export default function SettingsPage() {
                 placeholder="Street, City, State, PIN Code, India"
                 className="w-full px-4 py-3 rounded-xl border border-slate-300 text-xs leading-relaxed shadow-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="text-xs font-black text-slate-900">
+                  Anti-Spam Sender Status &amp; DPDP Data Privacy
+                </div>
+                <span
+                  className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                    isVerifiedSender || gstin.trim().length >= 10
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : 'bg-amber-50 text-amber-800 border-amber-200'
+                  }`}
+                >
+                  {isVerifiedSender || gstin.trim().length >= 10
+                    ? 'Verified Sender • Full Meta Tier Unlocked'
+                    : `Trial Safeguard • ${dailyUnverifiedCap} Recipients / Day`}
+                </span>
+              </div>
+
+              <label className="flex items-start gap-3 cursor-pointer text-xs">
+                <input
+                  type="checkbox"
+                  checked={maskAgentPhones}
+                  onChange={(e) => setMaskAgentPhones(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 rounded border-slate-300 text-emerald-600"
+                />
+                <div>
+                  <span className="font-bold text-slate-900 block">
+                    Mask Customer Phone Numbers for AGENT &amp; VIEWER Seats
+                  </span>
+                  <span className="text-slate-500 text-[11px]">
+                    Enforces server-side REST + WebSocket masking (<code>+91 •••• ••1080</code>) and blocks CSV contact exports for non-manager roles.
+                  </span>
+                </div>
+              </label>
+
+              <div className="pt-3 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block font-bold uppercase text-slate-700 mb-1">
+                    Meta Pixel / Dataset ID (CTWA CAPI)
+                  </label>
+                  <input
+                    type="text"
+                    value={metaPixelId}
+                    onChange={(e) => setMetaPixelId(e.target.value)}
+                    placeholder="e.g. 129384756102938"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold uppercase text-slate-700 mb-1">
+                    Meta Conversions API Token {hasMetaCapiToken ? '(Saved)' : ''}
+                  </label>
+                  <input
+                    type="password"
+                    value={metaCapiToken}
+                    onChange={(e) => setMetaCapiToken(e.target.value)}
+                    placeholder={hasMetaCapiToken ? '••••••••••••' : 'EAAG...'}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-mono"
+                  />
+                </div>
+              </div>
             </div>
 
             <div className="pt-2">

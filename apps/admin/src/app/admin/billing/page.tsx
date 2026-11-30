@@ -72,6 +72,18 @@ export default function AdminBillingPage() {
   });
   const [savingGateway, setSavingGateway] = useState(false);
 
+  // Wave-2: Real Meta Cost + 18% GST Reconciliation & Platform Custom LLM Default
+  const [metaCostReport, setMetaCostReport] = useState<any | null>(null);
+  const [syncingMetaCosts, setSyncingMetaCosts] = useState(false);
+  const [llmForm, setLlmForm] = useState({
+    providerMode: 'OPENAI_COMPATIBLE',
+    endpointUrl: '',
+    modelName: 'convoza-llm-v1',
+    apiKey: '',
+    webhookSecret: '',
+  });
+  const [savingLlm, setSavingLlm] = useState(false);
+
   // Section 3: Plan Editor Modal
   const [editingPlan, setEditingPlan] = useState<any | null>(null);
   const [planForm, setPlanForm] = useState({
@@ -124,6 +136,17 @@ export default function AdminBillingPage() {
         razorpayKeyId: s.RAZORPAY_KEY_ID || '',
         razorpayKeySecret: s.RAZORPAY_KEY_SECRET || '',
       });
+
+      setLlmForm({
+        providerMode: s.PLATFORM_LLM_PROVIDER_MODE || 'OPENAI_COMPATIBLE',
+        endpointUrl: s.PLATFORM_LLM_ENDPOINT_URL || '',
+        modelName: s.PLATFORM_LLM_MODEL || 'convoza-llm-v1',
+        apiKey: s.PLATFORM_LLM_API_KEY || '',
+        webhookSecret: s.PLATFORM_LLM_WEBHOOK_SECRET || '',
+      });
+
+      const metaRes = await adminFetch<any>('/admin/billing/meta-costs?days=30').catch(() => null);
+      if (metaRes) setMetaCostReport(metaRes);
     } catch (err: any) {
       setError(err.message || 'Failed to load billing overview');
     } finally {
@@ -187,6 +210,51 @@ export default function AdminBillingPage() {
       setBanner({ type: 'error', text: err.message || 'Failed to update Razorpay settings' });
     } finally {
       setSavingGateway(false);
+    }
+  };
+
+  const handleSyncMetaCosts = async () => {
+    setSyncingMetaCosts(true);
+    try {
+      const synced = await adminFetch<any>('/admin/billing/sync-meta-costs', {
+        method: 'POST',
+        body: JSON.stringify({ days: 30 }),
+      });
+      setMetaCostReport(synced);
+      setBanner({
+        type: 'success',
+        text: 'Synchronized 30-day Meta pricing_analytics & 18% India GST liability!',
+      });
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err.message || 'Meta cost sync failed' });
+    } finally {
+      setSyncingMetaCosts(false);
+    }
+  };
+
+  const handleSavePlatformLlm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingLlm(true);
+    try {
+      await adminFetch('/admin/system/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          PLATFORM_LLM_PROVIDER_MODE: llmForm.providerMode,
+          PLATFORM_LLM_ENDPOINT_URL: llmForm.endpointUrl.trim(),
+          PLATFORM_LLM_MODEL: llmForm.modelName.trim(),
+          PLATFORM_LLM_API_KEY: llmForm.apiKey.trim(),
+          PLATFORM_LLM_WEBHOOK_SECRET: llmForm.webhookSecret.trim(),
+        }),
+      });
+      setBanner({
+        type: 'success',
+        text: 'Platform Default Custom LLM settings encrypted & saved!',
+      });
+      await loadBilling();
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err.message || 'Failed to save Platform Custom LLM' });
+    } finally {
+      setSavingLlm(false);
     }
   };
 
@@ -543,6 +611,151 @@ export default function AdminBillingPage() {
               {savingGateway ? 'Updating Gateway...' : 'Save Razorpay Credentials'}
             </button>
           </div>
+        </form>
+      </div>
+
+      {/* Wave-2: Real Meta Bill (pricing_analytics + 18% GST) & Platform Default Custom LLM */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <div className="xl:col-span-7 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-6 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <h2 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <IndianRupee className="w-4 h-4 text-emerald-600" />
+                <span>Real Meta Bill &amp; 18% India GST Reconciliation (30d)</span>
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Pulls official Meta WABA <code>pricing_analytics</code> + webhook ledger fallback in integer paise
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={syncingMetaCosts}
+              onClick={handleSyncMetaCosts}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncingMetaCosts ? 'animate-spin' : ''}`} />
+              <span>{syncingMetaCosts ? 'Syncing Meta...' : 'Sync Meta Bill'}</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+              <div className="text-[10px] font-bold uppercase text-slate-400">Meta Base Cost</div>
+              <div className="text-lg font-black text-slate-900 dark:text-white mt-1 font-mono">
+                {formatInr(metaCostReport?.summary?.totalMetaCostInr ?? 0)}
+              </div>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+              <div className="text-[10px] font-bold uppercase text-slate-400">18% India GST</div>
+              <div className="text-lg font-black text-amber-600 dark:text-amber-400 mt-1 font-mono">
+                {formatInr(metaCostReport?.summary?.totalGstInr ?? 0)}
+              </div>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-rose-50/70 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800">
+              <div className="text-[10px] font-bold uppercase text-rose-700 dark:text-rose-300">
+                Prepaid Liability
+              </div>
+              <div className="text-lg font-black text-rose-700 dark:text-rose-300 mt-1 font-mono">
+                {formatInr(metaCostReport?.summary?.prepaidLiabilityInr ?? 0)}
+              </div>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-sky-50/70 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800">
+              <div className="text-[10px] font-bold uppercase text-sky-700 dark:text-sky-300">
+                Direct Meta Card
+              </div>
+              <div className="text-lg font-black text-sky-700 dark:text-sky-300 mt-1 font-mono">
+                {formatInr(metaCostReport?.summary?.directMetaPassthroughInr ?? 0)}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <form
+          onSubmit={handleSavePlatformLlm}
+          className="xl:col-span-5 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-6 shadow-xs space-y-3 text-xs"
+        >
+          <div className="pb-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <h2 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-500" />
+              <span>Platform Default Custom LLM</span>
+            </h2>
+            <span className="text-[10px] font-mono text-slate-400">AES-256-GCM</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                Adapter Mode
+              </label>
+              <select
+                value={llmForm.providerMode}
+                onChange={(e) => setLlmForm({ ...llmForm, providerMode: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-bold"
+              >
+                <option value="OPENAI_COMPATIBLE">OpenAI-Compatible</option>
+                <option value="CUSTOM_WEBHOOK">Custom Signed Webhook</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                Model Name
+              </label>
+              <input
+                type="text"
+                value={llmForm.modelName}
+                onChange={(e) => setLlmForm({ ...llmForm, modelName: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+              HTTPS Endpoint URL
+            </label>
+            <input
+              type="url"
+              value={llmForm.endpointUrl}
+              onChange={(e) => setLlmForm({ ...llmForm, endpointUrl: e.target.value })}
+              placeholder="https://llm.emperorsmartsolutions.com/v1/chat/completions"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                Bearer API Key
+              </label>
+              <input
+                type="password"
+                value={llmForm.apiKey}
+                onChange={(e) => setLlmForm({ ...llmForm, apiKey: e.target.value })}
+                placeholder="sk-..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                Webhook Secret
+              </label>
+              <input
+                type="password"
+                value={llmForm.webhookSecret}
+                onChange={(e) => setLlmForm({ ...llmForm, webhookSecret: e.target.value })}
+                placeholder="whsec_..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={savingLlm}
+            className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer disabled:opacity-60"
+          >
+            {savingLlm ? 'Saving...' : 'Save Platform Default Custom LLM'}
+          </button>
         </form>
       </div>
 

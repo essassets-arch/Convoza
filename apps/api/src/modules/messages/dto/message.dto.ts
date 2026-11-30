@@ -54,5 +54,10 @@ export class SendIndividualMessageDto {
   @IsOptional()
   @IsString()
   idempotencyKey?: string;
+
+  @ApiPropertyOptional({ description: 'Interactive buttons, list menu, location request, or flow payload' })
+  @IsOptional()
+  @IsObject()
+  interactive?: Record<string, any>;
 }
 

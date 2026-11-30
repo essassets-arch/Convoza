@@ -5,14 +5,23 @@ import {
 } from '@nestjs/common';
 import * as os from 'os';
 import * as bcrypt from 'bcryptjs';
+import axios from 'axios';
 import { PrismaService } from '../../prisma/prisma.service';
+import { SpamShieldService } from '../../common/services/spam-shield.service';
 import {
   SuspendOrganizationDto,
   UpdateOrgBillingAdminDto,
   AdminWalletAdjustmentDto,
   AdminUpdateUserDto,
   AdminUpdatePlanDto,
+  AdminVerifySenderDto,
 } from './dto/admin.dto';
+import {
+  encryptSecret,
+  decryptSecret,
+  assertSafeExternalUrl,
+  META_CONFIG,
+} from '@convoza/configuration';
 import {
   SubscriptionStatus,
   MessageStatus,
@@ -23,7 +32,10 @@ import {
 
 @Injectable()
 export class AdminService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly spamShield: SpamShieldService
+  ) {}
 
   private getTelemetrySnapshot() {
     const totalMemMb = Math.round(os.totalmem() / 1024 / 1024);
@@ -783,9 +795,14 @@ export class AdminService {
       }),
     ]);
 
+    const secretKeys = new Set([
+      'RAZORPAY_KEY_SECRET',
+      'PLATFORM_LLM_API_KEY',
+      'PLATFORM_LLM_WEBHOOK_SECRET',
+    ]);
     const settings: Record<string, string> = {};
     for (const s of rawSettings) {
-      if (s.key === 'RAZORPAY_KEY_SECRET' && s.value) {
+      if (secretKeys.has(s.key) && s.value) {
         settings[s.key] = `••••••••${s.value.slice(-4)}`;
       } else {
         settings[s.key] = s.value;
@@ -850,15 +867,46 @@ export class AdminService {
       'DEFAULT_SELL_SERVICE_PAISE',
       'RAZORPAY_KEY_ID',
       'RAZORPAY_KEY_SECRET',
+      'SPAM_BLOCKED_KEYWORDS',
+      'SPAM_BLOCKED_DOMAINS',
+      'DEFAULT_TRIAL_DAILY_RECIPIENT_CAP',
+      'PLATFORM_LLM_PROVIDER_MODE',
+      'PLATFORM_LLM_ENDPOINT_URL',
+      'PLATFORM_LLM_MODEL',
+      'PLATFORM_LLM_API_KEY',
+      'PLATFORM_LLM_WEBHOOK_SECRET',
+    ]);
+
+    const encryptedAtRestKeys = new Set([
+      'PLATFORM_LLM_API_KEY',
+      'PLATFORM_LLM_WEBHOOK_SECRET',
+    ]);
+    const maskedSensitiveKeys = new Set([
+      'RAZORPAY_KEY_SECRET',
+      'PLATFORM_LLM_API_KEY',
+      'PLATFORM_LLM_WEBHOOK_SECRET',
     ]);
 
     for (const [key, val] of Object.entries(updates || {})) {
       if (!allowedKeys.has(key)) continue;
-      if (key === 'RAZORPAY_KEY_SECRET' && String(val).startsWith('••••')) continue;
+      const trimmed = String(val ?? '').trim();
+      if (maskedSensitiveKeys.has(key) && trimmed.startsWith('••••')) continue;
+
+      if (key === 'PLATFORM_LLM_ENDPOINT_URL' && trimmed) {
+        try {
+          assertSafeExternalUrl(trimmed);
+        } catch (err: any) {
+          throw new BadRequestException(err.message);
+        }
+      }
+
+      const storedValue =
+        encryptedAtRestKeys.has(key) && trimmed ? encryptSecret(trimmed) : trimmed;
+
       await this.prisma.systemSetting.upsert({
         where: { key },
-        create: { key, value: String(val).trim() },
-        update: { value: String(val).trim() },
+        create: { key, value: storedValue },
+        update: { value: storedValue },
       });
     }
 
@@ -867,11 +915,330 @@ export class AdminService {
         userId: adminUserId,
         action: 'UPDATE_SYSTEM_SETTINGS',
         resource: 'SystemSetting',
-        metadata: { updatedKeys: Object.keys(updates || {}).filter((k) => k !== 'RAZORPAY_KEY_SECRET') },
+        metadata: {
+          updatedKeys: Object.keys(updates || {}).filter((k) => !maskedSensitiveKeys.has(k)),
+        },
       },
     });
 
     return { updated: true };
+  }
+
+  async verifyOrganizationSender(id: string, dto: AdminVerifySenderDto, adminUserId: string) {
+    const org = await this.prisma.organization.findUnique({ where: { id } });
+    if (!org) throw new NotFoundException('Organization not found');
+
+    const updated = await this.prisma.organization.update({
+      where: { id },
+      data: {
+        isVerifiedSender: dto.isVerifiedSender,
+        ...(dto.dailyUnverifiedCap !== undefined && {
+          dailyUnverifiedCap: Math.max(10, Math.round(dto.dailyUnverifiedCap)),
+        }),
+      },
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        organizationId: id,
+        userId: adminUserId,
+        action: dto.isVerifiedSender ? 'VERIFY_SENDER_APPROVED' : 'VERIFY_SENDER_REVOKED',
+        resource: 'Organization',
+        resourceId: id,
+        metadata: dto as any,
+      },
+    });
+
+    return updated;
+  }
+
+  async getSpamIncidentsOverview() {
+    const [policy, incidents] = await Promise.all([
+      this.spamShield.getPolicyConfig(),
+      this.prisma.spamIncidentLog.findMany({
+        take: 100,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          organization: { select: { id: true, name: true, slug: true, isVerifiedSender: true } },
+        },
+      }),
+    ]);
+
+    return {
+      incidents,
+      blockedKeywords: policy.keywords,
+      blockedDomains: policy.domains,
+      rawKeywords: policy.rawKeywords,
+      rawDomains: policy.rawDomains,
+      trialDailyCap: policy.trialDailyCap,
+    };
+  }
+
+  async syncMetaCosts(days = 30, adminUserId?: string) {
+    const safeDays = Math.min(90, Math.max(1, Math.round(days)));
+    const now = new Date();
+    const startDate = new Date(now.getTime() - safeDays * 86400_000);
+    const startUnix = Math.floor(startDate.getTime() / 1000);
+    const endUnix = Math.floor(now.getTime() / 1000);
+
+    const gstSetting = await this.prisma.systemSetting.findUnique({
+      where: { key: 'GST_PERCENT' },
+    });
+    const gstPercent = Math.max(0, Number(gstSetting?.value || 18));
+
+    const accounts = await this.prisma.whatsAppAccount.findMany({
+      include: {
+        credentials: true,
+        phoneNumbers: { select: { phoneNumberId: true } },
+      },
+    });
+
+    let syncedFromGraphApi = 0;
+    let syncedFromLedger = 0;
+
+    for (const acc of accounts) {
+      const encryptedToken = acc.credentials?.encryptedToken;
+      const decryptedToken = encryptedToken ? decryptSecret(encryptedToken) : '';
+      const hasLiveToken =
+        Boolean(decryptedToken) &&
+        !decryptedToken.includes('placeholder') &&
+        !decryptedToken.includes('MetaPermanentToken');
+
+      let graphSucceeded = false;
+
+      if (hasLiveToken && acc.wabaId) {
+        try {
+          const res = await axios.get(`${META_CONFIG.GRAPH_API_BASE}/${acc.wabaId}`, {
+            params: {
+              fields: `pricing_analytics.start(${startUnix}).end(${endUnix}).granularity(DAILY).dimensions(["PRICING_CATEGORY","COUNTRY"])`,
+            },
+            headers: { Authorization: `Bearer ${decryptedToken}` },
+            timeout: 12000,
+          });
+
+          const points: any[] =
+            res.data?.pricing_analytics?.data?.[0]?.data_points ||
+            res.data?.pricing_analytics?.data_points ||
+            [];
+
+          if (Array.isArray(points) && points.length > 0) {
+            for (const pt of points) {
+              const periodDate = pt.start ? new Date(Number(pt.start) * 1000) : new Date();
+              periodDate.setUTCHours(0, 0, 0, 0);
+              const category = String(pt.pricing_category || 'UTILITY').toUpperCase();
+              const countryCode = String(pt.country || 'IN').toUpperCase();
+              const volume = Math.max(0, Math.round(Number(pt.volume || 0)));
+              const costMajor = Number(pt.cost || 0);
+              const metaCostPaise = Math.max(0, Math.round(costMajor * 100));
+              const gstPaise = Math.round((metaCostPaise * gstPercent) / 100);
+              const totalWithGstPaise = metaCostPaise + gstPaise;
+
+              await this.prisma.metaCostSnapshot.upsert({
+                where: {
+                  wabaId_periodDate_category_countryCode: {
+                    wabaId: acc.wabaId,
+                    periodDate,
+                    category,
+                    countryCode,
+                  },
+                },
+                create: {
+                  organizationId: acc.organizationId,
+                  whatsappAccountId: acc.id,
+                  wabaId: acc.wabaId,
+                  periodDate,
+                  category,
+                  countryCode,
+                  volume,
+                  metaCostPaise,
+                  gstPaise,
+                  totalWithGstPaise,
+                  currency: 'INR',
+                },
+                update: {
+                  volume,
+                  metaCostPaise,
+                  gstPaise,
+                  totalWithGstPaise,
+                  syncedAt: new Date(),
+                },
+              });
+              syncedFromGraphApi += 1;
+            }
+            graphSucceeded = true;
+          }
+        } catch {
+          // Gracefully fall back to local webhook message ledger reconciliation
+        }
+      }
+
+      if (!graphSucceeded) {
+        const phoneIds = acc.phoneNumbers.map((p) => p.phoneNumberId);
+        if (phoneIds.length === 0) continue;
+
+        const outboundMsgs = await this.prisma.message.findMany({
+          where: {
+            organizationId: acc.organizationId,
+            phoneNumberId: { in: phoneIds },
+            direction: MessageDirection.OUTBOUND,
+            createdAt: { gte: startDate },
+          },
+          select: {
+            createdAt: true,
+            billingCategory: true,
+            metaCostPaise: true,
+          },
+        });
+
+        const bucketMap = new Map<string, { date: Date; category: string; volume: number; metaPaise: number }>();
+        for (const m of outboundMsgs) {
+          const d = new Date(m.createdAt);
+          d.setUTCHours(0, 0, 0, 0);
+          const cat = String(m.billingCategory || 'SERVICE').toUpperCase();
+          const key = `${d.toISOString()}|${cat}`;
+          const cur = bucketMap.get(key) || { date: d, category: cat, volume: 0, metaPaise: 0 };
+          cur.volume += 1;
+          cur.metaPaise += m.metaCostPaise || 0;
+          bucketMap.set(key, cur);
+        }
+
+        for (const b of bucketMap.values()) {
+          const gstPaise = Math.round((b.metaPaise * gstPercent) / 100);
+          const totalWithGstPaise = b.metaPaise + gstPaise;
+          await this.prisma.metaCostSnapshot.upsert({
+            where: {
+              wabaId_periodDate_category_countryCode: {
+                wabaId: acc.wabaId,
+                periodDate: b.date,
+                category: b.category,
+                countryCode: 'IN',
+              },
+            },
+            create: {
+              organizationId: acc.organizationId,
+              whatsappAccountId: acc.id,
+              wabaId: acc.wabaId,
+              periodDate: b.date,
+              category: b.category,
+              countryCode: 'IN',
+              volume: b.volume,
+              metaCostPaise: b.metaPaise,
+              gstPaise,
+              totalWithGstPaise,
+              currency: 'INR',
+            },
+            update: {
+              volume: b.volume,
+              metaCostPaise: b.metaPaise,
+              gstPaise,
+              totalWithGstPaise,
+              syncedAt: new Date(),
+            },
+          });
+          syncedFromLedger += 1;
+        }
+      }
+    }
+
+    if (adminUserId) {
+      await this.prisma.auditLog.create({
+        data: {
+          userId: adminUserId,
+          action: 'SYNC_META_COSTS',
+          resource: 'MetaCostSnapshot',
+          metadata: { days: safeDays, syncedFromGraphApi, syncedFromLedger },
+        },
+      });
+    }
+
+    return this.getMetaCostReconciliation(safeDays);
+  }
+
+  async getMetaCostReconciliation(days = 30) {
+    const safeDays = Math.min(90, Math.max(1, Math.round(days)));
+    const startDate = new Date(Date.now() - safeDays * 86400_000);
+
+    const [gstSetting, snapshots] = await Promise.all([
+      this.prisma.systemSetting.findUnique({ where: { key: 'GST_PERCENT' } }),
+      this.prisma.metaCostSnapshot.findMany({
+        where: { periodDate: { gte: startDate } },
+        orderBy: { periodDate: 'desc' },
+        include: {
+          organization: {
+            select: { id: true, name: true, slug: true, billingMode: true },
+          },
+        },
+      }),
+    ]);
+
+    const gstPercent = Math.max(0, Number(gstSetting?.value || 18));
+    let totalMetaCostPaise = 0;
+    let totalGstPaise = 0;
+    let totalWithGstPaise = 0;
+    let prepaidLiabilityPaise = 0;
+    let directMetaPassthroughPaise = 0;
+
+    const orgBreakdownMap = new Map<
+      string,
+      {
+        organizationId: string;
+        organizationName: string;
+        billingMode: string;
+        volume: number;
+        metaCostPaise: number;
+        gstPaise: number;
+        totalWithGstPaise: number;
+      }
+    >();
+
+    for (const s of snapshots) {
+      totalMetaCostPaise += s.metaCostPaise;
+      totalGstPaise += s.gstPaise;
+      totalWithGstPaise += s.totalWithGstPaise;
+
+      if (s.organization.billingMode === 'PREPAID_WALLET') {
+        prepaidLiabilityPaise += s.totalWithGstPaise;
+      } else {
+        directMetaPassthroughPaise += s.totalWithGstPaise;
+      }
+
+      const cur = orgBreakdownMap.get(s.organizationId) || {
+        organizationId: s.organizationId,
+        organizationName: s.organization.name,
+        billingMode: s.organization.billingMode,
+        volume: 0,
+        metaCostPaise: 0,
+        gstPaise: 0,
+        totalWithGstPaise: 0,
+      };
+      cur.volume += s.volume;
+      cur.metaCostPaise += s.metaCostPaise;
+      cur.gstPaise += s.gstPaise;
+      cur.totalWithGstPaise += s.totalWithGstPaise;
+      orgBreakdownMap.set(s.organizationId, cur);
+    }
+
+    return {
+      days: safeDays,
+      gstPercent,
+      summary: {
+        totalMetaCostPaise,
+        totalGstPaise,
+        totalWithGstPaise,
+        totalMetaCostInr: Number((totalMetaCostPaise / 100).toFixed(2)),
+        totalGstInr: Number((totalGstPaise / 100).toFixed(2)),
+        totalWithGstInr: Number((totalWithGstPaise / 100).toFixed(2)),
+        prepaidLiabilityInr: Number((prepaidLiabilityPaise / 100).toFixed(2)),
+        directMetaPassthroughInr: Number((directMetaPassthroughPaise / 100).toFixed(2)),
+      },
+      byOrganization: Array.from(orgBreakdownMap.values()).map((o) => ({
+        ...o,
+        metaCostInr: Number((o.metaCostPaise / 100).toFixed(2)),
+        gstInr: Number((o.gstPaise / 100).toFixed(2)),
+        totalWithGstInr: Number((o.totalWithGstPaise / 100).toFixed(2)),
+      })),
+      snapshots: snapshots.slice(0, 120),
+    };
   }
 
   async getSystemHealth(jobStatus?: string) {

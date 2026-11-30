@@ -13,9 +13,18 @@ import {
   Loader2,
   AlertCircle,
   RefreshCw,
+  BookOpen,
+  Plug,
+  Send,
+  Copy,
+  Check,
+  Eye,
+  EyeOff,
+  Play,
 } from 'lucide-react';
 import { apiFetch } from '../../../lib/api';
 
+type StudioSectionTab = 'flows' | 'ai-agent' | 'knowledge' | 'connectors';
 type ValidTrigger = 'KEYWORD_DETECTED' | 'INCOMING_MESSAGE' | 'NEW_CONTACT';
 type ValidActionType = 'SEND_TEXT_MESSAGE' | 'ADD_TAG' | 'ASSIGN_AGENT' | 'RESOLVE_CONVERSATION';
 
@@ -31,6 +40,39 @@ interface AutomationRuleItem {
   _count?: { executions: number };
   createdAt: string;
 }
+
+const CONNECTOR_PROVIDERS = [
+  {
+    id: 'SHOPIFY',
+    label: 'Shopify Store',
+    hint: 'Abandoned Cart recovery, Order Confirmation & 1-tap COD verification buttons',
+  },
+  {
+    id: 'WOOCOMMERCE',
+    label: 'WooCommerce',
+    hint: 'WordPress WooCommerce order status & Cash-on-Delivery confirmation alerts',
+  },
+  {
+    id: 'MIRACLE_ERP',
+    label: 'Miracle Accounting ERP',
+    hint: 'Automatic GST Invoice PDF & ledger payment reminder dispatch for Indian SMEs',
+  },
+  {
+    id: 'INDIAMART',
+    label: 'IndiaMART Lead Sync',
+    hint: 'Instant WhatsApp greeting & CRM capture when a new buyer inquiry arrives',
+  },
+  {
+    id: 'RAZORPAY',
+    label: 'Razorpay Payments',
+    hint: 'Instant payment receipt & invoice confirmation on payment.captured webhooks',
+  },
+  {
+    id: 'CUSTOM_WEBHOOK',
+    label: 'Custom CRM / ERP Webhook',
+    hint: 'Generic JSON webhook endpoint for Tally, Zoho, LeadSquared, or custom apps',
+  },
+] as const;
 
 function summarizeConditions(rule: AutomationRuleItem): string {
   if (rule.trigger === 'INCOMING_MESSAGE') return 'Every inbound customer WhatsApp message';
@@ -56,6 +98,7 @@ function summarizeActions(rule: AutomationRuleItem): string {
 }
 
 export default function AutomationsPage() {
+  const [sectionTab, setSectionTab] = useState<StudioSectionTab>('flows');
   const [rules, setRules] = useState<AutomationRuleItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -73,40 +116,129 @@ export default function AutomationsPage() {
   const [alsoAddTag, setAlsoAddTag] = useState('');
   const [isCreating, setIsCreating] = useState(false);
 
+  // Tab 2: Custom LLM AI Chatbot State
+  const [aiEnabled, setAiEnabled] = useState(false);
+  const [aiProviderMode, setAiProviderMode] = useState<
+    'PLATFORM_DEFAULT' | 'OPENAI_COMPATIBLE' | 'CUSTOM_WEBHOOK'
+  >('PLATFORM_DEFAULT');
+  const [aiEndpointUrl, setAiEndpointUrl] = useState('');
+  const [aiApiKey, setAiApiKey] = useState('');
+  const [aiHasApiKey, setAiHasApiKey] = useState(false);
+  const [showAiApiKey, setShowAiApiKey] = useState(false);
+  const [aiWebhookSecret, setAiWebhookSecret] = useState('');
+  const [aiHasWebhookSecret, setAiHasWebhookSecret] = useState(false);
+  const [showAiSecret, setShowAiSecret] = useState(false);
+  const [aiModelName, setAiModelName] = useState('convoza-llm-v1');
+  const [aiTemperature, setAiTemperature] = useState(0.3);
+  const [aiSystemPrompt, setAiSystemPrompt] = useState(
+    'You are a helpful, concise WhatsApp business assistant. Answer accurately using the provided knowledge base. If unsure or the user asks for a human, escalate politely.'
+  );
+  const [aiHandoffKeywords, setAiHandoffKeywords] = useState(
+    'human, agent, support person, call me, manager'
+  );
+  const [aiHandoffMessage, setAiHandoffMessage] = useState(
+    'Connecting you with a specialist on our team right away.'
+  );
+  const [aiTotalReplies, setAiTotalReplies] = useState(0);
+  const [savingAi, setSavingAi] = useState(false);
+
+  // AI Sandbox Test State
+  const [testPrompt, setTestPrompt] = useState('What are your pricing plans and GST invoice options?');
+  const [testingAi, setTestingAi] = useState(false);
+  const [testResponse, setTestResponse] = useState<any | null>(null);
+
+  // Tab 3: Knowledge Base Snippets State
+  const [snippets, setSnippets] = useState<any[]>([]);
+  const [kbTitle, setKbTitle] = useState('');
+  const [kbCategory, setKbCategory] = useState('FAQ');
+  const [kbContent, setKbContent] = useState('');
+  const [addingKb, setAddingKb] = useState(false);
+
+  // Tab 4: Store & ERP Connectors State
+  const [connectors, setConnectors] = useState<any[]>([]);
+  const [phones, setPhones] = useState<any[]>([]);
+  const [showConnectorModal, setShowConnectorModal] = useState(false);
+  const [connProvider, setConnProvider] = useState<string>('SHOPIFY');
+  const [connName, setConnName] = useState('Primary Shopify Store');
+  const [connPhoneId, setConnPhoneId] = useState('');
+  const [connSecret, setConnSecret] = useState('');
+  const [showConnSecret, setShowConnSecret] = useState(false);
+  const [creatingConnector, setCreatingConnector] = useState(false);
+  const [testingConnectorId, setTestingConnectorId] = useState<string | null>(null);
+  const [copiedTokenId, setCopiedTokenId] = useState<string | null>(null);
+
   const [message, setMessage] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const loadRules = useCallback(async () => {
+  const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('convoza_access_token') : null;
+      const token =
+        typeof window !== 'undefined' ? localStorage.getItem('convoza_access_token') : null;
       if (!token) {
         setLoading(false);
         return;
       }
-      const res = await apiFetch<AutomationRuleItem[]>('/automations');
-      if (Array.isArray(res)) {
-        setRules(res);
+
+      const [rulesRes, aiRes, kbRes, connRes, accRes] = await Promise.allSettled([
+        apiFetch<AutomationRuleItem[]>('/automations'),
+        apiFetch<any>('/ai-agent/config'),
+        apiFetch<any[]>('/ai-agent/knowledge'),
+        apiFetch<any[]>('/connectors'),
+        apiFetch<any[]>('/whatsapp/accounts'),
+      ]);
+
+      if (rulesRes.status === 'fulfilled' && Array.isArray(rulesRes.value)) {
+        setRules(rulesRes.value);
+      }
+      if (aiRes.status === 'fulfilled' && aiRes.value) {
+        const c = aiRes.value;
+        setAiEnabled(Boolean(c.isEnabled));
+        setAiProviderMode(c.providerMode || 'PLATFORM_DEFAULT');
+        setAiEndpointUrl(c.endpointUrl || '');
+        setAiHasApiKey(Boolean(c.hasApiKey));
+        setAiHasWebhookSecret(Boolean(c.hasWebhookSecret));
+        setAiModelName(c.modelName || 'convoza-llm-v1');
+        setAiTemperature(Number(c.temperature ?? 0.3));
+        if (c.systemPrompt) setAiSystemPrompt(c.systemPrompt);
+        if (Array.isArray(c.handoffKeywords)) {
+          setAiHandoffKeywords(c.handoffKeywords.join(', '));
+        }
+        if (c.handoffMessage) setAiHandoffMessage(c.handoffMessage);
+        setAiTotalReplies(Number(c.totalRepliesCount || 0));
+      }
+      if (kbRes.status === 'fulfilled' && Array.isArray(kbRes.value)) {
+        setSnippets(kbRes.value);
+      }
+      if (connRes.status === 'fulfilled' && Array.isArray(connRes.value)) {
+        setConnectors(connRes.value);
+      }
+      if (accRes.status === 'fulfilled' && Array.isArray(accRes.value)) {
+        const flat = accRes.value.flatMap((a: any) => a?.phoneNumbers || []);
+        setPhones(flat);
+        if (flat[0]) setConnPhoneId((prev) => prev || flat[0].phoneNumberId);
       }
     } catch (err: any) {
-      setErrorMsg(err.message || 'Unable to load automation rules');
+      setErrorMsg(err.message || 'Unable to load automation studio');
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadRules();
-  }, [loadRules]);
+    loadAll();
+  }, [loadAll]);
 
   const handleToggleRule = async (rule: AutomationRuleItem) => {
     setBusyId(rule.id);
     setErrorMsg(null);
     setMessage(null);
-    const endpoint = rule.isActive ? `/automations/${rule.id}/deactivate` : `/automations/${rule.id}/activate`;
+    const endpoint = rule.isActive
+      ? `/automations/${rule.id}/deactivate`
+      : `/automations/${rule.id}/activate`;
     try {
       await apiFetch(endpoint, { method: 'POST', body: '{}' });
-      await loadRules();
+      await loadAll();
       setMessage(`Automation "${rule.name}" ${rule.isActive ? 'paused' : 'activated'}.`);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to update automation state');
@@ -122,7 +254,7 @@ export default function AutomationsPage() {
     setMessage(null);
     try {
       await apiFetch(`/automations/${rule.id}`, { method: 'DELETE' });
-      await loadRules();
+      await loadAll();
       setMessage(`Automation "${rule.name}" deleted.`);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to delete automation rule');
@@ -179,11 +311,159 @@ export default function AutomationsPage() {
       setTagName('');
       setAlsoAddTag('');
       setMessage('Automation rule created and activated on live Cloud API webhooks!');
-      await loadRules();
+      await loadAll();
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to create automation rule');
     } finally {
       setIsCreating(false);
+    }
+  };
+
+  const handleSaveAiConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingAi(true);
+    setErrorMsg(null);
+    setMessage(null);
+    try {
+      const payload: Record<string, any> = {
+        isEnabled: aiEnabled,
+        providerMode: aiProviderMode,
+        endpointUrl: aiEndpointUrl.trim(),
+        modelName: aiModelName.trim() || 'convoza-llm-v1',
+        temperature: Number(aiTemperature),
+        systemPrompt: aiSystemPrompt.trim(),
+        handoffKeywords: aiHandoffKeywords
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+        handoffMessage: aiHandoffMessage.trim(),
+      };
+      if (aiApiKey.trim()) payload.apiKey = aiApiKey.trim();
+      if (aiWebhookSecret.trim()) payload.webhookSecret = aiWebhookSecret.trim();
+
+      await apiFetch('/ai-agent/config', {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+      setAiApiKey('');
+      setAiWebhookSecret('');
+      await loadAll();
+      setMessage('Custom LLM AI Chatbot configuration saved and encrypted at rest!');
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to save AI Chatbot settings');
+    } finally {
+      setSavingAi(false);
+    }
+  };
+
+  const handleTestAiReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!testPrompt.trim()) return;
+    setTestingAi(true);
+    setErrorMsg(null);
+    try {
+      const res = await apiFetch('/ai-agent/test-reply', {
+        method: 'POST',
+        body: JSON.stringify({ message: testPrompt.trim() }),
+      });
+      setTestResponse(res);
+    } catch (err: any) {
+      setErrorMsg(err.message || 'AI test reply failed');
+    } finally {
+      setTestingAi(false);
+    }
+  };
+
+  const handleAddKnowledge = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!kbTitle.trim() || !kbContent.trim()) return;
+    setAddingKb(true);
+    setErrorMsg(null);
+    try {
+      await apiFetch('/ai-agent/knowledge', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: kbTitle.trim(),
+          category: kbCategory,
+          content: kbContent.trim(),
+        }),
+      });
+      setKbTitle('');
+      setKbContent('');
+      await loadAll();
+      setMessage('Knowledge Base snippet added for AI grounding!');
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to add Knowledge Base snippet');
+    } finally {
+      setAddingKb(false);
+    }
+  };
+
+  const handleDeleteKnowledge = async (id: string) => {
+    try {
+      await apiFetch(`/ai-agent/knowledge/${id}`, { method: 'DELETE' });
+      setSnippets((prev) => prev.filter((s) => s.id !== id));
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to delete snippet');
+    }
+  };
+
+  const handleCreateConnector = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!connPhoneId) {
+      setErrorMsg('Connect a WhatsApp phone number first before creating a store/ERP connector.');
+      return;
+    }
+    setCreatingConnector(true);
+    setErrorMsg(null);
+    try {
+      await apiFetch('/connectors', {
+        method: 'POST',
+        body: JSON.stringify({
+          provider: connProvider,
+          name: connName.trim(),
+          phoneNumberId: connPhoneId,
+          secret: connSecret.trim() || undefined,
+        }),
+      });
+      setShowConnectorModal(false);
+      setConnSecret('');
+      await loadAll();
+      setMessage('Store / ERP Connector created! Copy its unique Webhook URL below.');
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to create connector');
+    } finally {
+      setCreatingConnector(false);
+    }
+  };
+
+  const handleTestConnector = async (id: string) => {
+    setTestingConnectorId(id);
+    setErrorMsg(null);
+    setMessage(null);
+    try {
+      const res = await apiFetch<any>(`/connectors/${id}/test`, {
+        method: 'POST',
+        body: '{}',
+      });
+      await loadAll();
+      setMessage(
+        `Simulated ${res?.eventKind || 'event'} cleanly! Message queued/dispatched to ${res?.contactPhone || 'test contact'}.`
+      );
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Connector test event failed');
+    } finally {
+      setTestingConnectorId(null);
+    }
+  };
+
+  const handleDeleteConnector = async (id: string, label: string) => {
+    if (!window.confirm(`Delete connector "${label}"?`)) return;
+    try {
+      await apiFetch(`/connectors/${id}`, { method: 'DELETE' });
+      await loadAll();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to delete connector');
     }
   };
 
@@ -192,43 +472,92 @@ export default function AutomationsPage() {
     0
   );
   const activeCount = rules.filter((r) => r.isActive).length;
-  const keywordRulesCount = rules.filter((r) => r.trigger === 'KEYWORD_DETECTED').length;
 
   return (
-    <div className="space-y-8 pb-10">
+    <div className="space-y-7 pb-10">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-black tracking-tight text-slate-900">Automations &amp; Rule Engine</h1>
+            <h1 className="text-2xl font-black tracking-tight text-slate-900">
+              AI Chatbot, Rule Flows &amp; Store Connectors
+            </h1>
             <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full border border-emerald-200">
-              Event Driven
+              Custom LLM Ready
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Configure real-time keyword auto-responders, CRM contact tagging, and automatic agent routing on Meta webhooks.
+            Combine deterministic keyword flows, Dual-Mode Custom LLM AI replies, Knowledge Base FAQs, and 1-click Store/ERP webhooks.
           </p>
         </div>
 
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={loadRules}
+            onClick={loadAll}
             className="inline-flex items-center gap-1.5 px-3 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-emerald-600' : ''}`} />
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setErrorMsg(null);
-              setShowAddModal(true);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-xs font-bold rounded-xl shadow-sm shadow-emerald-600/20 transition-all hover:scale-[1.02] cursor-pointer"
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" /> Create Automation Flow
-          </button>
+
+          {sectionTab === 'flows' && (
+            <button
+              type="button"
+              onClick={() => {
+                setErrorMsg(null);
+                setShowAddModal(true);
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm shadow-emerald-600/20 transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4 stroke-[2.5]" /> Create Rule Flow
+            </button>
+          )}
+
+          {sectionTab === 'connectors' && (
+            <button
+              type="button"
+              onClick={() => {
+                setErrorMsg(null);
+                setShowConnectorModal(true);
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm shadow-emerald-600/20 transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4 stroke-[2.5]" /> Add Store / ERP Connector
+            </button>
+          )}
         </div>
+      </div>
+
+      {/* 4 Inner Navigation Tabs */}
+      <div className="inline-flex p-1.5 rounded-2xl bg-white border border-slate-200/90 shadow-xs gap-1.5 overflow-x-auto max-w-full">
+        {(
+          [
+            { id: 'flows', label: `Rule Flows (${rules.length})`, icon: Zap },
+            {
+              id: 'ai-agent',
+              label: `Custom LLM AI Chatbot (${aiEnabled ? 'Active' : 'Off'})`,
+              icon: Bot,
+            },
+            { id: 'knowledge', label: `Knowledge Base (${snippets.length})`, icon: BookOpen },
+            { id: 'connectors', label: `Store & ERP Connectors (${connectors.length})`, icon: Plug },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = sectionTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setSectionTab(tab.id)}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                active ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {message && (
@@ -245,152 +574,617 @@ export default function AutomationsPage() {
         </div>
       )}
 
-      {/* 4 Live Automation Performance Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
-          <div className="text-slate-400 text-xs font-bold uppercase tracking-wider">Automated Executions</div>
-          <div className="mt-2 text-2xl font-black text-slate-900">{totalExecutions.toLocaleString()}</div>
-          <div className="text-[11px] text-emerald-600 font-semibold mt-1">Total webhook triggers fired</div>
-        </div>
+      {/* TAB 1: RULE FLOWS */}
+      {sectionTab === 'flows' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
+              <div className="text-slate-400 text-xs font-bold uppercase tracking-wider">
+                Rule Executions
+              </div>
+              <div className="mt-2 text-2xl font-black text-slate-900">
+                {totalExecutions.toLocaleString()}
+              </div>
+              <div className="text-[11px] text-emerald-600 font-semibold mt-1">
+                Webhook triggers fired
+              </div>
+            </div>
 
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
-          <div className="text-slate-400 text-xs font-bold uppercase tracking-wider">Active Triggers</div>
-          <div className="mt-2 text-2xl font-black text-emerald-600">
-            {activeCount} / {rules.length}
+            <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
+              <div className="text-slate-400 text-xs font-bold uppercase tracking-wider">
+                Active Rule Flows
+              </div>
+              <div className="mt-2 text-2xl font-black text-emerald-600">
+                {activeCount} / {rules.length}
+              </div>
+              <div className="text-[11px] text-slate-500 font-medium mt-1">
+                Deterministic matchers
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
+              <div className="text-slate-400 text-xs font-bold uppercase tracking-wider">
+                AI Auto-Replies
+              </div>
+              <div className="mt-2 text-2xl font-black text-slate-900">
+                {aiTotalReplies.toLocaleString()}
+              </div>
+              <div className="text-[11px] text-slate-500 font-medium mt-1">
+                24h free service window
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
+              <div className="text-slate-400 text-xs font-bold uppercase tracking-wider">
+                Store Connectors
+              </div>
+              <div className="mt-2 text-2xl font-black text-slate-900">{connectors.length}</div>
+              <div className="text-[11px] text-emerald-600 font-semibold mt-1">
+                Shopify • ERP • IndiaMART
+              </div>
+            </div>
           </div>
-          <div className="text-[11px] text-slate-500 font-medium mt-1">Rules currently active</div>
-        </div>
 
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
-          <div className="text-slate-400 text-xs font-bold uppercase tracking-wider">Keyword Responders</div>
-          <div className="mt-2 text-2xl font-black text-slate-900">{keywordRulesCount}</div>
-          <div className="text-[11px] text-slate-500 font-medium mt-1">Inbound keyword matchers</div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
-          <div className="text-slate-400 text-xs font-bold uppercase tracking-wider">Webhook Engine</div>
-          <div className="mt-2 text-2xl font-black text-slate-900">
-            {activeCount > 0 ? 'Listening' : 'Standby'}
-          </div>
-          <div className="text-[11px] text-emerald-600 font-semibold mt-1">Official Meta Cloud API v20.0</div>
-        </div>
-      </div>
-
-      {/* Visual Flow Rules List */}
-      {loading && rules.length === 0 ? (
-        <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
-          <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
-          <span>Loading automation flows...</span>
-        </div>
-      ) : rules.length === 0 ? (
-        <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center space-y-3">
-          <Bot className="w-10 h-10 text-emerald-600 mx-auto" />
-          <h3 className="text-base font-black text-slate-900">No Automation Rules Configured Yet</h3>
-          <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Create your first keyword responder, welcome message flow, or automatic agent assignment rule.
-          </p>
-          <button
-            type="button"
-            onClick={() => setShowAddModal(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl"
-          >
-            <Plus className="w-4 h-4" /> Create First Automation
-          </button>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {rules.map((rule) => {
-            const busy = busyId === rule.id;
-            const execs = Number(rule.executionCount ?? rule._count?.executions ?? 0);
-            return (
-              <div
-                key={rule.id}
-                className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs hover:shadow-md transition-all duration-200"
+          {loading && rules.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
+              <span>Loading automation flows...</span>
+            </div>
+          ) : rules.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center space-y-3">
+              <Bot className="w-10 h-10 text-emerald-600 mx-auto" />
+              <h3 className="text-base font-black text-slate-900">
+                No Automation Rules Configured Yet
+              </h3>
+              <p className="text-xs text-slate-500 max-w-md mx-auto">
+                Create your first keyword responder, welcome message flow, or automatic agent assignment rule.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(true)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl cursor-pointer"
               >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-3">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`w-10 h-10 rounded-2xl flex items-center justify-center font-bold ${
-                        rule.isActive
-                          ? 'bg-emerald-50 text-emerald-600 border border-emerald-200'
-                          : 'bg-slate-100 text-slate-400'
-                      }`}
-                    >
-                      <Bot className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-base font-black text-slate-900 tracking-tight">{rule.name}</h3>
-                        <span
-                          className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                <Plus className="w-4 h-4" /> Create First Automation
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {rules.map((rule) => {
+                const busy = busyId === rule.id;
+                const execs = Number(rule.executionCount ?? rule._count?.executions ?? 0);
+                return (
+                  <div
+                    key={rule.id}
+                    className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs hover:shadow-md transition-all duration-200"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-100 gap-3">
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`w-10 h-10 rounded-2xl flex items-center justify-center font-bold ${
                             rule.isActive
-                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                              ? 'bg-emerald-50 text-emerald-600 border border-emerald-200'
+                              : 'bg-slate-100 text-slate-400'
                           }`}
                         >
-                          {rule.isActive ? 'ACTIVE' : 'PAUSED'}
-                        </span>
+                          <Bot className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-base font-black text-slate-900 tracking-tight">
+                              {rule.name}
+                            </h3>
+                            <span
+                              className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                                rule.isActive
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                  : 'bg-slate-100 text-slate-600 border-slate-200'
+                              }`}
+                            >
+                              {rule.isActive ? 'ACTIVE' : 'PAUSED'}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-slate-400 font-mono">
+                            {rule.description ? `${rule.description} • ` : ''}Created{' '}
+                            {new Date(rule.createdAt).toLocaleDateString()}
+                          </span>
+                        </div>
                       </div>
-                      <span className="text-[11px] text-slate-400 font-mono">
-                        {rule.description ? `${rule.description} • ` : ''}Created{' '}
-                        {new Date(rule.createdAt).toLocaleDateString()}
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleToggleRule(rule)}
+                          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all disabled:opacity-50 cursor-pointer ${
+                            rule.isActive
+                              ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                              : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm shadow-emerald-600/20'
+                          }`}
+                        >
+                          {busy ? 'Updating...' : rule.isActive ? 'Pause Flow' : 'Activate Flow'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleDeleteRule(rule)}
+                          className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-50 cursor-pointer"
+                          title="Delete automation"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="mt-5 grid grid-cols-1 md:grid-cols-11 gap-3 items-center text-xs">
+                      <div className="md:col-span-4 p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
+                        <div className="flex items-center gap-1.5 text-slate-400 font-bold uppercase text-[10px] tracking-wider">
+                          <Zap className="w-3.5 h-3.5 text-amber-500" /> Trigger Event
+                        </div>
+                        <div className="font-bold text-slate-900">{rule.trigger}</div>
+                        <div className="text-[11px] text-slate-500 font-mono">
+                          {summarizeConditions(rule)}
+                        </div>
+                      </div>
+
+                      <div className="md:col-span-1 flex justify-center text-slate-400">
+                        <ArrowRight className="w-5 h-5 hidden md:block" />
+                        <span className="block md:hidden text-center text-xs font-bold">↓</span>
+                      </div>
+
+                      <div className="md:col-span-6 p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200/80 space-y-1">
+                        <div className="flex items-center gap-1.5 text-emerald-800 font-bold uppercase text-[10px] tracking-wider">
+                          <Sparkles className="w-3.5 h-3.5 text-emerald-600" /> Automated Action
+                        </div>
+                        <div className="font-bold text-emerald-950 break-words">
+                          {summarizeActions(rule)}
+                        </div>
+                        <div className="text-[11px] text-emerald-700 font-semibold">
+                          Executed {execs.toLocaleString()} time(s)
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: CUSTOM LLM AI CHATBOT */}
+      {sectionTab === 'ai-agent' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <form
+            onSubmit={handleSaveAiConfig}
+            className="lg:col-span-7 bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-xs space-y-5 text-xs"
+          >
+            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+              <div>
+                <h2 className="text-base font-black text-slate-900">
+                  Dual-Mode Custom LLM AI Autopilot
+                </h2>
+                <p className="text-slate-500 mt-0.5">
+                  Plug in your own Custom LLM API (OpenAI-compatible or Signed Webhook) or use Platform Default
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={aiEnabled}
+                  onChange={(e) => setAiEnabled(e.target.checked)}
+                  className="w-4 h-4 rounded border-slate-300 text-emerald-600"
+                />
+                <span className="font-black text-slate-900">
+                  {aiEnabled ? 'Autopilot Enabled' : 'Disabled'}
+                </span>
+              </label>
+            </div>
+
+            <div>
+              <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1.5">
+                LLM Provider Mode
+              </label>
+              <select
+                value={aiProviderMode}
+                onChange={(e) => setAiProviderMode(e.target.value as any)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold"
+              >
+                <option value="PLATFORM_DEFAULT">
+                  PLATFORM_DEFAULT — Managed CONVOZA Custom LLM / Knowledge Engine
+                </option>
+                <option value="OPENAI_COMPATIBLE">
+                  OPENAI_COMPATIBLE — Bring Your Own /v1/chat/completions Endpoint (vLLM, Ollama, OpenAI, Groq)
+                </option>
+                <option value="CUSTOM_WEBHOOK">
+                  CUSTOM_WEBHOOK — Emperor Smart Solutions Signed JSON Webhook (X-Convoza-AI-Signature)
+                </option>
+              </select>
+            </div>
+
+            {aiProviderMode !== 'PLATFORM_DEFAULT' && (
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+                <div>
+                  <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
+                    Custom LLM Endpoint URL (HTTPS — SSRF Protected)
+                  </label>
+                  <input
+                    type="url"
+                    required
+                    value={aiEndpointUrl}
+                    onChange={(e) => setAiEndpointUrl(e.target.value)}
+                    placeholder={
+                      aiProviderMode === 'OPENAI_COMPATIBLE'
+                        ? 'https://llm.yourdomain.com/v1/chat/completions'
+                        : 'https://llm.yourdomain.com/convoza/webhook'
+                    }
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-mono"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
+                      Bearer API Key {aiHasApiKey ? '(Saved — leave blank to keep)' : ''}
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showAiApiKey ? 'text' : 'password'}
+                        value={aiApiKey}
+                        onChange={(e) => setAiApiKey(e.target.value)}
+                        placeholder={aiHasApiKey ? '••••••••••••' : 'sk-...'}
+                        className="w-full pl-3.5 pr-9 py-2.5 rounded-xl border border-slate-300 bg-white font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowAiApiKey((v) => !v)}
+                        aria-label="Toggle API key visibility"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      >
+                        {showAiApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {aiProviderMode === 'OPENAI_COMPATIBLE' ? (
+                    <div>
+                      <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
+                        Model Identifier
+                      </label>
+                      <input
+                        type="text"
+                        value={aiModelName}
+                        onChange={(e) => setAiModelName(e.target.value)}
+                        placeholder="convoza-llm-v1"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-mono"
+                      />
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
+                        HMAC Signing Secret {aiHasWebhookSecret ? '(Saved)' : ''}
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showAiSecret ? 'text' : 'password'}
+                          value={aiWebhookSecret}
+                          onChange={(e) => setAiWebhookSecret(e.target.value)}
+                          placeholder={aiHasWebhookSecret ? '••••••••••••' : 'whsec_...'}
+                          className="w-full pl-3.5 pr-9 py-2.5 rounded-xl border border-slate-300 bg-white font-mono"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowAiSecret((v) => !v)}
+                          aria-label="Toggle webhook secret visibility"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                        >
+                          {showAiSecret ? (
+                            <EyeOff className="w-4 h-4" />
+                          ) : (
+                            <Eye className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
+                System Persona &amp; Guardrail Prompt
+              </label>
+              <textarea
+                rows={4}
+                value={aiSystemPrompt}
+                onChange={(e) => setAiSystemPrompt(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 leading-relaxed"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
+                  Human Handoff Keywords (comma-separated)
+                </label>
+                <input
+                  type="text"
+                  value={aiHandoffKeywords}
+                  onChange={(e) => setAiHandoffKeywords(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
+                  Temperature ({aiTemperature})
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="1.5"
+                  value={aiTemperature}
+                  onChange={(e) => setAiTemperature(Number(e.target.value))}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
+                Handoff Escalation Message
+              </label>
+              <input
+                type="text"
+                value={aiHandoffMessage}
+                onChange={(e) => setAiHandoffMessage(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingAi}
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-md shadow-emerald-600/20 cursor-pointer disabled:opacity-50"
+            >
+              {savingAi && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>Save AI Chatbot Settings</span>
+            </button>
+          </form>
+
+          {/* Live AI Reply Sandbox */}
+          <div className="lg:col-span-5 bg-slate-900 text-white rounded-3xl p-6 border border-slate-800 space-y-4 text-xs">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-emerald-400" />
+              <h3 className="text-sm font-black">Live Custom LLM Test Sandbox</h3>
+            </div>
+            <p className="text-slate-400 leading-relaxed">
+              Test how your configured Custom LLM + Knowledge Base responds to customer queries or human handoff keywords before enabling live replies.
+            </p>
+
+            <form onSubmit={handleTestAiReply} className="space-y-3">
+              <textarea
+                rows={3}
+                value={testPrompt}
+                onChange={(e) => setTestPrompt(e.target.value)}
+                placeholder="Ask a sample customer question..."
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white"
+              />
+              <button
+                type="submit"
+                disabled={testingAi}
+                className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {testingAi ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Send className="w-3.5 h-3.5" />
+                )}
+                <span>Test AI Reply</span>
+              </button>
+            </form>
+
+            {testResponse && (
+              <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+                <div className="flex items-center justify-between text-[10px] font-mono text-emerald-400">
+                  <span>Engine: {testResponse.providerUsed}</span>
+                  <span>{testResponse.latencyMs}ms</span>
+                </div>
+                <p className="text-slate-100 whitespace-pre-wrap leading-relaxed">
+                  {testResponse.reply}
+                </p>
+                {testResponse.handoffTriggered && (
+                  <div className="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-2.5 py-1 rounded-lg border border-amber-500/30">
+                    Human Handoff Triggered ({testResponse.handoffReason})
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: KNOWLEDGE BASE */}
+      {sectionTab === 'knowledge' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <form
+            onSubmit={handleAddKnowledge}
+            className="lg:col-span-5 bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs space-y-4 text-xs"
+          >
+            <h2 className="text-base font-black text-slate-900">Add Knowledge Base Snippet</h2>
+            <div>
+              <label className="block font-bold uppercase text-slate-700 mb-1">Topic / Title</label>
+              <input
+                type="text"
+                required
+                value={kbTitle}
+                onChange={(e) => setKbTitle(e.target.value)}
+                placeholder="e.g. Shipping & COD Policy"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"
+              />
+            </div>
+            <div>
+              <label className="block font-bold uppercase text-slate-700 mb-1">Category</label>
+              <select
+                value={kbCategory}
+                onChange={(e) => setKbCategory(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold"
+              >
+                <option value="FAQ">FAQ</option>
+                <option value="PRICING">Pricing &amp; Plans</option>
+                <option value="SHIPPING">Shipping &amp; Returns</option>
+                <option value="PRODUCT">Product Specs</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-bold uppercase text-slate-700 mb-1">
+                Verified Answer / Grounding Facts
+              </label>
+              <textarea
+                rows={4}
+                required
+                value={kbContent}
+                onChange={(e) => setKbContent(e.target.value)}
+                placeholder="Enter exact pricing, return window, support hours, or product details..."
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 leading-relaxed"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={addingKb}
+              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-50"
+            >
+              {addingKb ? 'Saving...' : 'Add to AI Knowledge Base'}
+            </button>
+          </form>
+
+          <div className="lg:col-span-7 space-y-3">
+            {snippets.length === 0 ? (
+              <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-2">
+                <BookOpen className="w-8 h-8 text-emerald-600 mx-auto" />
+                <div className="text-sm font-black text-slate-900">No Knowledge Snippets Yet</div>
+                <p className="text-xs text-slate-500">
+                  Add FAQs, pricing, and policies on the left so the AI Chatbot answers with verified facts.
+                </p>
+              </div>
+            ) : (
+              snippets.map((s) => (
+                <div
+                  key={s.id}
+                  className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex items-start justify-between gap-4"
+                >
+                  <div className="space-y-1 text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="font-black text-slate-900 text-sm">{s.title}</span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        {s.category}
                       </span>
                     </div>
+                    <p className="text-slate-600 leading-relaxed whitespace-pre-wrap">{s.content}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteKnowledge(s.id)}
+                    className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    title="Delete snippet"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: STORE & ERP CONNECTORS */}
+      {sectionTab === 'connectors' && (
+        <div className="space-y-4">
+          {connectors.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center space-y-3">
+              <Plug className="w-10 h-10 text-emerald-600 mx-auto" />
+              <h3 className="text-base font-black text-slate-900">
+                No Store or ERP Webhook Connectors Yet
+              </h3>
+              <p className="text-xs text-slate-500 max-w-lg mx-auto">
+                Connect Shopify (Abandoned Cart &amp; 1-tap COD confirmation), WooCommerce, Miracle Accounting ERP (GST Invoice PDFs), IndiaMART Leads, or Razorpay in 1 click.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowConnectorModal(true)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl cursor-pointer"
+              >
+                <Plus className="w-4 h-4" /> Add Store / ERP Connector
+              </button>
+            </div>
+          ) : (
+            connectors.map((c) => (
+              <div
+                key={c.id}
+                className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs space-y-4"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800">
+                        {c.provider}
+                      </span>
+                      <h3 className="text-base font-black text-slate-900">{c.name}</h3>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Sender: {c.phoneNumber?.displayPhoneNumber || c.phoneNumberId} • Events Processed:{' '}
+                      <strong>{c.eventsCount || 0}</strong>
+                    </p>
                   </div>
 
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      disabled={busy}
-                      onClick={() => handleToggleRule(rule)}
-                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all disabled:opacity-50 cursor-pointer ${
-                        rule.isActive
-                          ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                          : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm shadow-emerald-600/20'
-                      }`}
+                      disabled={testingConnectorId === c.id}
+                      onClick={() => handleTestConnector(c.id)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                     >
-                      {busy ? 'Updating...' : rule.isActive ? 'Pause Flow' : 'Activate Flow'}
+                      {testingConnectorId === c.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Play className="w-3.5 h-3.5" />
+                      )}
+                      <span>Simulate Test Event</span>
                     </button>
                     <button
                       type="button"
-                      disabled={busy}
-                      onClick={() => handleDeleteRule(rule)}
-                      className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-50 cursor-pointer"
-                      title="Delete automation"
+                      onClick={() => handleDeleteConnector(c.id, c.name)}
+                      className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
 
-                {/* Visual Node Flow */}
-                <div className="mt-5 grid grid-cols-1 md:grid-cols-11 gap-3 items-center text-xs">
-                  <div className="md:col-span-4 p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
-                    <div className="flex items-center gap-1.5 text-slate-400 font-bold uppercase text-[10px] tracking-wider">
-                      <Zap className="w-3.5 h-3.5 text-amber-500" /> Trigger Event
-                    </div>
-                    <div className="font-bold text-slate-900">{rule.trigger}</div>
-                    <div className="text-[11px] text-slate-500 font-mono">{summarizeConditions(rule)}</div>
-                  </div>
-
-                  <div className="md:col-span-1 flex justify-center text-slate-400">
-                    <ArrowRight className="w-5 h-5 hidden md:block" />
-                    <span className="block md:hidden text-center text-xs font-bold">↓</span>
-                  </div>
-
-                  <div className="md:col-span-6 p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200/80 space-y-1">
-                    <div className="flex items-center gap-1.5 text-emerald-800 font-bold uppercase text-[10px] tracking-wider">
-                      <Sparkles className="w-3.5 h-3.5 text-emerald-600" /> Automated Action
-                    </div>
-                    <div className="font-bold text-emerald-950 break-words">{summarizeActions(rule)}</div>
-                    <div className="text-[11px] text-emerald-700 font-semibold">
-                      Executed {execs.toLocaleString()} time(s)
-                    </div>
-                  </div>
+                <div className="flex items-center gap-2 bg-slate-950 text-emerald-300 p-3 rounded-xl font-mono text-[11px]">
+                  <span className="text-slate-400 shrink-0">Webhook URL:</span>
+                  <span className="truncate flex-1">{c.webhookUrl}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(c.webhookUrl);
+                      setCopiedTokenId(c.id);
+                      setTimeout(() => setCopiedTokenId(null), 2000);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-sans font-bold text-xs cursor-pointer"
+                  >
+                    {copiedTokenId === c.id ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    <span>{copiedTokenId === c.id ? 'Copied' : 'Copy'}</span>
+                  </button>
                 </div>
               </div>
-            );
-          })}
+            ))
+          )}
         </div>
       )}
 
@@ -399,11 +1193,13 @@ export default function AutomationsPage() {
         <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-base font-black text-slate-900 tracking-tight">Create Automation Flow</h3>
+              <h3 className="text-base font-black text-slate-900 tracking-tight">
+                Create Automation Flow
+              </h3>
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
-                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400"
+                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -420,7 +1216,7 @@ export default function AutomationsPage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Pricing Inquiry Auto-Responder"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs"
                 />
               </div>
 
@@ -431,7 +1227,7 @@ export default function AutomationsPage() {
                 <select
                   value={triggerType}
                   onChange={(e) => setTriggerType(e.target.value as ValidTrigger)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 shadow-xs"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800"
                 >
                   <option value="KEYWORD_DETECTED">KEYWORD_DETECTED — Inbound Keyword Match</option>
                   <option value="INCOMING_MESSAGE">INCOMING_MESSAGE — Every Inbound Message</option>
@@ -465,7 +1261,7 @@ export default function AutomationsPage() {
                       value={keyword}
                       onChange={(e) => setKeyword(e.target.value)}
                       placeholder="e.g. PRICE"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono uppercase focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono uppercase"
                     />
                   </div>
                 </div>
@@ -478,12 +1274,16 @@ export default function AutomationsPage() {
                 <select
                   value={actionType}
                   onChange={(e) => setActionType(e.target.value as ValidActionType)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 shadow-xs"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800"
                 >
-                  <option value="SEND_TEXT_MESSAGE">SEND_TEXT_MESSAGE — Send Instant WhatsApp Reply</option>
+                  <option value="SEND_TEXT_MESSAGE">
+                    SEND_TEXT_MESSAGE — Send Instant WhatsApp Reply
+                  </option>
                   <option value="ADD_TAG">ADD_TAG — Tag Contact in CRM</option>
                   <option value="ASSIGN_AGENT">ASSIGN_AGENT — Route Chat to Active Team Member</option>
-                  <option value="RESOLVE_CONVERSATION">RESOLVE_CONVERSATION — Mark Chat Resolved</option>
+                  <option value="RESOLVE_CONVERSATION">
+                    RESOLVE_CONVERSATION — Mark Chat Resolved
+                  </option>
                 </select>
               </div>
 
@@ -497,8 +1297,8 @@ export default function AutomationsPage() {
                     required
                     value={responseText}
                     onChange={(e) => setResponseText(e.target.value)}
-                    placeholder="Hello! Thank you for contacting Emperor Smart Solutions. An advisor will assist you shortly."
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs"
+                    placeholder="Hello! Thank you for contacting us. An advisor will assist you shortly."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs"
                   />
                 </div>
               )}
@@ -514,7 +1314,7 @@ export default function AutomationsPage() {
                     value={tagName}
                     onChange={(e) => setTagName(e.target.value)}
                     placeholder="e.g. High Intent Lead"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs"
                   />
                 </div>
               ) : (
@@ -527,7 +1327,7 @@ export default function AutomationsPage() {
                     value={alsoAddTag}
                     onChange={(e) => setAlsoAddTag(e.target.value)}
                     placeholder="e.g. Pricing Lead"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs"
                   />
                 </div>
               )}
@@ -536,17 +1336,135 @@ export default function AutomationsPage() {
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors"
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isCreating}
-                  className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition-all flex items-center gap-1.5 disabled:opacity-50"
+                  className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                 >
                   {isCreating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>Save &amp; Activate Flow</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Create Store / ERP Connector */}
+      {showConnectorModal && (
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="text-base font-black text-slate-900">Add Store / ERP Connector</h3>
+              <button
+                type="button"
+                onClick={() => setShowConnectorModal(false)}
+                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateConnector} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-bold uppercase text-slate-700 mb-1">
+                  Platform / ERP Provider
+                </label>
+                <select
+                  value={connProvider}
+                  onChange={(e) => {
+                    setConnProvider(e.target.value);
+                    const found = CONNECTOR_PROVIDERS.find((p) => p.id === e.target.value);
+                    if (found) setConnName(found.label);
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold"
+                >
+                  {CONNECTOR_PROVIDERS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  {CONNECTOR_PROVIDERS.find((p) => p.id === connProvider)?.hint}
+                </p>
+              </div>
+
+              <div>
+                <label className="block font-bold uppercase text-slate-700 mb-1">
+                  Connector Label
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={connName}
+                  onChange={(e) => setConnName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold uppercase text-slate-700 mb-1">
+                  WhatsApp Sender Number
+                </label>
+                <select
+                  value={connPhoneId}
+                  onChange={(e) => setConnPhoneId(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold"
+                >
+                  {phones.length === 0 ? (
+                    <option value="">No connected WABA phone number</option>
+                  ) : (
+                    phones.map((p) => (
+                      <option key={p.phoneNumberId} value={p.phoneNumberId}>
+                        {p.displayPhoneNumber} ({p.verifiedName})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold uppercase text-slate-700 mb-1">
+                  HMAC / Webhook Secret (Optional — Encrypted at rest)
+                </label>
+                <div className="relative">
+                  <input
+                    type={showConnSecret ? 'text' : 'password'}
+                    value={connSecret}
+                    onChange={(e) => setConnSecret(e.target.value)}
+                    placeholder="Shopify HMAC secret or X-Connector-Secret"
+                    className="w-full pl-3.5 pr-9 py-2.5 rounded-xl border border-slate-300 font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConnSecret((v) => !v)}
+                    aria-label="Toggle connector secret visibility"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 cursor-pointer"
+                  >
+                    {showConnSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowConnectorModal(false)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-700 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingConnector || !connPhoneId}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {creatingConnector ? 'Creating...' : 'Create Webhook Connector'}
                 </button>
               </div>
             </form>

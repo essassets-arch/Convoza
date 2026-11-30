@@ -76,13 +76,16 @@ export default function IndividualMessagePage() {
 
   const [phoneNumberId, setPhoneNumberId] = useState('');
   const [recipientPhone, setRecipientPhone] = useState('+91');
-  const [messageType, setMessageType] = useState<'TEMPLATE' | 'TEXT'>('TEMPLATE');
+  const [messageType, setMessageType] = useState<'TEMPLATE' | 'TEXT' | 'INTERACTIVE'>('TEMPLATE');
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [paramValues, setParamValues] = useState<Record<string, string>>({
     '1': '482913',
     '2': 'ORD-4912',
   });
   const [freeText, setFreeText] = useState('Hello! Confirming your inquiry via CONVOZA Official WhatsApp Cloud API.');
+  const [interactiveKind, setInteractiveKind] = useState<'REPLY_BUTTONS' | 'LIST_MENU'>('REPLY_BUTTONS');
+  const [interactiveBtn1, setInteractiveBtn1] = useState('Confirm Order');
+  const [interactiveBtn2, setInteractiveBtn2] = useState('Talk to Specialist');
 
   const [isSending, setIsSending] = useState(false);
   const [result, setResult] = useState<{ success: boolean; message: string; wamid?: string; status?: string } | null>(
@@ -175,6 +178,30 @@ export default function IndividualMessagePage() {
       }
       payload.templateParameters = params;
       payload.body = renderedTemplateBody;
+    } else if (messageType === 'INTERACTIVE') {
+      payload.body = freeText;
+      payload.interactive =
+        interactiveKind === 'REPLY_BUTTONS'
+          ? {
+              kind: 'REPLY_BUTTONS',
+              bodyText: freeText,
+              buttons: [interactiveBtn1, interactiveBtn2]
+                .map((t, i) => ({ id: `btn_${i + 1}`, title: t.trim().slice(0, 20) }))
+                .filter((b) => b.title.length > 0),
+            }
+          : {
+              kind: 'LIST_MENU',
+              bodyText: freeText,
+              listButtonText: 'View Options',
+              sections: [
+                {
+                  title: 'Select Option',
+                  rows: [interactiveBtn1, interactiveBtn2]
+                    .filter((t) => t.trim())
+                    .map((t, i) => ({ id: `opt_${i + 1}`, title: t.trim().slice(0, 24) })),
+                },
+              ],
+            };
     } else {
       payload.body = freeText;
     }
@@ -285,36 +312,52 @@ export default function IndividualMessagePage() {
                 <label className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-2">
                   Message Dispatch Mode
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <button
                     type="button"
                     onClick={() => setMessageType('TEMPLATE')}
-                    className={`p-4 rounded-2xl border text-left text-xs font-bold transition-all ${
+                    className={`p-4 rounded-2xl border text-left text-xs font-bold transition-all cursor-pointer ${
                       messageType === 'TEMPLATE'
                         ? 'border-emerald-500 bg-emerald-50/70 text-emerald-950 shadow-sm'
                         : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                     }`}
                   >
                     <FileCode2 className="w-5 h-5 mb-1.5 text-emerald-600" />
-                    <div>Approved Meta Template (OTP / Utility)</div>
+                    <div>Approved Template</div>
                     <span className="block text-[10px] font-normal text-slate-500 mt-0.5">
-                      Send anytime — initiates conversation
+                      OTP / Utility / Marketing
                     </span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setMessageType('TEXT')}
-                    className={`p-4 rounded-2xl border text-left text-xs font-bold transition-all ${
+                    className={`p-4 rounded-2xl border text-left text-xs font-bold transition-all cursor-pointer ${
                       messageType === 'TEXT'
                         ? 'border-emerald-500 bg-emerald-50/70 text-emerald-950 shadow-sm'
                         : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                     }`}
                   >
                     <Clock className="w-5 h-5 mb-1.5 text-emerald-600" />
-                    <div>Free-Form Session Reply</div>
+                    <div>Session Text</div>
                     <span className="block text-[10px] font-normal text-slate-500 mt-0.5">
-                      Requires active 24h customer window
+                      24h free window
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setMessageType('INTERACTIVE')}
+                    className={`p-4 rounded-2xl border text-left text-xs font-bold transition-all cursor-pointer ${
+                      messageType === 'INTERACTIVE'
+                        ? 'border-emerald-500 bg-emerald-50/70 text-emerald-950 shadow-sm'
+                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Send className="w-5 h-5 mb-1.5 text-emerald-600" />
+                    <div>Interactive Buttons</div>
+                    <span className="block text-[10px] font-normal text-slate-500 mt-0.5">
+                      Reply Buttons / List Menu
                     </span>
                   </button>
                 </div>
@@ -411,17 +454,57 @@ export default function IndividualMessagePage() {
                   )}
                 </div>
               ) : (
-                <div>
-                  <label className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1.5">
-                    Free-Form Message Body
-                  </label>
-                  <textarea
-                    rows={4}
-                    required
-                    value={freeText}
-                    onChange={(e) => setFreeText(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl border border-slate-300 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs"
-                  />
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1.5">
+                      {messageType === 'INTERACTIVE' ? 'Interactive Message Body' : 'Free-Form Message Body'}
+                    </label>
+                    <textarea
+                      rows={3}
+                      required
+                      value={freeText}
+                      onChange={(e) => setFreeText(e.target.value)}
+                      className="w-full px-4 py-3 rounded-xl border border-slate-300 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs"
+                    />
+                  </div>
+
+                  {messageType === 'INTERACTIVE' && (
+                    <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-700">Interactive Format</span>
+                        <select
+                          value={interactiveKind}
+                          onChange={(e) => setInteractiveKind(e.target.value as any)}
+                          className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white font-bold"
+                        >
+                          <option value="REPLY_BUTTONS">Quick Reply Buttons (up to 3)</option>
+                          <option value="LIST_MENU">Interactive List Menu</option>
+                        </select>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block font-bold text-slate-600 mb-1">Button / Row 1</label>
+                          <input
+                            type="text"
+                            maxLength={20}
+                            value={interactiveBtn1}
+                            onChange={(e) => setInteractiveBtn1(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-bold text-slate-600 mb-1">Button / Row 2</label>
+                          <input
+                            type="text"
+                            maxLength={20}
+                            value={interactiveBtn2}
+                            onChange={(e) => setInteractiveBtn2(e.target.value)}
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

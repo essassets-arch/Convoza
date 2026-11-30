@@ -128,7 +128,9 @@ export enum TemplateComponentType {
   HEADER = 'HEADER',
   BODY = 'BODY',
   FOOTER = 'FOOTER',
-  BUTTONS = 'BUTTONS'
+  BUTTONS = 'BUTTONS',
+  CAROUSEL = 'CAROUSEL',
+  LIMITED_TIME_OFFER = 'LIMITED_TIME_OFFER'
 }
 
 export enum HeaderFormat {
@@ -525,7 +527,78 @@ export enum SocketEvent {
   MESSAGE_STATUS_UPDATE = 'message:status',
   CONVERSATION_UPDATED = 'conversation:update',
   AGENT_ASSIGNED = 'conversation:assigned',
-  CAMPAIGN_PROGRESS = 'campaign:progress'
+  CAMPAIGN_PROGRESS = 'campaign:progress',
+  CALL_INCOMING = 'call:incoming',
+  CALL_STATUS = 'call:status',
+  BOT_HANDOFF = 'bot:handoff'
+}
+
+// ------------------------------------------
+// Wave-2: AI Chatbot, Voice Calling & Connectors
+// ------------------------------------------
+
+export enum AiProviderMode {
+  PLATFORM_DEFAULT = 'PLATFORM_DEFAULT',
+  OPENAI_COMPATIBLE = 'OPENAI_COMPATIBLE',
+  CUSTOM_WEBHOOK = 'CUSTOM_WEBHOOK'
+}
+
+export enum CallDirection {
+  INBOUND = 'INBOUND',
+  OUTBOUND = 'OUTBOUND'
+}
+
+export enum CallStatus {
+  RINGING = 'RINGING',
+  IN_PROGRESS = 'IN_PROGRESS',
+  COMPLETED = 'COMPLETED',
+  MISSED = 'MISSED',
+  REJECTED = 'REJECTED',
+  FAILED = 'FAILED'
+}
+
+export enum ConnectorProvider {
+  SHOPIFY = 'SHOPIFY',
+  WOOCOMMERCE = 'WOOCOMMERCE',
+  MIRACLE_ERP = 'MIRACLE_ERP',
+  INDIAMART = 'INDIAMART',
+  RAZORPAY = 'RAZORPAY',
+  CUSTOM_WEBHOOK = 'CUSTOM_WEBHOOK'
+}
+
+export type InteractiveKind =
+  | 'REPLY_BUTTONS'
+  | 'LIST_MENU'
+  | 'LOCATION_REQUEST'
+  | 'FLOW'
+  | 'CALL_PERMISSION_REQUEST';
+
+export interface InteractivePayloadConfig {
+  kind: InteractiveKind;
+  headerText?: string;
+  bodyText: string;
+  footerText?: string;
+  buttons?: Array<{ id: string; title: string }>;
+  listButtonText?: string;
+  sections?: Array<{
+    title: string;
+    rows: Array<{ id: string; title: string; description?: string }>;
+  }>;
+  flowId?: string;
+  flowCta?: string;
+  flowToken?: string;
+  flowScreen?: string;
+}
+
+export interface MetaLibraryTemplatePreset {
+  name: string;
+  topic: string;
+  category: TemplateCategory;
+  language: string;
+  header?: string;
+  body: string;
+  buttons?: Array<{ type: string; text: string; url?: string }>;
+  useCase: string;
 }
 
 // ------------------------------------------

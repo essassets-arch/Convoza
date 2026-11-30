@@ -84,6 +84,11 @@ model Organization {
   rateUtilityPaise    Int?
   rateAuthPaise       Int?
   rateServicePaise    Int?
+  isVerifiedSender    Boolean             @default(false)
+  maskAgentPhones     Boolean             @default(false)
+  dailyUnverifiedCap  Int                 @default(100)
+  metaPixelId         String?
+  encryptedMetaCapiToken String?
   isSuspended         Boolean             @default(false)
   suspensionReason    String?
   createdAt           DateTime            @default(now())
@@ -110,6 +115,13 @@ model Organization {
   outboundWebhooks    OutboundWebhook[]
   auditLogs           AuditLog[]
   outboxEvents        OutboxEvent[]
+  aiAgentConfig       AiAgentConfig?
+  knowledgeSnippets   KnowledgeSnippet[]
+  calls               WhatsAppCall[]
+  qrCodeLinks         QrCodeLink[]
+  connectors          IntegrationConnector[]
+  metaCostSnapshots   MetaCostSnapshot[]
+  spamIncidentLogs    SpamIncidentLog[]
 
   @@map("organizations")
 }
@@ -368,17 +380,26 @@ model PhoneNumber {
   verifiedName        String
   qualityRating       QualityRating   @default(GREEN)
   messagingLimitTier  MessagingTier   @default(TIER_1K)
-  codeVerificationStatus String       @default("VERIFIED")
-  isDefault           Boolean         @default(false)
-  lastSyncedAt        DateTime?
-  createdAt           DateTime        @default(now())
-  updatedAt           DateTime        @updatedAt
+  codeVerificationStatus  String       @default("VERIFIED")
+  isCoexistence           Boolean      @default(false)
+  businessProfile         Json?
+  callingEnabled          Boolean      @default(false)
+  sipConfig               Json?
+  offHoursVoiceWebhookUrl String?
+  missedCallAutoReply     String?
+  isDefault               Boolean      @default(false)
+  lastSyncedAt            DateTime?
+  createdAt               DateTime     @default(now())
+  updatedAt               DateTime     @updatedAt
 
   organization        Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   whatsappAccount     WhatsAppAccount @relation(fields: [whatsappAccountId], references: [id], onDelete: Cascade)
   messages            Message[]
   conversations       Conversation[]
   campaigns           Campaign[]
+  calls               WhatsAppCall[]
+  qrCodeLinks         QrCodeLink[]
+  connectors          IntegrationConnector[]
 
   @@index([organizationId])
   @@index([phoneNumberId])
@@ -423,6 +444,7 @@ model Contact {
   messages         Message[]
   conversations    Conversation[]
   campaignRecipients CampaignRecipient[]
+  calls            WhatsAppCall[]
 
   @@unique([organizationId, phone])
   @@index([organizationId])
@@ -583,11 +605,19 @@ model Conversation {
   status                 ConversationStatus @default(OPEN)
   assignedToUserId       String?
   unreadCount            Int                @default(0)
-  lastMessageAt          DateTime?          @default(now())
-  lastMessagePreview     String?
+  lastMessageAt           DateTime?          @default(now())
+  lastMessagePreview      String?
   customerWindowExpiresAt DateTime?
-  createdAt              DateTime           @default(now())
-  updatedAt              DateTime           @updatedAt
+  aiBotPaused             Boolean            @default(false)
+  aiPausedReason          String?
+  ctwaClid                String?
+  adSourceId              String?
+  adHeadline              String?
+  adSourceUrl             String?
+  callPermissionStatus    String             @default("NONE")
+  callPermissionExpiresAt DateTime?
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
 
   organization           Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   phoneNumber            PhoneNumber        @relation(fields: [phoneNumberId], references: [phoneNumberId], onDelete: Cascade)
@@ -595,6 +625,7 @@ model Conversation {
   assignedAgent          User?              @relation("AssignedAgent", fields: [assignedToUserId], references: [id])
   messages               Message[]
   notes                  InternalNote[]
+  calls                  WhatsAppCall[]
 
   @@unique([organizationId, phoneNumberId, contactId])
   @@index([organizationId])
@@ -932,5 +963,189 @@ model SystemSetting {
   updatedAt   DateTime @updatedAt
 
   @@map("system_settings")
+}
+
+// ==========================================
+// 12. Wave-2: AI Agent, Voice Calling, Connectors, Cost Sync & Anti-Spam
+// ==========================================
+
+enum AiProviderMode {
+  PLATFORM_DEFAULT
+  OPENAI_COMPATIBLE
+  CUSTOM_WEBHOOK
+}
+
+model AiAgentConfig {
+  id                     String         @id @default(uuid())
+  organizationId         String         @unique
+  isEnabled              Boolean        @default(false)
+  providerMode           AiProviderMode @default(PLATFORM_DEFAULT)
+  endpointUrl            String?
+  encryptedApiKey        String?
+  encryptedWebhookSecret String?
+  modelName              String         @default("convoza-llm-v1")
+  systemPrompt           String         @default("You are a helpful, concise WhatsApp business assistant. Answer accurately using the provided knowledge base. If unsure or the user asks for a human, escalate politely.")
+  temperature            Float          @default(0.3)
+  handoffKeywords        String[]       @default(["human", "agent", "support person", "call me", "manager"])
+  handoffMessage         String         @default("Connecting you with a specialist on our team right away.")
+  replyIn24hWindowOnly   Boolean        @default(true)
+  transcribeVoiceNotes   Boolean        @default(false)
+  totalRepliesCount      Int            @default(0)
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
+
+  organization           Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("ai_agent_configs")
+}
+
+model KnowledgeSnippet {
+  id             String       @id @default(uuid())
+  organizationId String
+  title          String
+  content        String
+  category       String       @default("FAQ")
+  sourceUrl      String?
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, isActive])
+  @@map("knowledge_snippets")
+}
+
+enum CallDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum CallStatus {
+  RINGING
+  IN_PROGRESS
+  COMPLETED
+  MISSED
+  REJECTED
+  FAILED
+}
+
+model WhatsAppCall {
+  id                String        @id @default(uuid())
+  organizationId    String
+  phoneNumberId     String
+  contactId         String
+  conversationId    String?
+  metaCallId        String        @unique
+  direction         CallDirection @default(INBOUND)
+  status            CallStatus    @default(RINGING)
+  answeredByUserId  String?
+  durationSeconds   Int           @default(0)
+  sdpOffer          String?
+  sdpAnswer         String?
+  transcriptSummary String?
+  startedAt         DateTime      @default(now())
+  answeredAt        DateTime?
+  endedAt           DateTime?
+
+  organization      Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  phoneNumber       PhoneNumber   @relation(fields: [phoneNumberId], references: [phoneNumberId], onDelete: Cascade)
+  contact           Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  conversation      Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, startedAt])
+  @@index([contactId])
+  @@map("whatsapp_calls")
+}
+
+model QrCodeLink {
+  id               String       @id @default(uuid())
+  organizationId   String
+  phoneNumberId    String
+  metaQrCodeId     String?
+  code             String
+  prefilledMessage String
+  deepLinkUrl      String
+  qrImageUrl       String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  phoneNumber      PhoneNumber  @relation(fields: [phoneNumberId], references: [phoneNumberId], onDelete: Cascade)
+
+  @@index([organizationId, phoneNumberId])
+  @@map("qr_code_links")
+}
+
+enum ConnectorProvider {
+  SHOPIFY
+  WOOCOMMERCE
+  MIRACLE_ERP
+  INDIAMART
+  RAZORPAY
+  CUSTOM_WEBHOOK
+}
+
+model IntegrationConnector {
+  id               String            @id @default(uuid())
+  organizationId   String
+  phoneNumberId    String
+  provider         ConnectorProvider
+  name             String
+  webhookToken     String            @unique
+  encryptedSecret  String?
+  templateId       String?
+  config           Json              @default("{}")
+  isActive         Boolean           @default(true)
+  eventsCount      Int               @default(0)
+  lastTriggeredAt  DateTime?
+  lastError        String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  phoneNumber      PhoneNumber       @relation(fields: [phoneNumberId], references: [phoneNumberId], onDelete: Cascade)
+
+  @@index([organizationId, provider])
+  @@map("integration_connectors")
+}
+
+model MetaCostSnapshot {
+  id                String       @id @default(uuid())
+  organizationId    String
+  whatsappAccountId String
+  wabaId            String
+  periodDate        DateTime
+  category          String
+  countryCode       String       @default("IN")
+  volume            Int          @default(0)
+  metaCostPaise     Int          @default(0)
+  gstPaise          Int          @default(0)
+  totalWithGstPaise Int          @default(0)
+  currency          String       @default("INR")
+  syncedAt          DateTime     @default(now())
+
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([wabaId, periodDate, category, countryCode])
+  @@index([organizationId, periodDate])
+  @@map("meta_cost_snapshots")
+}
+
+model SpamIncidentLog {
+  id             String       @id @default(uuid())
+  organizationId String
+  userId         String?
+  source         String       // TEMPLATE, CAMPAIGN, MESSAGE, QUALITY_CIRCUIT_BREAKER
+  matchedRule    String
+  blockedExcerpt String
+  actionTaken    String
+  createdAt      DateTime     @default(now())
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+  @@index([createdAt])
+  @@map("spam_incident_logs")
 }
 

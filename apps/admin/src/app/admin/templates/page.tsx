@@ -28,6 +28,7 @@ function extractBodyPreview(tpl: any): string {
 }
 
 export default function AdminTemplatesMonitorPage() {
+  const [activeView, setActiveView] = useState<'templates' | 'firewall'>('templates');
   const [status, setStatus] = useState<string>('');
   const [category, setCategory] = useState<string>('');
   const [searchInput, setSearchInput] = useState('');
@@ -37,6 +38,14 @@ export default function AdminTemplatesMonitorPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedTemplate, setSelectedTemplate] = useState<any | null>(null);
+
+  // Wave-2: Anti-Spam Firewall & Quality Circuit-Breaker Incidents
+  const [spamIncidents, setSpamIncidents] = useState<any[]>([]);
+  const [rawKeywords, setRawKeywords] = useState('');
+  const [rawDomains, setRawDomains] = useState('');
+  const [trialDailyCap, setTrialDailyCap] = useState('100');
+  const [savingFirewall, setSavingFirewall] = useState(false);
+  const [firewallSavedMsg, setFirewallSavedMsg] = useState<string | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(searchInput.trim()), 300);
@@ -52,8 +61,17 @@ export default function AdminTemplatesMonitorPage() {
       if (category) params.set('category', category);
       if (debouncedSearch) params.set('search', debouncedSearch);
       const qs = params.toString();
-      const res = await adminFetch<any[]>(`/admin/templates${qs ? `?${qs}` : ''}`);
+      const [res, spamRes] = await Promise.all([
+        adminFetch<any[]>(`/admin/templates${qs ? `?${qs}` : ''}`),
+        adminFetch<any>('/admin/spam-incidents').catch(() => null),
+      ]);
       setTemplates(Array.isArray(res) ? res : []);
+      if (spamRes) {
+        setSpamIncidents(Array.isArray(spamRes.incidents) ? spamRes.incidents : []);
+        setRawKeywords(spamRes.rawKeywords || '');
+        setRawDomains(spamRes.rawDomains || '');
+        setTrialDailyCap(String(spamRes.trialDailyCap || 100));
+      }
     } catch (err: any) {
       setError(err.message || 'Failed to load global WhatsApp templates');
     } finally {
@@ -68,6 +86,28 @@ export default function AdminTemplatesMonitorPage() {
   const approvedCount = templates.filter((t) => t.status === 'APPROVED').length;
   const pendingCount = templates.filter((t) => t.status === 'PENDING').length;
   const rejectedCount = templates.filter((t) => t.status === 'REJECTED').length;
+
+  const handleSaveFirewall = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingFirewall(true);
+    setFirewallSavedMsg(null);
+    try {
+      await adminFetch('/admin/system/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          SPAM_BLOCKED_KEYWORDS: rawKeywords,
+          SPAM_BLOCKED_DOMAINS: rawDomains,
+          DEFAULT_TRIAL_DAILY_RECIPIENT_CAP: trialDailyCap,
+        }),
+      });
+      setFirewallSavedMsg('Anti-Spam Firewall rules & trial cap updated globally!');
+      await loadTemplates();
+    } catch (err: any) {
+      setError(err.message || 'Failed to save firewall policy');
+    } finally {
+      setSavingFirewall(false);
+    }
+  };
 
   return (
     <div className="space-y-6 pb-10">
@@ -96,6 +136,141 @@ export default function AdminTemplatesMonitorPage() {
           <span>Refresh</span>
         </button>
       </div>
+
+      {/* Segmented View Switcher */}
+      <div className="inline-flex p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 gap-1.5">
+        <button
+          type="button"
+          onClick={() => setActiveView('templates')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+            activeView === 'templates'
+              ? 'bg-rose-600 text-white'
+              : 'text-slate-600 dark:text-slate-300'
+          }`}
+        >
+          Cross-Tenant Templates ({templates.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveView('firewall')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+            activeView === 'firewall'
+              ? 'bg-rose-600 text-white'
+              : 'text-slate-600 dark:text-slate-300'
+          }`}
+        >
+          Anti-Spam Firewall &amp; Incidents ({spamIncidents.length})
+        </button>
+      </div>
+
+      {activeView === 'firewall' && (
+        <div className="space-y-6">
+          <form
+            onSubmit={handleSaveFirewall}
+            className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 space-y-4 text-xs"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-black text-slate-900 dark:text-white">
+                Meta Tech Provider Anti-Spam Firewall Policy
+              </h2>
+              {firewallSavedMsg && (
+                <span className="text-emerald-600 font-bold">{firewallSavedMsg}</span>
+              )}
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div>
+                <label className="block font-bold uppercase text-slate-500 mb-1">
+                  Blocked Scam / Gambling / Loan-Shark Keywords (comma-separated)
+                </label>
+                <textarea
+                  rows={3}
+                  value={rawKeywords}
+                  onChange={(e) => setRawKeywords(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-bold uppercase text-slate-500 mb-1">
+                  Blocked Phishing / Shortener Domains (comma-separated)
+                </label>
+                <textarea
+                  rows={3}
+                  value={rawDomains}
+                  onChange={(e) => setRawDomains(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div className="w-64">
+                <label className="block font-bold uppercase text-slate-500 mb-1">
+                  Unverified Free-Trial Daily Recipient Cap
+                </label>
+                <input
+                  type="number"
+                  min="10"
+                  value={trialDailyCap}
+                  onChange={(e) => setTrialDailyCap(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono font-bold"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={savingFirewall}
+                className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer disabled:opacity-60"
+              >
+                {savingFirewall ? 'Saving...' : 'Save Anti-Spam Firewall Rules'}
+              </button>
+            </div>
+          </form>
+
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 font-black text-sm text-slate-900 dark:text-white">
+              Recent Blocked Content &amp; Quality Circuit-Breaker Incidents
+            </div>
+            {spamIncidents.length === 0 ? (
+              <div className="p-10 text-center text-xs text-slate-500">
+                Zero spam or quality circuit-breaker incidents recorded.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-950 text-[10px] uppercase font-bold text-slate-500 border-b border-slate-100 dark:border-slate-800">
+                    <tr>
+                      <th className="py-3 px-5">Time</th>
+                      <th className="py-3 px-4">Tenant</th>
+                      <th className="py-3 px-4">Source</th>
+                      <th className="py-3 px-4">Matched Rule</th>
+                      <th className="py-3 px-4">Action</th>
+                      <th className="py-3 px-5">Excerpt</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {spamIncidents.map((inc: any) => (
+                      <tr key={inc.id}>
+                        <td className="py-3 px-5 font-mono text-[11px] text-slate-500">
+                          {new Date(inc.createdAt).toLocaleString()}
+                        </td>
+                        <td className="py-3 px-4 font-bold text-slate-900 dark:text-white">
+                          {inc.organization?.name || inc.organizationId}
+                        </td>
+                        <td className="py-3 px-4 font-mono">{inc.source}</td>
+                        <td className="py-3 px-4 font-mono text-rose-600 dark:text-rose-400">
+                          {inc.matchedRule}
+                        </td>
+                        <td className="py-3 px-4 font-bold">{inc.actionTaken}</td>
+                        <td className="py-3 px-5 text-slate-600 dark:text-slate-300 max-w-xs truncate">
+                          {inc.blockedExcerpt}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* KPI Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

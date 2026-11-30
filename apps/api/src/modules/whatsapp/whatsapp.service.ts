@@ -11,7 +11,10 @@ import {
   ManualConnectDto,
   ValidateManualCredentialsDto,
   EmbeddedSignupCallbackDto,
+  UpdateBusinessProfileDto,
+  CreateQrCodeDto,
 } from './dto/whatsapp.dto';
+import * as crypto from 'crypto';
 import { encryptSecret, decryptSecret, META_CONFIG } from '@convoza/configuration';
 import {
   WhatsAppAccountStatus,
@@ -183,7 +186,7 @@ export class WhatsAppService {
   /**
    * Generate configuration for Meta Embedded Signup dialog
    */
-  async getEmbeddedSignupSession(organizationId: string) {
+  async getEmbeddedSignupSession(organizationId: string, isCoexistence = false) {
     const org = await this.prisma.organization.findUnique({
       where: { id: organizationId },
     });
@@ -200,6 +203,8 @@ export class WhatsAppService {
       state: `org_${organizationId}_${Date.now()}`,
       redirectUri: `${process.env.DASHBOARD_URL || 'https://convoza.emperorsmartsolutions.com'}/dashboard/whatsapp`,
       scope: 'whatsapp_business_management,whatsapp_business_messaging',
+      isCoexistence,
+      featureType: isCoexistence ? 'whatsapp_business_app_onboarding' : undefined,
     };
   }
 
@@ -258,12 +263,21 @@ export class WhatsAppService {
         : phoneList[0];
 
       // 3. Connect the account using resolved credentials
-      return this.connectManualAccount(organizationId, {
+      const connected = await this.connectManualAccount(organizationId, {
         name: primaryPhone.verified_name || 'Meta Connected Account',
         wabaId,
         phoneNumberId: primaryPhone.id,
         accessToken: userAccessToken,
       });
+
+      if (dto.isCoexistence) {
+        await this.prisma.phoneNumber.update({
+          where: { phoneNumberId: primaryPhone.id },
+          data: { isCoexistence: true },
+        });
+      }
+
+      return connected;
     } catch (err: any) {
       this.logger.error(`Embedded Signup exchange failed: ${err.response?.data?.error?.message || err.message}`);
       throw new BadRequestException(
@@ -382,6 +396,237 @@ export class WhatsAppService {
     });
 
     return { success: true, message: 'WhatsApp account disconnected successfully' };
+  }
+
+  /**
+   * Fetch WhatsApp Business Profile (from Meta Graph API when live token exists, merged with stored profile)
+   */
+  async getBusinessProfile(organizationId: string, phoneId: string) {
+    const phone = await this.prisma.phoneNumber.findFirst({
+      where: {
+        organizationId,
+        OR: [{ id: phoneId }, { phoneNumberId: phoneId }],
+      },
+      include: { whatsappAccount: { include: { credentials: true } } },
+    });
+    if (!phone) {
+      throw new NotFoundException('WhatsApp phone number not found');
+    }
+
+    let profile: any = phone.businessProfile || {
+      about: '',
+      description: '',
+      address: '',
+      email: '',
+      websites: [],
+      vertical: 'OTHER',
+      profilePictureUrl: '',
+    };
+
+    const encryptedToken = phone.whatsappAccount?.credentials?.encryptedToken;
+    const token = encryptedToken ? decryptSecret(encryptedToken) : '';
+    if (token && !token.includes('placeholder')) {
+      try {
+        const res = await axios.get(
+          `${META_CONFIG.GRAPH_API_BASE}/${phone.phoneNumberId}/whatsapp_business_profile`,
+          {
+            params: {
+              fields:
+                'about,address,description,email,profile_picture_url,websites,vertical',
+            },
+            headers: { Authorization: `Bearer ${token}` },
+            timeout: 8000,
+          }
+        );
+        const d = res.data?.data?.[0];
+        if (d) {
+          profile = {
+            about: d.about || profile.about || '',
+            description: d.description || profile.description || '',
+            address: d.address || profile.address || '',
+            email: d.email || profile.email || '',
+            websites: d.websites || profile.websites || [],
+            vertical: d.vertical || profile.vertical || 'OTHER',
+            profilePictureUrl: d.profile_picture_url || '',
+          };
+          await this.prisma.phoneNumber.update({
+            where: { id: phone.id },
+            data: { businessProfile: profile },
+          });
+        }
+      } catch (err: any) {
+        this.logger.debug(`Business profile fetch fallback: ${err.message}`);
+      }
+    }
+
+    return {
+      phoneId: phone.id,
+      phoneNumberId: phone.phoneNumberId,
+      displayPhoneNumber: phone.displayPhoneNumber,
+      verifiedName: phone.verifiedName,
+      isCoexistence: phone.isCoexistence,
+      profile,
+    };
+  }
+
+  /**
+   * Update WhatsApp Business Profile on Meta Graph API & persist locally
+   */
+  async updateBusinessProfile(
+    organizationId: string,
+    phoneId: string,
+    dto: UpdateBusinessProfileDto
+  ) {
+    const phone = await this.prisma.phoneNumber.findFirst({
+      where: {
+        organizationId,
+        OR: [{ id: phoneId }, { phoneNumberId: phoneId }],
+      },
+      include: { whatsappAccount: { include: { credentials: true } } },
+    });
+    if (!phone) {
+      throw new NotFoundException('WhatsApp phone number not found');
+    }
+
+    const existing = (phone.businessProfile as any) || {};
+    const merged = {
+      about: dto.about !== undefined ? dto.about.trim() : existing.about || '',
+      description:
+        dto.description !== undefined ? dto.description.trim() : existing.description || '',
+      address: dto.address !== undefined ? dto.address.trim() : existing.address || '',
+      email: dto.email !== undefined ? dto.email.trim() : existing.email || '',
+      websites: dto.websites !== undefined ? dto.websites : existing.websites || [],
+      vertical: dto.vertical !== undefined ? dto.vertical : existing.vertical || 'OTHER',
+    };
+
+    const encryptedToken = phone.whatsappAccount?.credentials?.encryptedToken;
+    const token = encryptedToken ? decryptSecret(encryptedToken) : '';
+    if (token && !token.includes('placeholder')) {
+      try {
+        await axios.post(
+          `${META_CONFIG.GRAPH_API_BASE}/${phone.phoneNumberId}/whatsapp_business_profile`,
+          {
+            messaging_product: 'whatsapp',
+            ...(merged.about ? { about: merged.about.slice(0, 139) } : {}),
+            ...(merged.description ? { description: merged.description.slice(0, 512) } : {}),
+            ...(merged.address ? { address: merged.address.slice(0, 256) } : {}),
+            ...(merged.email ? { email: merged.email } : {}),
+            ...(Array.isArray(merged.websites) ? { websites: merged.websites.slice(0, 2) } : {}),
+            ...(merged.vertical ? { vertical: merged.vertical } : {}),
+          },
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json',
+            },
+            timeout: 10000,
+          }
+        );
+      } catch (err: any) {
+        const msg = err.response?.data?.error?.message || err.message;
+        throw new BadRequestException(`Meta Business Profile update failed: ${msg}`);
+      }
+    }
+
+    await this.prisma.phoneNumber.update({
+      where: { id: phone.id },
+      data: { businessProfile: merged },
+    });
+
+    return {
+      phoneId: phone.id,
+      phoneNumberId: phone.phoneNumberId,
+      profile: merged,
+    };
+  }
+
+  async getQrCodes(organizationId: string, phoneId: string) {
+    const phone = await this.prisma.phoneNumber.findFirst({
+      where: {
+        organizationId,
+        OR: [{ id: phoneId }, { phoneNumberId: phoneId }],
+      },
+    });
+    if (!phone) {
+      throw new NotFoundException('WhatsApp phone number not found');
+    }
+
+    return this.prisma.qrCodeLink.findMany({
+      where: { organizationId, phoneNumberId: phone.phoneNumberId },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async createQrCode(organizationId: string, phoneId: string, dto: CreateQrCodeDto) {
+    const phone = await this.prisma.phoneNumber.findFirst({
+      where: {
+        organizationId,
+        OR: [{ id: phoneId }, { phoneNumberId: phoneId }],
+      },
+      include: { whatsappAccount: { include: { credentials: true } } },
+    });
+    if (!phone) {
+      throw new NotFoundException('WhatsApp phone number not found');
+    }
+
+    const prefilled = dto.prefilledMessage.trim();
+    const digits = phone.displayPhoneNumber.replace(/[^\d]/g, '');
+    let code = crypto.randomBytes(4).toString('hex').toUpperCase();
+    let deepLinkUrl = `https://wa.me/${digits}?text=${encodeURIComponent(prefilled)}`;
+    let qrImageUrl: string | null = null;
+    let metaQrCodeId: string | null = null;
+
+    const encryptedToken = phone.whatsappAccount?.credentials?.encryptedToken;
+    const token = encryptedToken ? decryptSecret(encryptedToken) : '';
+    if (token && !token.includes('placeholder')) {
+      try {
+        const res = await axios.post(
+          `${META_CONFIG.GRAPH_API_BASE}/${phone.phoneNumberId}/message_qrdls`,
+          {
+            prefilled_message: prefilled,
+            generate_qr_image: 'SVG',
+          },
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json',
+            },
+            timeout: 10000,
+          }
+        );
+        if (res.data?.code) {
+          code = res.data.code;
+          metaQrCodeId = res.data.code;
+        }
+        if (res.data?.deep_link_url) deepLinkUrl = res.data.deep_link_url;
+        if (res.data?.qr_image_url) qrImageUrl = res.data.qr_image_url;
+      } catch (err: any) {
+        this.logger.debug(`Meta message_qrdls fallback to wa.me deep link: ${err.message}`);
+      }
+    }
+
+    return this.prisma.qrCodeLink.create({
+      data: {
+        organizationId,
+        phoneNumberId: phone.phoneNumberId,
+        metaQrCodeId,
+        code,
+        prefilledMessage: prefilled,
+        deepLinkUrl,
+        qrImageUrl,
+      },
+    });
+  }
+
+  async deleteQrCode(organizationId: string, phoneId: string, qrId: string) {
+    const existing = await this.prisma.qrCodeLink.findFirst({
+      where: { id: qrId, organizationId },
+    });
+    if (!existing) {
+      throw new NotFoundException('QR code not found');
+    }
+    await this.prisma.qrCodeLink.delete({ where: { id: qrId } });
+    return { success: true };
   }
 
   private mapQualityRating(rating?: string): QualityRating {

@@ -17,6 +17,8 @@ import {
   AdminWalletAdjustmentDto,
   AdminUpdateUserDto,
   AdminUpdatePlanDto,
+  AdminVerifySenderDto,
+  SyncMetaCostsDto,
 } from './dto/admin.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { SuperAdminGuard } from '../../common/guards/super-admin.guard';
@@ -91,6 +93,16 @@ export class AdminController {
     return this.adminService.adjustOrganizationWallet(id, dto, user.id);
   }
 
+  @Patch('organizations/:id/verify-sender')
+  @ApiOperation({ summary: 'Toggle Verified Sender status or daily unverified recipient cap for an organization' })
+  async verifyOrgSender(
+    @CurrentUser() admin: any,
+    @Param('id') id: string,
+    @Body() dto: AdminVerifySenderDto
+  ) {
+    return this.adminService.verifyOrganizationSender(id, dto, admin.id);
+  }
+
   @Get('users')
   @ApiOperation({ summary: 'List all platform users with active session counts and login telemetry' })
   async getUsers(
@@ -141,6 +153,24 @@ export class AdminController {
   @ApiOperation({ summary: 'Plans, global Meta wholesale vs selling rate card, gateway config, payments, and wallet ledger' })
   async getBillingOverview() {
     return this.adminService.getBillingOverview();
+  }
+
+  @Get('billing/meta-costs')
+  @ApiOperation({ summary: 'Real Meta pricing_analytics bill snapshots + 18% India GST + Prepaid vs Direct Meta liability breakdown' })
+  async getMetaCosts(@Query('days') days?: string) {
+    return this.adminService.getMetaCostReconciliation(days ? Number(days) : 30);
+  }
+
+  @Post('billing/sync-meta-costs')
+  @ApiOperation({ summary: 'Pull real Meta WABA pricing_analytics from Graph API (with webhook ledger fallback) and compute 18% GST' })
+  async syncMetaCosts(@CurrentUser() admin: any, @Body() dto: SyncMetaCostsDto) {
+    return this.adminService.syncMetaCosts(dto?.days || 30, admin.id);
+  }
+
+  @Get('spam-incidents')
+  @ApiOperation({ summary: 'Anti-Spam Firewall blocked content & quality circuit-breaker incidents + active rules' })
+  async getSpamIncidents() {
+    return this.adminService.getSpamIncidentsOverview();
   }
 
   @Patch('billing/plans/:id')

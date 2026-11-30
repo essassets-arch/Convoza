@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, IsEnum, IsArray, IsOptional } from 'class-validator';
+import { IsNotEmpty, IsString, IsEnum, IsArray, IsOptional, IsBoolean } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { TemplateCategory, TemplateComponent } from '@convoza/shared-types';
 
@@ -72,5 +72,39 @@ export class UpdateTemplateDto {
   @IsOptional()
   @IsArray()
   components?: TemplateComponent[];
+}
+
+export class CreateFromLibraryDto {
+  @IsString()
+  @IsNotEmpty()
+  libraryTemplateName!: string;
+
+  @IsOptional()
+  @IsString()
+  customName?: string;
+
+  @IsOptional()
+  @IsString()
+  language?: string;
+
+  @IsOptional()
+  @IsEnum(TemplateCategory)
+  category?: TemplateCategory;
+
+  @IsOptional()
+  @IsString()
+  whatsappAccountId?: string;
+
+  @IsOptional()
+  @IsString()
+  bodyText?: string;
+
+  @IsOptional()
+  @IsArray()
+  buttons?: any[];
+
+  @IsOptional()
+  @IsBoolean()
+  submitImmediately?: boolean;
 }
 

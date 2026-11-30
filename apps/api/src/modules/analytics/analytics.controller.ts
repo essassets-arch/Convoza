@@ -1,9 +1,9 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { AnalyticsService } from './analytics.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
-import { CurrentOrg } from '../../common/decorators';
+import { CurrentOrg, CurrentMembership } from '../../common/decorators';
 
 @ApiTags('Analytics & Performance Reports')
 @Controller('analytics')
@@ -29,6 +29,33 @@ export class AnalyticsController {
   @ApiOperation({ summary: 'Get recent campaign performance metrics' })
   async getCampaignsPerformance(@CurrentOrg() org: any) {
     return this.analyticsService.getCampaignsPerformance(org.id);
+  }
+
+  @Get('ctwa')
+  @ApiOperation({ summary: 'Get Click-to-WhatsApp Ads (CTWA) lead attribution breakdown' })
+  async getCtwaAttribution(
+    @CurrentOrg() org: any,
+    @CurrentMembership() membership: any
+  ) {
+    return this.analyticsService.getCtwaAttribution(org.id, {
+      userRole: membership?.role,
+      maskAgentPhones: org.maskAgentPhones,
+    });
+  }
+
+  @Post('ctwa/conversion')
+  @ApiOperation({ summary: 'Fire Lead or Purchase conversion event to Meta Conversions API (CAPI)' })
+  async fireCtwaConversion(
+    @CurrentOrg() org: any,
+    @Body()
+    body: {
+      conversationId: string;
+      eventName: 'Lead' | 'Purchase' | 'QualifiedLead';
+      valueInr?: number;
+      currency?: string;
+    }
+  ) {
+    return this.analyticsService.fireMetaCapiConversion(org.id, body);
   }
 }
 

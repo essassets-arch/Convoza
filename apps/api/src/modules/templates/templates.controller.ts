@@ -11,7 +11,11 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { TemplatesService } from './templates.service';
-import { CreateTemplateDto, UpdateTemplateDto } from './dto/template.dto';
+import {
+  CreateTemplateDto,
+  UpdateTemplateDto,
+  CreateFromLibraryDto,
+} from './dto/template.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
 import { CurrentOrg } from '../../common/decorators';
@@ -49,6 +53,39 @@ export class TemplatesController {
     });
   }
 
+  @Get('meta-library')
+  @ApiOperation({ summary: 'Browse pre-approved Meta WhatsApp Template Library presets' })
+  async getMetaLibrary(
+    @CurrentOrg() org: any,
+    @Query('search') search?: string,
+    @Query('topic') topic?: string,
+    @Query('language') language?: string
+  ) {
+    return this.templatesService.getMetaTemplateLibrary(org.id, {
+      search,
+      topic,
+      language,
+    });
+  }
+
+  @Post('create-from-library')
+  @ApiOperation({ summary: 'Create and instant-approve a template from Meta Pre-Approved Library' })
+  async createFromLibrary(
+    @CurrentOrg() org: any,
+    @Body() dto: CreateFromLibraryDto
+  ) {
+    return this.templatesService.createFromMetaLibrary(org.id, dto);
+  }
+
+  @Post('sync')
+  @ApiOperation({ summary: 'Synchronize templates with Meta Cloud API' })
+  async syncTemplates(
+    @CurrentOrg() org: any,
+    @Body('whatsappAccountId') whatsappAccountId?: string
+  ) {
+    return this.templatesService.syncTemplates(org.id, whatsappAccountId);
+  }
+
   @Post()
   @ApiOperation({ summary: 'Create a new WhatsApp message template draft' })
   async createTemplate(@CurrentOrg() org: any, @Body() dto: CreateTemplateDto) {
@@ -82,14 +119,4 @@ export class TemplatesController {
   async submitToMeta(@CurrentOrg() org: any, @Param('id') id: string) {
     return this.templatesService.submitToMeta(org.id, id);
   }
-
-  @Post('sync')
-  @ApiOperation({ summary: 'Synchronize templates with Meta Cloud API' })
-  async syncTemplates(
-    @CurrentOrg() org: any,
-    @Body('whatsappAccountId') whatsappAccountId?: string
-  ) {
-    return this.templatesService.syncTemplates(org.id, whatsappAccountId);
-  }
 }
-

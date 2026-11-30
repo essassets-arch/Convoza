@@ -7,9 +7,16 @@ import {
 import axios from 'axios';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BillingService } from '../billing/billing.service';
+import { SpamShieldService } from '../../common/services/spam-shield.service';
 import { SendIndividualMessageDto } from './dto/message.dto';
 import { normalizeE164 } from '@convoza/validation';
-import { decryptSecret, META_CONFIG, buildMetaMessagePayload } from '@convoza/configuration';
+import {
+  decryptSecret,
+  META_CONFIG,
+  buildMetaMessagePayload,
+  maskPhoneNumber,
+  shouldMaskPhoneForRole,
+} from '@convoza/configuration';
 import {
   MessageDirection,
   MessageStatus,
@@ -26,7 +33,8 @@ export class MessagesService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly billingService: BillingService
+    private readonly billingService: BillingService,
+    private readonly spamShield: SpamShieldService
   ) {}
 
   async sendMessage(organizationId: string, dto: SendIndividualMessageDto) {
@@ -166,6 +174,16 @@ export class MessagesService {
 
     let liveWamid: string | undefined;
 
+    await this.spamShield.assertCleanContent({
+      organizationId,
+      source: 'MESSAGE',
+      textPayloads: [
+        dto.body || '',
+        dto.interactive?.bodyText || '',
+        dto.interactive?.headerText || '',
+      ],
+    });
+
     if (hasLiveMetaToken) {
       const metaPayload = buildMetaMessagePayload({
         recipientPhone,
@@ -177,6 +195,7 @@ export class MessagesService {
         templateCategory: template?.category,
         templateComponents: (template?.components as any[]) || [],
         templateParameters: dto.templateParameters || null,
+        interactive: dto.interactive as any,
       });
 
       try {
@@ -302,6 +321,8 @@ export class MessagesService {
       direction?: string;
       page?: number;
       limit?: number;
+      userRole?: string;
+      maskAgentPhones?: boolean;
     }
   ) {
     const page = Math.max(1, Number(query.page) || 1);
@@ -329,8 +350,15 @@ export class MessagesService {
       }),
     ]);
 
+    const mask = shouldMaskPhoneForRole(query.userRole, query.maskAgentPhones);
+
     return {
-      items,
+      items: items.map((m) => ({
+        ...m,
+        contact: m.contact
+          ? { ...m.contact, phone: mask ? maskPhoneNumber(m.contact.phone) : m.contact.phone }
+          : null,
+      })),
       meta: {
         page,
         limit,
@@ -340,7 +368,11 @@ export class MessagesService {
     };
   }
 
-  async getMessageById(organizationId: string, id: string) {
+  async getMessageById(
+    organizationId: string,
+    id: string,
+    opts?: { userRole?: string; maskAgentPhones?: boolean }
+  ) {
     const message = await this.prisma.message.findFirst({
       where: { id, organizationId },
       include: {
@@ -353,7 +385,16 @@ export class MessagesService {
       throw new NotFoundException('Message not found');
     }
 
-    return message;
+    const mask = shouldMaskPhoneForRole(opts?.userRole, opts?.maskAgentPhones);
+    return {
+      ...message,
+      contact: message.contact
+        ? {
+            ...message.contact,
+            phone: mask ? maskPhoneNumber(message.contact.phone) : message.contact.phone,
+          }
+        : null,
+    };
   }
 }
 

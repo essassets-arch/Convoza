@@ -5,6 +5,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { SpamShieldService } from '../../common/services/spam-shield.service';
 import { CreateCampaignDto, UpdateCampaignDto } from './dto/campaign.dto';
 import {
   CampaignStatus,
@@ -19,7 +20,10 @@ import {
 export class CampaignsService {
   private readonly logger = new Logger(CampaignsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly spamShield: SpamShieldService
+  ) {}
 
   async getCampaigns(
     organizationId: string,
@@ -107,8 +111,29 @@ export class CampaignsService {
       throw new BadRequestException('Only approved templates can be used for bulk campaigns');
     }
 
+    if (phone.qualityRating === 'RED') {
+      throw new BadRequestException(
+        'Cannot create a broadcast campaign on a RED quality-rated phone number. Improve template quality first.'
+      );
+    }
+
     // 3. Resolve eligible audience
     const audience = await this.resolveAudience(organizationId, dto.contactListId, dto.tagIds);
+
+    // 3b. Anti-Spam Shield & Unverified Trial Cap Check
+    await this.spamShield.assertCleanContent({
+      organizationId,
+      source: 'CAMPAIGN',
+      textPayloads: [
+        dto.name,
+        JSON.stringify(dto.variableMapping || {}),
+        JSON.stringify(template.components || []),
+      ],
+    });
+    await this.spamShield.assertBroadcastRecipientAllowance(
+      organizationId,
+      audience.eligible.length
+    );
 
     const initialStatus = dto.scheduledAt && new Date(dto.scheduledAt) > new Date()
       ? CampaignStatus.SCHEDULED
@@ -196,6 +221,11 @@ export class CampaignsService {
     if (campaign.status === CampaignStatus.COMPLETED) {
       throw new BadRequestException('Campaign has already completed');
     }
+
+    await this.spamShield.assertBroadcastRecipientAllowance(
+      organizationId,
+      campaign.totalRecipients
+    );
 
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.campaign.update({

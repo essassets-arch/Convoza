@@ -135,32 +135,42 @@ export const Footer = () => {
           {/* Solutions & Use Cases (2 cols) */}
           <div className="lg:col-span-2">
             <h4 className="text-xs font-black text-white tracking-[0.16em] uppercase mb-4">
-              Solutions
+              Tools &amp; Compare
             </h4>
             <ul className="space-y-2.5 text-xs sm:text-[13px]">
               <li>
-                <Link href="/whatsapp-automation" className="hover:text-emerald-400 transition-colors">
-                  E-Commerce & Retail
+                <Link href="/tools/whatsapp-pricing-calculator" className="hover:text-emerald-400 transition-colors">
+                  API Pricing Calculator
                 </Link>
               </li>
               <li>
-                <Link href="/bulk-messaging" className="hover:text-emerald-400 transition-colors">
-                  Abandoned Cart Recovery
+                <Link href="/tools/whatsapp-qr-code-generator" className="hover:text-emerald-400 transition-colors">
+                  Free QR Poster Studio
                 </Link>
               </li>
               <li>
-                <Link href="/shared-inbox" className="hover:text-emerald-400 transition-colors">
-                  Customer Support Desks
+                <Link href="/tools/whatsapp-link-generator" className="hover:text-emerald-400 transition-colors">
+                  wa.me Link Generator
                 </Link>
               </li>
               <li>
-                <Link href="/templates" className="hover:text-emerald-400 transition-colors">
-                  Transactional Notifications
+                <Link href="/tools/whatsapp-chat-widget-generator" className="hover:text-emerald-400 transition-colors">
+                  Free Website Widget
                 </Link>
               </li>
               <li>
-                <Link href="/features" className="hover:text-emerald-400 transition-colors">
-                  Multi-Agent Live Chat
+                <Link href="/compare/wati-alternative" className="hover:text-emerald-400 transition-colors">
+                  CONVOZA vs Wati
+                </Link>
+              </li>
+              <li>
+                <Link href="/compare/aisensy-alternative" className="hover:text-emerald-400 transition-colors">
+                  CONVOZA vs AiSensy
+                </Link>
+              </li>
+              <li>
+                <Link href="/compare" className="hover:text-emerald-400 transition-colors font-semibold text-emerald-300">
+                  All 8 Comparisons →
                 </Link>
               </li>
             </ul>
@@ -169,28 +179,32 @@ export const Footer = () => {
           {/* Developers & Docs (2 cols) */}
           <div className="lg:col-span-2">
             <h4 className="text-xs font-black text-white tracking-[0.16em] uppercase mb-4">
-              Developers
+              Integrations &amp; API
             </h4>
             <ul className="space-y-2.5 text-xs sm:text-[13px]">
               <li>
-                <Link href="/api-docs" className="hover:text-emerald-400 transition-colors">
-                  REST API Reference
+                <Link href="/integrations/miracle-erp" className="hover:text-emerald-400 transition-colors">
+                  Miracle Accounting ERP
                 </Link>
               </li>
               <li>
-                <a
-                  href="/api/docs"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="hover:text-emerald-400 transition-colors inline-flex items-center gap-1"
-                >
-                  <span>OpenAPI / Swagger</span>
-                  <ExternalLink className="w-3 h-3 text-slate-500" />
-                </a>
+                <Link href="/integrations/indiamart" className="hover:text-emerald-400 transition-colors">
+                  IndiaMART Lead Sync
+                </Link>
               </li>
               <li>
-                <Link href="/api-docs#webhooks" className="hover:text-emerald-400 transition-colors">
-                  Real-time Webhooks
+                <Link href="/integrations/shopify" className="hover:text-emerald-400 transition-colors">
+                  Shopify COD &amp; Carts
+                </Link>
+              </li>
+              <li>
+                <Link href="/integrations" className="hover:text-emerald-400 transition-colors font-semibold text-emerald-300">
+                  All 10 Integrations →
+                </Link>
+              </li>
+              <li>
+                <Link href="/api-docs" className="hover:text-emerald-400 transition-colors">
+                  REST API Reference
                 </Link>
               </li>
               <li>

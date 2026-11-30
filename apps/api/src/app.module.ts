@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from './prisma/prisma.module';
+import { SpamShieldModule } from './common/services/spam-shield.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
 import { WhatsAppModule } from './modules/whatsapp/whatsapp.module';
@@ -9,6 +10,9 @@ import { MessagesModule } from './modules/messages/messages.module';
 import { CampaignsModule } from './modules/campaigns/campaigns.module';
 import { InboxModule } from './modules/inbox/inbox.module';
 import { AutomationsModule } from './modules/automations/automations.module';
+import { AiAgentModule } from './modules/ai-agent/ai-agent.module';
+import { CallsModule } from './modules/calls/calls.module';
+import { ConnectorsModule } from './modules/connectors/connectors.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { WebhooksModule } from './modules/webhooks/webhooks.module';
@@ -19,6 +23,7 @@ import { HealthController } from './health.controller';
 @Module({
   imports: [
     PrismaModule,
+    SpamShieldModule,
     AuthModule,
     OrganizationsModule,
     WhatsAppModule,
@@ -28,6 +33,9 @@ import { HealthController } from './health.controller';
     CampaignsModule,
     InboxModule,
     AutomationsModule,
+    AiAgentModule,
+    CallsModule,
+    ConnectorsModule,
     AnalyticsModule,
     BillingModule,
     WebhooksModule,
@@ -37,4 +45,3 @@ import { HealthController } from './health.controller';
   controllers: [HealthController],
 })
 export class AppModule {}
-

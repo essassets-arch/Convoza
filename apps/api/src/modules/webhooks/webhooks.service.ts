@@ -1,14 +1,26 @@
 import { Injectable, Logger } from '@nestjs/common';
+import axios from 'axios';
 import { PrismaService } from '../../prisma/prisma.service';
 import { InboxGateway } from '../inbox/inbox.gateway';
 import { AutomationsService } from '../automations/automations.service';
 import { BillingService } from '../billing/billing.service';
+import { AiAgentService } from '../ai-agent/ai-agent.service';
+import { SpamShieldService } from '../../common/services/spam-shield.service';
+import {
+  decryptSecret,
+  assertSafeExternalUrl,
+  META_CONFIG,
+  buildMetaMessagePayload,
+} from '@convoza/configuration';
 import {
   MessageStatus,
   MessageDirection,
   MessageType,
   AutomationTrigger,
   ConversationStatus,
+  CallDirection,
+  CallStatus,
+  CampaignStatus,
 } from '@convoza/shared-types';
 
 @Injectable()
@@ -19,7 +31,9 @@ export class WebhooksService {
     private readonly prisma: PrismaService,
     private readonly inboxGateway: InboxGateway,
     private readonly automationsService: AutomationsService,
-    private readonly billingService: BillingService
+    private readonly billingService: BillingService,
+    private readonly aiAgentService: AiAgentService,
+    private readonly spamShield: SpamShieldService
   ) {}
 
   async processRazorpayWebhook(payload: any) {
@@ -44,14 +58,14 @@ export class WebhooksService {
         const val = change.value;
         if (!val) continue;
 
-        // 1. Process Message Status Updates (sent, delivered, read, failed + Meta pricing)
+        // 1. Process Message Status Updates (sent, delivered, read, failed + Meta pricing + campaign spike breaker)
         if (val.statuses && Array.isArray(val.statuses)) {
           for (const statusObj of val.statuses) {
             await this.handleStatusEvent(statusObj);
           }
         }
 
-        // 2. Process Incoming Messages
+        // 2. Process Incoming Messages (CTWA referral, COD interactive replies, Call Permission consent, AI Bot)
         if (val.messages && Array.isArray(val.messages)) {
           const metadata = val.metadata;
           for (const messageObj of val.messages) {
@@ -67,7 +81,15 @@ export class WebhooksService {
           }
         }
 
-        // 3. Process Template Status Updates
+        // 3. Process WhatsApp Business Calling API Events (WebRTC SDP offer & call termination/missed-call auto-reply)
+        if (change.field === 'calls' || (val.calls && Array.isArray(val.calls))) {
+          const callsList = Array.isArray(val.calls) ? val.calls : [val];
+          for (const callObj of callsList) {
+            await this.handleCallWebhookEvent(val.metadata, callObj);
+          }
+        }
+
+        // 4. Process Template Status Updates
         if (change.field === 'message_template_status_update' && val.message_template_id) {
           await this.handleTemplateStatusUpdate(
             String(val.message_template_id),
@@ -76,11 +98,12 @@ export class WebhooksService {
           );
         }
 
-        // 4. Process WABA Account Updates (Embedded Signup / Quality / Tier)
-        if (change.field === 'account_update') {
-          this.logger.log(
-            `Meta Tech Provider account_update event received: event=${val.event || 'UNKNOWN'}, waba=${val.waba_info?.waba_id || entry.id}`
-          );
+        // 5. Process WABA Account & Phone Quality Updates (Quality Circuit-Breaker)
+        if (
+          change.field === 'account_update' ||
+          change.field === 'phone_number_quality_update'
+        ) {
+          await this.handleQualityOrAccountUpdate(entry.id, change.field, val);
         }
       }
     }
@@ -145,9 +168,27 @@ export class WebhooksService {
       data: updateData,
     });
 
-    // Auto-refund tenant prepaid wallet if Meta reports FAILED
+    // Auto-refund tenant prepaid wallet if Meta reports FAILED + check active campaign failure spike (>15% on >=25 sent)
     if (newStatus === MessageStatus.FAILED) {
       await this.billingService.refundFailedMessageIfCharged(message.id);
+      const campRecipient = await this.prisma.campaignRecipient.findFirst({
+        where: { messageId: message.id },
+        include: { campaign: true },
+      });
+      if (campRecipient?.campaign && campRecipient.campaign.status === CampaignStatus.PROCESSING) {
+        const camp = await this.prisma.campaign.update({
+          where: { id: campRecipient.campaignId },
+          data: { failedCount: { increment: 1 } },
+        });
+        const totalAttempted = (camp.sentCount || 0) + (camp.failedCount || 0);
+        if (totalAttempted >= 25 && camp.failedCount / totalAttempted > 0.15) {
+          await this.spamShield.triggerQualityCircuitBreaker({
+            organizationId: camp.organizationId,
+            phoneNumberId: camp.phoneNumberId,
+            reason: `campaign_failure_spike:${Math.round((camp.failedCount / totalAttempted) * 100)}%_on_campaign_${camp.id}`,
+          });
+        }
+      }
     }
 
     await this.prisma.messageStatusEvent.create({
@@ -191,7 +232,9 @@ export class WebhooksService {
     }
 
     if (phoneRecord.organization?.isSuspended) {
-      this.logger.warn(`Dropping inbound webhook for suspended organization: ${phoneRecord.organizationId}`);
+      this.logger.warn(
+        `Dropping inbound webhook for suspended organization: ${phoneRecord.organizationId}`
+      );
       return;
     }
 
@@ -212,7 +255,9 @@ export class WebhooksService {
     const contact = existingContact
       ? await this.prisma.contact.update({
           where: { id: existingContact.id },
-          data: { ...(contactProfileName && !existingContact.name ? { name: contactProfileName } : {}) },
+          data: {
+            ...(contactProfileName && !existingContact.name ? { name: contactProfileName } : {}),
+          },
         })
       : await this.prisma.contact.create({
           data: {
@@ -229,15 +274,34 @@ export class WebhooksService {
     let body = '';
     let msgType = MessageType.TEXT;
     let mediaUrl: string | undefined;
+    let interactiveReplyId = '';
 
     if (messageObj.type === 'text') {
       body = messageObj.text?.body || '';
       msgType = MessageType.TEXT;
     } else if (messageObj.type === 'button') {
       body = messageObj.button?.text || '';
+      interactiveReplyId = messageObj.button?.payload || '';
       msgType = MessageType.INTERACTIVE;
     } else if (messageObj.type === 'interactive') {
-      body = messageObj.interactive?.button_reply?.title || messageObj.interactive?.list_reply?.title || '';
+      interactiveReplyId =
+        messageObj.interactive?.button_reply?.id ||
+        messageObj.interactive?.list_reply?.id ||
+        '';
+      if (messageObj.interactive?.call_permission_reply) {
+        const resp = String(
+          messageObj.interactive.call_permission_reply.response || ''
+        ).toLowerCase();
+        body =
+          resp === 'accept'
+            ? '[Voice Call Permission Granted for 7 Days]'
+            : '[Voice Call Permission Declined]';
+      } else {
+        body =
+          messageObj.interactive?.button_reply?.title ||
+          messageObj.interactive?.list_reply?.title ||
+          '[Interactive Reply]';
+      }
       msgType = MessageType.INTERACTIVE;
     } else if (['image', 'video', 'document', 'audio'].includes(messageObj.type)) {
       body = messageObj[messageObj.type]?.caption || `[${messageObj.type.toUpperCase()}]`;
@@ -245,9 +309,52 @@ export class WebhooksService {
       mediaUrl = messageObj[messageObj.type]?.id;
     }
 
+    // Handle COD Confirmation / Cancellation button reply auto-tagging
+    if (interactiveReplyId.startsWith('cod_confirm_') || interactiveReplyId.startsWith('cod_cancel_')) {
+      const codTagName = interactiveReplyId.startsWith('cod_confirm_')
+        ? 'COD-Confirmed'
+        : 'COD-Cancelled';
+      const tag = await this.prisma.tag.upsert({
+        where: { organizationId_name: { organizationId: orgId, name: codTagName } },
+        create: {
+          organizationId: orgId,
+          name: codTagName,
+          color: codTagName === 'COD-Confirmed' ? '#10B981' : '#EF4444',
+        },
+        update: {},
+      });
+      await this.prisma.contactTag.upsert({
+        where: { contactId_tagId: { contactId: contact.id, tagId: tag.id } },
+        create: { contactId: contact.id, tagId: tag.id },
+        update: {},
+      });
+    }
+
+    // Extract Click-to-WhatsApp Ad (CTWA) Referral Attribution
+    const referral = messageObj.referral;
+    const ctwaFields: Record<string, any> = {};
+    if (referral && typeof referral === 'object') {
+      if (referral.ctwa_clid) ctwaFields.ctwaClid = String(referral.ctwa_clid);
+      if (referral.source_id) ctwaFields.adSourceId = String(referral.source_id);
+      if (referral.headline) ctwaFields.adHeadline = String(referral.headline);
+      if (referral.source_url) ctwaFields.adSourceUrl = String(referral.source_url);
+    }
+
+    // Extract Outbound Voice Call Permission Consent Reply
+    const callPermReply = messageObj.interactive?.call_permission_reply;
+    const callPermFields: Record<string, any> = {};
+    if (callPermReply) {
+      const accepted = String(callPermReply.response || '').toLowerCase() === 'accept';
+      callPermFields.callPermissionStatus = accepted ? 'GRANTED' : 'DECLINED';
+      callPermFields.callPermissionExpiresAt = accepted
+        ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+        : null;
+    }
+
     // Auto opt-out compliance when customer texts STOP / UNSUBSCRIBE
     const upperTrim = body.trim().toUpperCase();
-    if (upperTrim === 'STOP' || upperTrim === 'UNSUBSCRIBE') {
+    const isOptOut = upperTrim === 'STOP' || upperTrim === 'UNSUBSCRIBE';
+    if (isOptOut) {
       await this.prisma.contact.update({
         where: { id: contact.id },
         data: { consentStatus: 'OPTED_OUT' },
@@ -271,6 +378,8 @@ export class WebhooksService {
         lastMessageAt: new Date(),
         lastMessagePreview: body,
         customerWindowExpiresAt: windowExpiresAt,
+        ...ctwaFields,
+        ...callPermFields,
       },
       update: {
         status: ConversationStatus.OPEN,
@@ -278,6 +387,8 @@ export class WebhooksService {
         lastMessageAt: new Date(),
         lastMessagePreview: body,
         customerWindowExpiresAt: windowExpiresAt,
+        ...ctwaFields,
+        ...callPermFields,
       },
     });
 
@@ -342,6 +453,215 @@ export class WebhooksService {
     this.automationsService
       .evaluateRules(orgId, AutomationTrigger.KEYWORD_DETECTED, autoCtx)
       .catch((err) => this.logger.error(`KEYWORD_DETECTED automation failed: ${err.message}`));
+
+    // Trigger Custom LLM AI Chatbot asynchronously on inbound customer text (unless opted out)
+    if (messageObj.type === 'text' && !isOptOut && body.trim()) {
+      this.aiAgentService
+        .handleInboundAutoReply({
+          organizationId: orgId,
+          conversationId: conversation.id,
+          contactId: contact.id,
+          contactName: contact.name,
+          contactPhone: contact.phone,
+          phoneNumberId,
+          inboundText: body,
+        })
+        .catch((err) => this.logger.error(`AI Agent auto-reply failed: ${err.message}`));
+    }
+  }
+
+  private async handleCallWebhookEvent(metadata: any, callObj: any) {
+    const phoneNumberId = metadata?.phone_number_id || callObj?.to;
+    const metaCallId = callObj?.id || callObj?.call_id;
+    if (!phoneNumberId || !metaCallId) return;
+
+    const phoneRecord = await this.prisma.phoneNumber.findFirst({
+      where: {
+        OR: [{ phoneNumberId: String(phoneNumberId) }, { displayPhoneNumber: String(phoneNumberId) }],
+      },
+      include: {
+        organization: { select: { id: true, isSuspended: true } },
+        whatsappAccount: { include: { credentials: true } },
+      },
+    });
+
+    if (!phoneRecord || phoneRecord.organization?.isSuspended) return;
+
+    const orgId = phoneRecord.organizationId;
+    const eventStr = String(callObj.event || callObj.status || '').toLowerCase();
+    const callerPhone = '+' + String(callObj.from || '').replace(/[^\d]/g, '');
+
+    if (eventStr === 'connect' || callObj.session?.sdp) {
+      const contact = await this.prisma.contact.upsert({
+        where: { organizationId_phone: { organizationId: orgId, phone: callerPhone } },
+        create: {
+          organizationId: orgId,
+          phone: callerPhone,
+          consentStatus: 'OPTED_IN',
+          consentSource: 'WHATSAPP_INBOUND',
+        },
+        update: {},
+      });
+
+      const conversation = await this.prisma.conversation.upsert({
+        where: {
+          organizationId_phoneNumberId_contactId: {
+            organizationId: orgId,
+            phoneNumberId: phoneRecord.phoneNumberId,
+            contactId: contact.id,
+          },
+        },
+        create: {
+          organizationId: orgId,
+          phoneNumberId: phoneRecord.phoneNumberId,
+          contactId: contact.id,
+          status: ConversationStatus.OPEN,
+          lastMessageAt: new Date(),
+          lastMessagePreview: '[Incoming WhatsApp Voice Call]',
+        },
+        update: {
+          lastMessageAt: new Date(),
+        },
+      });
+
+      const callRecord = await this.prisma.whatsAppCall.upsert({
+        where: { metaCallId: String(metaCallId) },
+        create: {
+          organizationId: orgId,
+          phoneNumberId: phoneRecord.phoneNumberId,
+          contactId: contact.id,
+          conversationId: conversation.id,
+          metaCallId: String(metaCallId),
+          direction: CallDirection.INBOUND,
+          status: CallStatus.RINGING,
+          sdpOffer: callObj.session?.sdp || null,
+        },
+        update: {
+          status: CallStatus.RINGING,
+          sdpOffer: callObj.session?.sdp || undefined,
+        },
+      });
+
+      this.inboxGateway.broadcastIncomingCall(orgId, {
+        ...callRecord,
+        callId: callRecord.id,
+        contact: { id: contact.id, name: contact.name, phone: contact.phone },
+      });
+
+      // Forward to Off-Hours Voice-AI Webhook if configured on PhoneNumber
+      if (phoneRecord.offHoursVoiceWebhookUrl) {
+        try {
+          const safeUrl = assertSafeExternalUrl(phoneRecord.offHoursVoiceWebhookUrl);
+          axios
+            .post(
+              safeUrl,
+              {
+                event: 'convoza.call.incoming',
+                callId: callRecord.id,
+                metaCallId: callRecord.metaCallId,
+                callerPhone,
+                sdpOffer: callObj.session?.sdp || null,
+              },
+              { timeout: 6000 }
+            )
+            .catch(() => undefined);
+        } catch {
+          // Ignore invalid URL at webhook runtime
+        }
+      }
+      return;
+    }
+
+    if (eventStr === 'terminate' || eventStr === 'missed' || eventStr === 'completed') {
+      const existingCall = await this.prisma.whatsAppCall.findUnique({
+        where: { metaCallId: String(metaCallId) },
+        include: { contact: true },
+      });
+      if (!existingCall) return;
+
+      const wasAnswered = Boolean(existingCall.answeredAt);
+      const finalStatus =
+        eventStr === 'missed' || (!wasAnswered && eventStr === 'terminate')
+          ? CallStatus.MISSED
+          : CallStatus.COMPLETED;
+      const durationSec = Number(
+        callObj.duration ||
+          (existingCall.answeredAt
+            ? Math.max(0, Math.round((Date.now() - existingCall.answeredAt.getTime()) / 1000))
+            : 0)
+      );
+
+      const updatedCall = await this.prisma.whatsAppCall.update({
+        where: { id: existingCall.id },
+        data: {
+          status: finalStatus,
+          durationSeconds: durationSec,
+          endedAt: new Date(),
+        },
+      });
+
+      this.inboxGateway.broadcastCallStatus(orgId, {
+        callId: updatedCall.id,
+        metaCallId: updatedCall.metaCallId,
+        status: updatedCall.status,
+        durationSeconds: updatedCall.durationSeconds,
+      });
+
+      // Send automatic missed-call WhatsApp reply when configured
+      if (finalStatus === CallStatus.MISSED && phoneRecord.missedCallAutoReply) {
+        const encryptedToken = phoneRecord.whatsappAccount?.credentials?.encryptedToken;
+        const decryptedToken = encryptedToken ? decryptSecret(encryptedToken) : '';
+        if (decryptedToken && !decryptedToken.includes('placeholder')) {
+          const payload = buildMetaMessagePayload({
+            recipientPhone: existingCall.contact.phone,
+            type: MessageType.TEXT,
+            body: phoneRecord.missedCallAutoReply,
+          });
+          axios
+            .post(`${META_CONFIG.GRAPH_API_BASE}/${phoneRecord.phoneNumberId}/messages`, payload, {
+              headers: { Authorization: `Bearer ${decryptedToken}` },
+              timeout: 8000,
+            })
+            .catch(() => undefined);
+        }
+      }
+    }
+  }
+
+  private async handleQualityOrAccountUpdate(wabaId: string, field: string, val: any) {
+    const rawQuality = String(
+      val?.current_limit || val?.new_quality_score || val?.quality_score || val?.event || ''
+    ).toUpperCase();
+    const displayPhone = val?.display_phone_number;
+
+    this.logger.log(
+      `Meta ${field} received: waba=${val?.waba_info?.waba_id || wabaId}, signal=${rawQuality}`
+    );
+
+    if (
+      rawQuality.includes('RED') ||
+      rawQuality.includes('FLAGGED') ||
+      rawQuality.includes('BANNED') ||
+      rawQuality.includes('DISABLED')
+    ) {
+      const phones = await this.prisma.phoneNumber.findMany({
+        where: displayPhone
+          ? { displayPhoneNumber: String(displayPhone) }
+          : { whatsappAccount: { wabaId: String(val?.waba_info?.waba_id || wabaId) } },
+      });
+
+      for (const phone of phones) {
+        await this.prisma.phoneNumber.update({
+          where: { id: phone.id },
+          data: { qualityRating: 'RED' },
+        });
+        await this.spamShield.triggerQualityCircuitBreaker({
+          organizationId: phone.organizationId,
+          phoneNumberId: phone.phoneNumberId,
+          reason: `meta_quality_${rawQuality.toLowerCase()}`,
+        });
+      }
+    }
   }
 
   private async handleTemplateStatusUpdate(metaTemplateId: string, event?: string, reason?: string) {

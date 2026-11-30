@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { WhatsAppIcon } from '../components/WhatsAppIcon';
 import { getDashboardUrl } from '../lib/api';
+import { buildFaqJsonLd } from '../lib/seo';
 import {
   MessageSquare,
   Zap,
@@ -335,8 +336,14 @@ export default function HomePage() {
     },
   ];
 
+  const homeFaqJsonLd = buildFaqJsonLd(faqs);
+
   return (
     <div className="bg-slate-50 overflow-hidden">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(homeFaqJsonLd) }}
+      />
       
       {/* ========================================================= */}
       {/* EXACT REFERENCE HERO SECTION (DARK GREEN LUXURY THEME)    */}

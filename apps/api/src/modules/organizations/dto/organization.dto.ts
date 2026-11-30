@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, IsEmail, IsEnum, IsOptional } from 'class-validator';
+import { IsNotEmpty, IsString, IsEmail, IsEnum, IsOptional, IsBoolean } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UserRole } from '@convoza/shared-types';
 
@@ -39,6 +39,21 @@ export class UpdateOrganizationDto {
   @IsOptional()
   @IsString()
   billingAddress?: string;
+
+  @ApiPropertyOptional({ description: 'Mask customer phone numbers (+91 •••• ••1080) for Agent & Viewer seats' })
+  @IsOptional()
+  @IsBoolean()
+  maskAgentPhones?: boolean;
+
+  @ApiPropertyOptional({ description: 'Meta Pixel / Dataset ID for Click-to-WhatsApp Conversions API' })
+  @IsOptional()
+  @IsString()
+  metaPixelId?: string;
+
+  @ApiPropertyOptional({ description: 'Meta Conversions API (CAPI) Access Token' })
+  @IsOptional()
+  @IsString()
+  metaCapiToken?: string;
 }
 
 export class InviteMemberDto {

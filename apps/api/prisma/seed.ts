@@ -83,6 +83,36 @@ async function main() {
     { key: 'DEFAULT_SELL_UTILITY_PAISE', value: '25', description: 'Default client Prepaid Wallet charge for Utility (paise)' },
     { key: 'DEFAULT_SELL_AUTH_PAISE', value: '25', description: 'Default client Prepaid Wallet charge for Authentication (paise)' },
     { key: 'DEFAULT_SELL_SERVICE_PAISE', value: '0', description: 'Default client Prepaid Wallet charge for 24h Service (paise)' },
+    {
+      key: 'SPAM_BLOCKED_KEYWORDS',
+      value: 'guaranteed crypto profit,illegal betting,teenpatti cash hack,instant loan without kyc,adult escort,whatsapp account suspended click here,double your money in 24 hours',
+      description: 'Comma-separated prohibited scam/gambling/phishing phrases blocked across templates and broadcasts',
+    },
+    {
+      key: 'SPAM_BLOCKED_DOMAINS',
+      value: 'bit.ly/free-cash,tinyurl.com/loan-hack,ngrok-free.app/phish',
+      description: 'Comma-separated prohibited malicious URL patterns blocked in templates and messages',
+    },
+    {
+      key: 'DEFAULT_TRIAL_DAILY_RECIPIENT_CAP',
+      value: '100',
+      description: 'Daily outbound recipient cap for unverified free-trial organizations',
+    },
+    {
+      key: 'PLATFORM_LLM_PROVIDER_MODE',
+      value: 'OPENAI_COMPATIBLE',
+      description: 'Default platform LLM mode (OPENAI_COMPATIBLE or CUSTOM_WEBHOOK)',
+    },
+    {
+      key: 'PLATFORM_LLM_ENDPOINT_URL',
+      value: '',
+      description: 'Emperor Smart Solutions hosted LLM endpoint URL for platform-managed AI bots',
+    },
+    {
+      key: 'PLATFORM_LLM_MODEL',
+      value: 'convoza-llm-v1',
+      description: 'Default LLM model identifier',
+    },
   ];
 
   for (const s of defaultSettings) {

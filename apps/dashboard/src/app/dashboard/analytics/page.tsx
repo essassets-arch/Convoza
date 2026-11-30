@@ -63,6 +63,17 @@ export default function AnalyticsPage() {
 
   const [timeseries, setTimeseries] = useState<TimeseriesPoint[]>([]);
   const [campaignStats, setCampaignStats] = useState<any[]>([]);
+  const [ctwaData, setCtwaData] = useState<{
+    totalCtwaLeads: number;
+    activeWindows: number;
+    sources: any[];
+    recentLeads: any[];
+  }>({
+    totalCtwaLeads: 0,
+    activeWindows: 0,
+    sources: [],
+    recentLeads: [],
+  });
 
   const loadAnalytics = useCallback(async () => {
     setLoading(true);
@@ -74,10 +85,11 @@ export default function AnalyticsPage() {
       }
       const days = RANGE_TO_DAYS[timeRange];
 
-      const [dashRes, tsRes, campRes] = await Promise.allSettled([
+      const [dashRes, tsRes, campRes, ctwaRes] = await Promise.allSettled([
         apiFetch<any>('/analytics/dashboard'),
         apiFetch<TimeseriesPoint[]>(`/analytics/timeseries?days=${days}`),
         apiFetch<any[]>('/analytics/campaigns'),
+        apiFetch<any>('/analytics/ctwa'),
       ]);
 
       if (dashRes.status === 'fulfilled' && dashRes.value) {
@@ -88,6 +100,14 @@ export default function AnalyticsPage() {
       }
       if (campRes.status === 'fulfilled' && Array.isArray(campRes.value)) {
         setCampaignStats(campRes.value);
+      }
+      if (ctwaRes.status === 'fulfilled' && ctwaRes.value) {
+        setCtwaData({
+          totalCtwaLeads: Number(ctwaRes.value.totalCtwaLeads || 0),
+          activeWindows: Number(ctwaRes.value.activeWindows || 0),
+          sources: Array.isArray(ctwaRes.value.sources) ? ctwaRes.value.sources : [],
+          recentLeads: Array.isArray(ctwaRes.value.recentLeads) ? ctwaRes.value.recentLeads : [],
+        });
       }
     } finally {
       setLoading(false);
@@ -413,6 +433,67 @@ export default function AnalyticsPage() {
             );
           })}
         </div>
+      </div>
+
+      {/* Click-to-WhatsApp Ads (CTWA) Attribution Panel */}
+      <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-xs space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-black text-slate-900 tracking-tight">
+                Click-to-WhatsApp Ads (CTWA) Attribution &amp; Meta CAPI
+              </h2>
+              <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">
+                72h Free Ad Entry
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Inbound leads captured from Facebook &amp; Instagram Click-to-WhatsApp Ads with <code>ctwa_clid</code> attribution
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 text-xs">
+            <div className="px-3.5 py-2 rounded-xl bg-purple-50 border border-purple-200">
+              <span className="text-[10px] font-bold uppercase text-purple-700 block">CTWA Ad Leads</span>
+              <span className="text-lg font-black text-purple-950">{ctwaData.totalCtwaLeads}</span>
+            </div>
+            <div className="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200">
+              <span className="text-[10px] font-bold uppercase text-emerald-700 block">Open Windows</span>
+              <span className="text-lg font-black text-emerald-950">{ctwaData.activeWindows}</span>
+            </div>
+          </div>
+        </div>
+
+        {ctwaData.sources.length === 0 ? (
+          <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600">
+            No Click-to-WhatsApp Ad leads recorded yet. When customers tap a Facebook or Instagram Click-to-WhatsApp Ad, CONVOZA automatically captures <code>ctwa_clid</code>, ad headline, and source ID, and lets agents fire <strong>Lead / Purchase</strong> conversions back to Meta Conversions API (CAPI).
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50/80 border-b border-slate-100 text-slate-500 uppercase font-bold text-[10px]">
+                <tr>
+                  <th className="py-3 px-4">Ad Headline / Campaign</th>
+                  <th className="py-3 px-4">Ad Source ID</th>
+                  <th className="py-3 px-4">Captured Leads</th>
+                  <th className="py-3 px-4">Latest Lead</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {ctwaData.sources.map((src: any, idx: number) => (
+                  <tr key={idx} className="hover:bg-slate-50/80">
+                    <td className="py-3 px-4 font-bold text-slate-900">{src.adHeadline}</td>
+                    <td className="py-3 px-4 font-mono text-slate-600">{src.adSourceId}</td>
+                    <td className="py-3 px-4 font-black text-purple-700">{src.leadsCount}</td>
+                    <td className="py-3 px-4 text-slate-500">
+                      {src.latestAt ? new Date(src.latestAt).toLocaleString() : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Campaign Performance Table */}

@@ -12,7 +12,7 @@ import { MessagesService } from './messages.service';
 import { SendIndividualMessageDto } from './dto/message.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
-import { CurrentOrg } from '../../common/decorators';
+import { CurrentOrg, CurrentMembership } from '../../common/decorators';
 
 @ApiTags('WhatsApp Messages')
 @Controller('messages')
@@ -37,6 +37,7 @@ export class MessagesController {
   @ApiQuery({ name: 'limit', required: false })
   async getMessages(
     @CurrentOrg() org: any,
+    @CurrentMembership() membership: any,
     @Query('conversationId') conversationId?: string,
     @Query('contactId') contactId?: string,
     @Query('status') status?: string,
@@ -51,13 +52,22 @@ export class MessagesController {
       direction,
       page,
       limit,
+      userRole: membership?.role,
+      maskAgentPhones: org.maskAgentPhones,
     });
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get details and delivery status history of a specific message' })
-  async getMessage(@CurrentOrg() org: any, @Param('id') id: string) {
-    return this.messagesService.getMessageById(org.id, id);
+  async getMessage(
+    @CurrentOrg() org: any,
+    @CurrentMembership() membership: any,
+    @Param('id') id: string
+  ) {
+    return this.messagesService.getMessageById(org.id, id, {
+      userRole: membership?.role,
+      maskAgentPhones: org.maskAgentPhones,
+    });
   }
 }
 

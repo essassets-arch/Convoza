@@ -14,10 +14,11 @@ import {
   ResolveConversationDto,
   AddInternalNoteDto,
   InboxReplyDto,
+  ToggleConversationBotDto,
 } from './dto/inbox.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { TenantGuard } from '../../common/guards/tenant.guard';
-import { CurrentOrg, CurrentUser } from '../../common/decorators';
+import { CurrentOrg, CurrentUser, CurrentMembership } from '../../common/decorators';
 
 @ApiTags('Shared WhatsApp Inbox')
 @Controller('inbox')
@@ -37,6 +38,7 @@ export class InboxController {
   async getConversations(
     @CurrentOrg() org: any,
     @CurrentUser() user: any,
+    @CurrentMembership() membership: any,
     @Query('status') status?: string,
     @Query('assignedTo') assignedTo?: string,
     @Query('unreadOnly') unreadOnly?: string,
@@ -50,6 +52,8 @@ export class InboxController {
       unreadOnly: unreadOnly === 'true',
       search,
       currentUserId: user.id,
+      userRole: membership?.role,
+      maskAgentPhones: org.maskAgentPhones,
       page: page ? Number(page) : 1,
       limit: limit ? Number(limit) : 25,
     });
@@ -57,8 +61,15 @@ export class InboxController {
 
   @Get('conversations/:id')
   @ApiOperation({ summary: 'Get full conversation context, 24h window status, notes and details' })
-  async getConversation(@CurrentOrg() org: any, @Param('id') id: string) {
-    return this.inboxService.getConversationById(org.id, id);
+  async getConversation(
+    @CurrentOrg() org: any,
+    @CurrentMembership() membership: any,
+    @Param('id') id: string
+  ) {
+    return this.inboxService.getConversationById(org.id, id, {
+      userRole: membership?.role,
+      maskAgentPhones: org.maskAgentPhones,
+    });
   }
 
   @Get('conversations/:id/messages')
@@ -119,6 +130,16 @@ export class InboxController {
     @Body() dto: AddInternalNoteDto
   ) {
     return this.inboxService.addInternalNote(org.id, id, user.id, dto);
+  }
+
+  @Post('conversations/:id/toggle-bot')
+  @ApiOperation({ summary: 'Pause or resume AI Chatbot on a conversation (Human Takeover)' })
+  async toggleBot(
+    @CurrentOrg() org: any,
+    @Param('id') id: string,
+    @Body() dto: ToggleConversationBotDto
+  ) {
+    return this.inboxService.toggleConversationBot(org.id, id, dto);
   }
 }
 

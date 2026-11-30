@@ -1,0 +1,66 @@
+# CONVOZA — Official Meta WhatsApp Business Cloud API v20.0 SaaS Platform
+
+> CONVOZA (by Emperor Smart Solutions) is a multi-tenant B2B WhatsApp Business Automation, High-Throughput Bulk Broadcast, Dual-Mode AI Chatbot, WebRTC Business Calling, and Multi-Agent Masked Shared Inbox SaaS built 100% on the Official Meta WhatsApp Cloud API (Graph API v20.0) with ₹0.00 per-message markup.
+
+- **Canonical Website:** https://convoza.emperorsmartsolutions.com
+- **Parent Organization:** Emperor Smart Solutions
+- **Headquarters:** 202, Shitiratna Complex, Panchavati Rd, near Radisson Hotel, Ellisbridge, Ahmedabad, Gujarat 380006, India
+- **Sales & Engineering Desk:** +91 63543 51080 • support@emperorsmartsolutions.com
+- **Primary Markets:** India (B2B, D2C, Manufacturing, ERP), UAE & GCC, Global English SaaS
+- **Full Technical & Pricing Reference:** https://convoza.emperorsmartsolutions.com/llms-full.txt
+
+## Key Differentiators (Why Brands Choose CONVOZA Over Legacy BSPs)
+1. **₹0.00 Meta Message Markup:** Flat SaaS subscriptions starting at ₹1,999/month (annual) with 0% commission on Meta Marketing, Utility, Authentication, and Service rates (saving 15%–35% vs Wati, AiSensy, Interakt, and Gupshup). Supports both Direct Meta Card Billing and an optional Prepaid INR GST Wallet via Razorpay.
+2. **2-Minute Meta Embedded Signup & Coexistence:** Instant self-serve onboarding via Facebook Login for Business, bring-your-own phone number, WhatsApp Business App Coexistence support, and Official Business Account (Green/Blue Tick) assistance.
+3. **50 to 250+ msg/sec Outbox Workers:** PostgreSQL `FOR UPDATE SKIP LOCKED` transactional outbox with token-bucket rate limiting, automated `STOP` opt-out suppression, SpamShield quality circuit breakers, and zero account ban risk.
+4. **Server-Side Customer Phone Masking:** 3-Column Multi-Agent Shared Team Inbox (`org_<id>_masked` real-time Socket.IO isolation + REST masking `+91 •••• ••1080`) so support/sales agents collaborate without scraping or leaking proprietary customer phone lists.
+5. **Dual-Mode Custom LLM & Business WebRTC Calling:** Built-in Knowledge-Base AI Agent + SSRF-hardened Custom LLM webhook mode, plus official WhatsApp Business WebRTC Calling with call consent and SIP routing.
+6. **Native Indian ERP & E-Commerce Connectors:** Official Partner integration for **Miracle ERP** (automated GST invoices & party ledgers on WhatsApp), plus **IndiaMART**, **TallyPrime**, **Shopify**, **WooCommerce**, **Zoho CRM**, **HubSpot**, **Salesforce**, **LeadSquared**, and **Razorpay**.
+
+## Subscription Pricing (INR, Excl. GST)
+- **Starter Plan:** ₹1,999/mo billed annually (₹2,499/mo monthly) — 1 Official Number, up to 3 Agent Seats, 10,000 monthly campaign dispatches, ₹0 Meta markup, 14-day free trial.
+- **Growth Plan (Most Popular):** ₹4,799/mo billed annually (₹5,999/mo monthly) — 3 Official Numbers, up to 15 Agent Seats, 50,000 monthly dispatches at 50 msg/sec, Visual Flow Builder, Collision Detection, Private `@mention` Notes & Phone Masking.
+- **Enterprise Plan:** ₹11,999/mo billed annually (₹14,999/mo monthly) — 10+ / Unlimited Official Numbers, 100+ Agent Seats, 500,000+ monthly dispatches at 250+ msg/sec, Full REST API v1 & HMAC-SHA256 Webhooks, Custom RBAC, 99.99% Uptime SLA.
+
+## Core Product URLs
+- [Homepage & ROI Simulator](https://convoza.emperorsmartsolutions.com/)
+- [Platform Features Suite](https://convoza.emperorsmartsolutions.com/features)
+- [Transparent INR Pricing & Cost Calculator](https://convoza.emperorsmartsolutions.com/pricing)
+- [WhatsApp Automation, AI Flows & COD Verification](https://convoza.emperorsmartsolutions.com/whatsapp-automation)
+- [Bulk WhatsApp Broadcast Engine (50–250+ msg/s)](https://convoza.emperorsmartsolutions.com/bulk-messaging)
+- [3-Column Multi-Agent Shared Team Inbox](https://convoza.emperorsmartsolutions.com/shared-inbox)
+- [Official Meta Template Studio (Marketing, Utility, 1-Tap OTP)](https://convoza.emperorsmartsolutions.com/templates)
+- [Developer REST API v1 & Webhooks Documentation](https://convoza.emperorsmartsolutions.com/api-docs)
+- [Start 14-Day Free Trial](https://convoza.emperorsmartsolutions.com/register)
+- [Contact Solution Engineers (Ahmedabad HQ)](https://convoza.emperorsmartsolutions.com/contact)
+
+## Free Interactive WhatsApp Tools
+- [Free WhatsApp Tools Hub](https://convoza.emperorsmartsolutions.com/tools)
+- [WhatsApp Business API Pricing Calculator](https://convoza.emperorsmartsolutions.com/tools/whatsapp-pricing-calculator)
+- [WhatsApp Click-to-Chat (`wa.me`) Link Generator](https://convoza.emperorsmartsolutions.com/tools/whatsapp-link-generator)
+- [WhatsApp Business QR Code & Poster Generator](https://convoza.emperorsmartsolutions.com/tools/whatsapp-qr-code-generator)
+- [Free Website WhatsApp Chat Widget Generator](https://convoza.emperorsmartsolutions.com/tools/whatsapp-chat-widget-generator)
+
+## Competitor Comparisons (`/compare`)
+- [All WhatsApp API Provider Comparisons](https://convoza.emperorsmartsolutions.com/compare)
+- [CONVOZA vs AiSensy](https://convoza.emperorsmartsolutions.com/compare/convoza-vs-aisensy)
+- [CONVOZA vs Wati](https://convoza.emperorsmartsolutions.com/compare/convoza-vs-wati)
+- [CONVOZA vs Interakt](https://convoza.emperorsmartsolutions.com/compare/convoza-vs-interakt)
+- [CONVOZA vs DoubleTick](https://convoza.emperorsmartsolutions.com/compare/convoza-vs-doubletick)
+- [CONVOZA vs Gallabox](https://convoza.emperorsmartsolutions.com/compare/convoza-vs-gallabox)
+- [CONVOZA vs Respond.io](https://convoza.emperorsmartsolutions.com/compare/convoza-vs-respond-io)
+- [CONVOZA vs Gupshup](https://convoza.emperorsmartsolutions.com/compare/convoza-vs-gupshup)
+- [Official Meta WhatsApp Cloud API vs Unofficial Chrome/QR Tools](https://convoza.emperorsmartsolutions.com/compare/official-whatsapp-api-vs-unofficial-tools)
+
+## Native ERP, CRM & Commerce Integrations (`/integrations`)
+- [All Integrations Hub](https://convoza.emperorsmartsolutions.com/integrations)
+- [Miracle ERP WhatsApp Integration (Official Partner)](https://convoza.emperorsmartsolutions.com/integrations/miracle-erp)
+- [IndiaMART Lead Auto-Reply Integration](https://convoza.emperorsmartsolutions.com/integrations/indiamart)
+- [Shopify Abandoned Cart & COD Verification](https://convoza.emperorsmartsolutions.com/integrations/shopify)
+- [WooCommerce WhatsApp Automation](https://convoza.emperorsmartsolutions.com/integrations/woocommerce)
+- [Zoho CRM Two-Way WhatsApp Sync](https://convoza.emperorsmartsolutions.com/integrations/zoho-crm)
+- [HubSpot WhatsApp Workflows](https://convoza.emperorsmartsolutions.com/integrations/hubspot)
+- [Salesforce Enterprise WhatsApp Connector](https://convoza.emperorsmartsolutions.com/integrations/salesforce)
+- [LeadSquared Counselor & Drip Sync](https://convoza.emperorsmartsolutions.com/integrations/leadsquared)
+- [Razorpay Instant Payment Links & GST Receipts](https://convoza.emperorsmartsolutions.com/integrations/razorpay)
+- [TallyPrime GST Invoice & Ledger Reminders](https://convoza.emperorsmartsolutions.com/integrations/tally-prime)

@@ -38,19 +38,30 @@ function ScrollReveal({
   delay?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [isVisible, setIsVisible] = useState(false);
+  const [isVisible, setIsVisible] = useState(true);
 
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setIsVisible(true);
-        }
-      },
-      { threshold: 0.08, rootMargin: '0px 0px -40px 0px' }
-    );
-    if (ref.current) observer.observe(ref.current);
-    return () => observer.disconnect();
+    if (
+      typeof window === 'undefined' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const el = ref.current;
+    if (el && el.getBoundingClientRect().top > window.innerHeight) {
+      setIsVisible(false);
+      const observer = new IntersectionObserver(
+        ([entry]) => {
+          if (entry.isIntersecting) {
+            setIsVisible(true);
+            observer.disconnect();
+          }
+        },
+        { threshold: 0.08, rootMargin: '0px 0px -20px 0px' }
+      );
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
   }, []);
 
   return (
@@ -60,7 +71,7 @@ function ScrollReveal({
       className={`transition-all duration-700 ease-out ${
         isVisible
           ? 'opacity-100 translate-y-0 scale-100 blur-0'
-          : 'opacity-0 translate-y-12 scale-[0.98] blur-[1px]'
+          : 'opacity-95 translate-y-6 scale-[0.99]'
       } ${className}`}
     >
       {children}

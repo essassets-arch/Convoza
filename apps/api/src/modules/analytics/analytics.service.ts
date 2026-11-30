@@ -1,5 +1,13 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, Logger } from '@nestjs/common';
+import * as crypto from 'crypto';
+import axios from 'axios';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  decryptSecret,
+  META_CONFIG,
+  maskPhoneNumber,
+  shouldMaskPhoneForRole,
+} from '@convoza/configuration';
 import {
   MessageStatus,
   MessageDirection,
@@ -9,6 +17,8 @@ import {
 
 @Injectable()
 export class AnalyticsService {
+  private readonly logger = new Logger(AnalyticsService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async getDashboardMetrics(organizationId: string) {
@@ -221,5 +231,171 @@ export class AnalyticsService {
         phoneNumber: { select: { displayPhoneNumber: true, verifiedName: true } },
       },
     });
+  }
+
+  /**
+   * Click-to-WhatsApp Ads (CTWA) Attribution Analytics
+   */
+  async getCtwaAttribution(
+    organizationId: string,
+    opts?: { userRole?: string; maskAgentPhones?: boolean }
+  ) {
+    const now = new Date();
+    const ctwaConversations = await this.prisma.conversation.findMany({
+      where: {
+        organizationId,
+        OR: [{ ctwaClid: { not: null } }, { adSourceId: { not: null } }],
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      include: {
+        contact: { select: { id: true, name: true, phone: true } },
+      },
+    });
+
+    const sourceMap = new Map<
+      string,
+      {
+        adSourceId: string;
+        adHeadline: string;
+        adSourceUrl: string;
+        leadsCount: number;
+        latestAt: Date;
+      }
+    >();
+
+    let activeWindows = 0;
+    for (const c of ctwaConversations) {
+      if (c.customerWindowExpiresAt && new Date(c.customerWindowExpiresAt) > now) {
+        activeWindows++;
+      }
+      const key = c.adSourceId || c.adHeadline || 'Meta Click-to-WhatsApp Ad';
+      const existing = sourceMap.get(key);
+      if (existing) {
+        existing.leadsCount += 1;
+        if (c.createdAt > existing.latestAt) existing.latestAt = c.createdAt;
+      } else {
+        sourceMap.set(key, {
+          adSourceId: c.adSourceId || 'CTWA',
+          adHeadline: c.adHeadline || 'Click-to-WhatsApp Campaign',
+          adSourceUrl: c.adSourceUrl || '',
+          leadsCount: 1,
+          latestAt: c.createdAt,
+        });
+      }
+    }
+
+    const mask = shouldMaskPhoneForRole(opts?.userRole, opts?.maskAgentPhones);
+
+    return {
+      totalCtwaLeads: ctwaConversations.length,
+      activeWindows,
+      sources: Array.from(sourceMap.values()).sort((a, b) => b.leadsCount - a.leadsCount),
+      recentLeads: ctwaConversations.slice(0, 25).map((c) => ({
+        id: c.id,
+        ctwaClid: c.ctwaClid,
+        adSourceId: c.adSourceId,
+        adHeadline: c.adHeadline,
+        adSourceUrl: c.adSourceUrl,
+        createdAt: c.createdAt,
+        contact: c.contact
+          ? {
+              ...c.contact,
+              phone: mask ? maskPhoneNumber(c.contact.phone) : c.contact.phone,
+            }
+          : null,
+      })),
+    };
+  }
+
+  /**
+   * Dispatch Lead / Purchase conversion event to Meta Conversions API (CAPI)
+   */
+  async fireMetaCapiConversion(
+    organizationId: string,
+    body: {
+      conversationId: string;
+      eventName: 'Lead' | 'Purchase' | 'QualifiedLead';
+      valueInr?: number;
+      currency?: string;
+    }
+  ) {
+    const [org, conv] = await Promise.all([
+      this.prisma.organization.findUnique({ where: { id: organizationId } }),
+      this.prisma.conversation.findFirst({
+        where: { id: body.conversationId, organizationId },
+        include: { contact: true },
+      }),
+    ]);
+
+    if (!conv) {
+      throw new NotFoundException('Conversation not found');
+    }
+
+    const digits = conv.contact.phone.replace(/[^\d]/g, '');
+    const hashedPhone = crypto.createHash('sha256').update(digits).digest('hex');
+
+    const eventPayload = {
+      data: [
+        {
+          event_name: body.eventName || 'Lead',
+          event_time: Math.floor(Date.now() / 1000),
+          action_source: 'business_messaging',
+          messaging_channel: 'whatsapp',
+          user_data: {
+            ph: [hashedPhone],
+            ...(conv.ctwaClid ? { ctwa_clid: conv.ctwaClid } : {}),
+          },
+          custom_data: {
+            currency: body.currency || 'INR',
+            value: Number(body.valueInr || 0),
+          },
+        },
+      ],
+    };
+
+    let dispatchedToMeta = false;
+    if (org?.metaPixelId && org?.encryptedMetaCapiToken) {
+      const capiToken = decryptSecret(org.encryptedMetaCapiToken);
+      if (capiToken) {
+        try {
+          await axios.post(
+            `${META_CONFIG.GRAPH_API_BASE}/${org.metaPixelId}/events`,
+            eventPayload,
+            {
+              params: { access_token: capiToken },
+              timeout: 10000,
+            }
+          );
+          dispatchedToMeta = true;
+        } catch (err: any) {
+          const msg = err.response?.data?.error?.message || err.message;
+          throw new BadRequestException(`Meta Conversions API error: ${msg}`);
+        }
+      }
+    }
+
+    await this.prisma.auditLog.create({
+      data: {
+        organizationId,
+        action: 'CTWA_CAPI_CONVERSION',
+        resource: 'Conversation',
+        resourceId: conv.id,
+        metadata: {
+          eventName: body.eventName,
+          valueInr: body.valueInr || 0,
+          ctwaClid: conv.ctwaClid,
+          dispatchedToMeta,
+        },
+      },
+    });
+
+    return {
+      success: true,
+      dispatchedToMeta,
+      note: dispatchedToMeta
+        ? 'Conversion event sent live to Meta Conversions API.'
+        : 'Conversion recorded locally. Configure Meta Pixel ID & CAPI Token in Settings to push live to Meta Ads Manager.',
+    };
   }
 }

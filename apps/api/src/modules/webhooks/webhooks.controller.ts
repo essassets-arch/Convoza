@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Param,
   Query,
   Body,
   Headers,
@@ -16,12 +17,20 @@ import {
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { Request, Response } from 'express';
 import { WebhooksService } from './webhooks.service';
-import { META_CONFIG, verifyMetaWebhookSignature, verifyRazorpaySignature } from '@convoza/configuration';
+import { ConnectorsService } from '../connectors/connectors.service';
+import {
+  META_CONFIG,
+  verifyMetaWebhookSignature,
+  verifyRazorpaySignature,
+} from '@convoza/configuration';
 
 @ApiTags('Webhooks Ingestion')
 @Controller('webhooks')
 export class WebhooksController {
-  constructor(private readonly webhooksService: WebhooksService) {}
+  constructor(
+    private readonly webhooksService: WebhooksService,
+    private readonly connectorsService: ConnectorsService
+  ) {}
 
   @Get('meta/whatsapp')
   @ApiOperation({ summary: 'Meta WhatsApp Webhook Verification Challenge endpoint' })
@@ -31,7 +40,8 @@ export class WebhooksController {
     @Query('hub.challenge') challenge: string,
     @Res() res: Response
   ) {
-    const expectedToken = process.env.META_WEBHOOK_VERIFY_TOKEN || META_CONFIG.WEBHOOK_VERIFY_TOKEN;
+    const expectedToken =
+      process.env.META_WEBHOOK_VERIFY_TOKEN || META_CONFIG.WEBHOOK_VERIFY_TOKEN;
     if (mode === 'subscribe' && token === expectedToken) {
       return res.status(HttpStatus.OK).send(challenge);
     }
@@ -40,7 +50,7 @@ export class WebhooksController {
 
   @Post('meta/whatsapp')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Receive live WhatsApp status receipts and incoming messages' })
+  @ApiOperation({ summary: 'Receive live WhatsApp status receipts, messages, calls, and quality updates' })
   async handleMetaWebhook(
     @Req() req: RawBodyRequest<Request>,
     @Body() payload: any,
@@ -66,11 +76,29 @@ export class WebhooksController {
   ) {
     const webhookSecret = (process.env.RAZORPAY_WEBHOOK_SECRET || '').trim();
     if (webhookSecret && req.rawBody) {
-      const valid = verifyRazorpaySignature(req.rawBody.toString('utf8'), signature || '', webhookSecret);
+      const valid = verifyRazorpaySignature(
+        req.rawBody.toString('utf8'),
+        signature || '',
+        webhookSecret
+      );
       if (!valid) {
         throw new UnauthorizedException('Invalid X-Razorpay-Signature');
       }
     }
     return this.webhooksService.processRazorpayWebhook(payload);
+  }
+
+  @Post('connectors/:webhookToken')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Public Store & ERP Connector webhook ingestion (Shopify, WooCommerce, Miracle ERP, IndiaMART, Razorpay)',
+  })
+  async handleConnectorWebhook(
+    @Param('webhookToken') webhookToken: string,
+    @Req() req: RawBodyRequest<Request>,
+    @Body() payload: any,
+    @Headers() headers: Record<string, string | undefined>
+  ) {
+    return this.connectorsService.ingestWebhook(webhookToken, payload, headers, req.rawBody);
   }
 }

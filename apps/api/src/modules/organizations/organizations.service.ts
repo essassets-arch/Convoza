@@ -8,6 +8,7 @@ import {
 import * as crypto from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateOrganizationDto, UpdateOrganizationDto, InviteMemberDto } from './dto/organization.dto';
+import { encryptSecret } from '@convoza/configuration';
 import { UserRole, BillingPlanTier, SubscriptionStatus } from '@convoza/shared-types';
 
 @Injectable()
@@ -109,11 +110,15 @@ export class OrganizationsService {
       throw new NotFoundException('Organization not found');
     }
 
-    return org;
+    const { encryptedMetaCapiToken, ...safeOrg } = org as any;
+    return {
+      ...safeOrg,
+      hasMetaCapiToken: Boolean(encryptedMetaCapiToken),
+    };
   }
 
   async updateOrganization(organizationId: string, dto: UpdateOrganizationDto) {
-    return this.prisma.organization.update({
+    const updated = await this.prisma.organization.update({
       where: { id: organizationId },
       data: {
         ...(dto.name && { name: dto.name.trim() }),
@@ -122,8 +127,20 @@ export class OrganizationsService {
         ...(dto.timezone && { timezone: dto.timezone.trim() }),
         ...(dto.gstin !== undefined && { gstin: dto.gstin?.trim() || null }),
         ...(dto.billingAddress !== undefined && { billingAddress: dto.billingAddress?.trim() || null }),
+        ...(dto.maskAgentPhones !== undefined && { maskAgentPhones: dto.maskAgentPhones }),
+        ...(dto.metaPixelId !== undefined && { metaPixelId: dto.metaPixelId?.trim() || null }),
+        ...(dto.metaCapiToken !== undefined && {
+          encryptedMetaCapiToken: dto.metaCapiToken?.trim()
+            ? encryptSecret(dto.metaCapiToken.trim())
+            : null,
+        }),
       },
     });
+    const { encryptedMetaCapiToken, ...safeOrg } = updated as any;
+    return {
+      ...safeOrg,
+      hasMetaCapiToken: Boolean(encryptedMetaCapiToken),
+    };
   }
 
   async getMembers(organizationId: string) {
