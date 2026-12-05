@@ -3,7 +3,7 @@
 - **Project Type:** `SAAS_APP` + `WEBSITE`
 - **Primary Stack:** NestJS 10 + Prisma + PostgreSQL + Socket.IO + Next.js 14 + Tailwind CSS
 - **Hosting Target:** Contabo Ubuntu VPS (`95.111.242.173` — **FROZEN during Meta App Review**; active dev on local branch `feat/wave2-and-seo`)
-- **Last Updated:** `2026-11-29`
+- **Last Updated:** `2026-12-04`
 
 ## 1. Authoritative Directory Ownership
 | Directory | Owns | Strictly Forbidden Here |
