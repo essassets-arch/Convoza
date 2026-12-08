@@ -33,6 +33,7 @@ import {
 } from '../../apps/api/src/common/security/cookie-auth.util';
 import { AuthService } from '../../apps/api/src/modules/auth/auth.service';
 import { RegisterDto, UpdateProfileDto } from '../../apps/api/src/modules/auth/dto/auth.dto';
+import { WebhooksService } from '../../apps/api/src/modules/webhooks/webhooks.service';
 import { Wave3GrowthService } from '../../apps/api/src/modules/wave3-growth/wave3-growth.service';
 import { translateMetaError } from '../../apps/api/src/common/security/meta-error-translator';
 import { CallsService } from '../../apps/api/src/modules/calls/calls.service';
@@ -861,7 +862,14 @@ describe('ESS Level-5 Security Fortress — 12-Vector Red-Team Suite', () => {
         },
         talkNexBridgeConfig: {
           findUnique: jest.fn().mockResolvedValue(
-            opts.talknexEnabled ? { enabled: true, talknexOrgId: 'tnx_1', defaultAgentName: 'Riya' } : null
+            opts.talknexEnabled
+              ? {
+                  enabled: true,
+                  talknexOrgId: 'tnx_1',
+                  defaultAgentName: 'Riya',
+                  hasLiveSipTrunk: Boolean((opts as any).hasLiveSipTrunk),
+                }
+              : null
           ),
         },
       };
@@ -869,18 +877,50 @@ describe('ESS Level-5 Security Fortress — 12-Vector Red-Team Suite', () => {
       return new CallsService(mockPrisma, mockGateway);
     };
 
-    // Case A: 24h Closed -> must block before calling Meta and recommend template / TalkNex AI
+    // Case A: 24h Closed without live carrier SIP trunk -> blocks Meta perm & hides placeholder PSTN phone calls
     const closedSvc = buildCallsService({ windowOpen: false, req24h: 0, req7d: 0, talknexEnabled: true });
     const readinessClosed = await closedSvc.getCallingReadiness('org_1', 'conv_1');
     expect(readinessClosed.canRequestPermission).toBe(false);
     expect(readinessClosed.blockReasonCode).toBe('WINDOW_CLOSED');
-    expect(readinessClosed.canTriggerTalkNexAiCall).toBe(true);
+    expect(readinessClosed.talknexReady).toBe(true);
+    expect(readinessClosed.canTriggerTalkNexPhoneCall).toBe(false);
+    expect(readinessClosed.canTriggerTalkNexWhatsAppCall).toBe(false);
 
     // Case B: 24h Open but already requested 1x in last 24h -> DAILY_LIMIT_REACHED
     const cappedSvc = buildCallsService({ windowOpen: true, req24h: 1, req7d: 1 });
     const readinessCapped = await cappedSvc.getCallingReadiness('org_1', 'conv_1');
     expect(readinessCapped.canRequestPermission).toBe(false);
     expect(readinessCapped.blockReasonCode).toBe('DAILY_LIMIT_REACHED');
+
+    // Case C: 7-day Call Permission GRANTED + TalkNex connected -> Native WhatsApp AI Calling UNLOCKED!
+    const grantedPrisma: any = {
+      conversation: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'conv_granted',
+          contactId: 'c_1',
+          phoneNumberId: '1410175982181803',
+          customerWindowExpiresAt: new Date(Date.now() + 60 * 60 * 1000),
+          callPermissionStatus: 'GRANTED',
+          callPermissionExpiresAt: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
+          contact: { id: 'c_1', phone: '+916354351080' },
+          phoneNumber: { id: 'pn_1', callingEnabled: true, messagingLimitTier: 'TIER_1K', inboundCallMode: 'AI_INSTANT' },
+        }),
+      },
+      message: { count: jest.fn().mockResolvedValue(0) },
+      talkNexBridgeConfig: {
+        findUnique: jest.fn().mockResolvedValue({
+          enabled: true,
+          talknexOrgId: 'tnx_1',
+          defaultAgentName: 'Riya',
+          hasLiveSipTrunk: false,
+        }),
+      },
+    };
+    const grantedSvc = new CallsService(grantedPrisma, { broadcastNewMessage: jest.fn() } as any);
+    const readinessGranted = await grantedSvc.getCallingReadiness('org_1', 'conv_granted');
+    expect(readinessGranted.callPermissionGranted).toBe(true);
+    expect(readinessGranted.canTriggerTalkNexWhatsAppCall).toBe(true);
+    expect(readinessGranted.canTriggerTalkNexPhoneCall).toBe(false);
   });
 
   // VECTOR 16: TalkNex Bidirectional Bridge HMAC-SHA256 Signature, Timestamp Drift & Replay Defense
@@ -948,5 +988,231 @@ describe('ESS Level-5 Security Fortress — 12-Vector Red-Team Suite', () => {
         rawBody,
       })
     ).rejects.toThrow(/expired/i);
+  });
+
+  // VECTOR 17: Native WhatsApp AI Calling Guardrails (7-Day Permission + Placeholder SIP Block)
+  it('Vector 17: enforces 7-day WhatsApp Call Permission for TalkNex WhatsApp AI calls and blocks PSTN without a live SIP trunk', async () => {
+    const rawSecret = 'ess_wa_ai_secret_2026_1234567890';
+    const mockPrisma: any = {
+      talkNexBridgeConfig: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'cfg_wa',
+          organizationId: 'org_1',
+          enabled: true,
+          talknexBaseUrl: 'https://talknex.emperorsmartsolutions.com',
+          talknexOrgId: 'tnx_1',
+          encryptedBridgeSecret: encryptSecret(rawSecret),
+          hasLiveSipTrunk: false,
+        }),
+      },
+      conversation: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'conv_ungranted',
+          organizationId: 'org_1',
+          phoneNumberId: '1410175982181803',
+          contactId: 'c_1',
+          callPermissionStatus: 'NONE',
+          callPermissionExpiresAt: null,
+          contact: { id: 'c_1', phone: '+916354351080', name: 'Karan' },
+          phoneNumber: { phoneNumberId: '1410175982181803', whatsappAccount: { credentials: null } },
+          messages: [],
+        }),
+      },
+    };
+    const bridge = new TalkNexBridgeService(mockPrisma, redisSecurity, {
+      broadcastCallStatus: jest.fn(),
+      broadcastConversationUpdate: jest.fn(),
+    } as any);
+
+    // 1. Native WHATSAPP AI call without 7-day customer Call Permission -> Blocked cleanly
+    await expect(
+      bridge.triggerAiCall('org_1', 'u_1', {
+        conversationId: 'conv_ungranted',
+        channel: 'WHATSAPP',
+      })
+    ).rejects.toThrow(/7-day customer Call Permission/i);
+
+    // 2. PSTN_SIP call when hasLiveSipTrunk=false -> Blocked cleanly (no placeholder Tata SIP dialing)
+    await expect(
+      bridge.triggerAiCall('org_1', 'u_1', {
+        conversationId: 'conv_ungranted',
+        channel: 'PSTN_SIP',
+      })
+    ).rejects.toThrow(/live carrier SIP trunk/i);
+  });
+
+  // VECTOR 18: Meta `calls` Webhook Outbound Answer Relay & Inbound AI_INSTANT Auto-Answer
+  it('Vector 18: routes outbound Meta sdp_type=answer to TalkNex and auto-answers inbound AI_INSTANT WhatsApp calls', async () => {
+    const mockRelayAnswer = jest.fn().mockResolvedValue(true);
+    const mockInboundAccept = jest.fn().mockResolvedValue({
+      callRecordId: 'tnx_call_1',
+      sessionId: 'wa_sess_in_1',
+      sdpAnswer: 'v=0\r\no=- 0 0 IN IP4 95.111.242.173\r\ns=TalkNexAI\r\nt=0 0\r\n',
+      agentName: 'Riya',
+    });
+    const mockRelayTerminate = jest.fn().mockResolvedValue(true);
+
+    const mockTalkNexBridge: any = {
+      relayOutboundWhatsAppAnswer: mockRelayAnswer,
+      acceptInboundWhatsAppCallViaAi: mockInboundAccept,
+      relayWhatsAppCallTerminate: mockRelayTerminate,
+    };
+
+    const mockGateway: any = {
+      broadcastIncomingCall: jest.fn(),
+      broadcastCallStatus: jest.fn(),
+    };
+
+    // Part A: Outbound call answered by customer -> must relay sdpAnswer to TalkNex, NOT ring inbox as inbound
+    const mockPrismaOutbound: any = {
+      phoneNumber: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'pn_1',
+          organizationId: 'org_1',
+          phoneNumberId: '1410175982181803',
+          inboundCallMode: 'AI_INSTANT',
+          organization: { id: 'org_1', isSuspended: false },
+          whatsappAccount: { credentials: null },
+        }),
+      },
+      whatsAppCall: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'call_out_1',
+          organizationId: 'org_1',
+          phoneNumberId: '1410175982181803',
+          metaCallId: 'wacid.out.123',
+          direction: 'OUTBOUND',
+          status: 'RINGING',
+          talknexSessionId: 'wa_sess_out_1',
+          answeredAt: null,
+          sdpAnswer: null,
+          contact: { id: 'c_1', phone: '+916354351080' },
+        }),
+        update: jest.fn().mockResolvedValue({
+          id: 'call_out_1',
+          metaCallId: 'wacid.out.123',
+          status: 'IN_PROGRESS',
+        }),
+      },
+    };
+
+    const webhooksOut = new WebhooksService(
+      mockPrismaOutbound,
+      mockGateway,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      mockTalkNexBridge
+    );
+
+    await webhooksOut.processMetaWebhook({
+      object: 'whatsapp_business_account',
+      entry: [
+        {
+          changes: [
+            {
+              field: 'calls',
+              value: {
+                metadata: { phone_number_id: '1410175982181803' },
+                calls: [
+                  {
+                    id: 'wacid.out.123',
+                    direction: 'BUSINESS_INITIATED',
+                    event: 'connect',
+                    to: '916354351080',
+                    session: { sdp_type: 'answer', sdp: 'v=0\r\ns=MetaAnswer\r\n' },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(mockRelayAnswer).toHaveBeenCalledWith(
+      'org_1',
+      'wa_sess_out_1',
+      'wacid.out.123',
+      'v=0\r\ns=MetaAnswer\r\n'
+    );
+    expect(mockGateway.broadcastIncomingCall).not.toHaveBeenCalled();
+
+    // Part B: Inbound customer WhatsApp call with inboundCallMode=AI_INSTANT -> Riya AI answers immediately
+    const mockPrismaInbound: any = {
+      phoneNumber: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'pn_1',
+          organizationId: 'org_1',
+          phoneNumberId: '1410175982181803',
+          inboundCallMode: 'AI_INSTANT',
+          organization: { id: 'org_1', isSuspended: false },
+          whatsappAccount: { credentials: null },
+        }),
+      },
+      contact: {
+        upsert: jest.fn().mockResolvedValue({ id: 'c_2', name: 'Karan', phone: '+916354351080' }),
+      },
+      conversation: {
+        upsert: jest.fn().mockResolvedValue({ id: 'conv_2' }),
+      },
+      whatsAppCall: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce({ id: 'call_in_1', status: 'RINGING' }),
+        upsert: jest.fn().mockResolvedValue({
+          id: 'call_in_1',
+          metaCallId: 'wacid.in.456',
+          status: 'RINGING',
+        }),
+        update: jest.fn().mockResolvedValue({
+          id: 'call_in_1',
+          metaCallId: 'wacid.in.456',
+          status: 'IN_PROGRESS',
+        }),
+      },
+    };
+
+    const webhooksIn = new WebhooksService(
+      mockPrismaInbound,
+      mockGateway,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      mockTalkNexBridge
+    );
+
+    await webhooksIn.processMetaWebhook({
+      object: 'whatsapp_business_account',
+      entry: [
+        {
+          changes: [
+            {
+              field: 'calls',
+              value: {
+                metadata: { phone_number_id: '1410175982181803' },
+                calls: [
+                  {
+                    id: 'wacid.in.456',
+                    direction: 'USER_INITIATED',
+                    event: 'connect',
+                    from: '916354351080',
+                    session: { sdp_type: 'offer', sdp: 'v=0\r\ns=CustomerOffer\r\n' },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(mockInboundAccept).toHaveBeenCalledTimes(1);
+    expect(mockGateway.broadcastIncomingCall).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import axios from 'axios';
 import { PrismaService } from '../../prisma/prisma.service';
 import { formatGuidedMetaErrorForUser } from '../../common/security/meta-error-translator';
@@ -8,6 +8,7 @@ import { BillingService } from '../billing/billing.service';
 import { AiAgentService } from '../ai-agent/ai-agent.service';
 import { Wave3GrowthService } from '../wave3-growth/wave3-growth.service';
 import { SpamShieldService } from '../../common/services/spam-shield.service';
+import { TalkNexBridgeService } from '../talknex-bridge/talknex-bridge.service';
 import {
   decryptSecret,
   assertSafeExternalUrl,
@@ -36,7 +37,8 @@ export class WebhooksService {
     private readonly billingService: BillingService,
     private readonly aiAgentService: AiAgentService,
     private readonly wave3Growth: Wave3GrowthService,
-    private readonly spamShield: SpamShieldService
+    private readonly spamShield: SpamShieldService,
+    @Optional() private readonly talknexBridge?: TalkNexBridgeService
   ) {}
 
   async processRazorpayWebhook(payload: any) {
@@ -646,9 +648,58 @@ export class WebhooksService {
 
     const orgId = phoneRecord.organizationId;
     const eventStr = String(callObj.event || callObj.status || '').toLowerCase();
-    const callerPhone = '+' + String(callObj.from || '').replace(/[^\d]/g, '');
+    const sdpType = String(callObj.session?.sdp_type || '').toLowerCase();
+    const directionStr = String(callObj.direction || '').toUpperCase();
+    const callerPhone = '+' + String(callObj.from || callObj.to || '').replace(/[^\d]/g, '');
 
-    if (eventStr === 'connect' || callObj.session?.sdp) {
+    const existingCallRecord = await this.prisma.whatsAppCall.findUnique({
+      where: { metaCallId: String(metaCallId) },
+      include: { contact: true },
+    });
+
+    // CASE A: Outbound Business-Initiated Call Answered by Customer (`sdp_type: "answer"`)
+    const isOutboundAnswer =
+      sdpType === 'answer' ||
+      directionStr === 'BUSINESS_INITIATED' ||
+      Boolean(
+        existingCallRecord &&
+          existingCallRecord.direction === CallDirection.OUTBOUND &&
+          (eventStr === 'connect' || eventStr === 'accept' || eventStr === 'answered')
+      );
+
+    if (isOutboundAnswer && existingCallRecord && eventStr !== 'terminate' && eventStr !== 'missed' && eventStr !== 'rejected') {
+      const answerSdp = callObj.session?.sdp || existingCallRecord.sdpAnswer || null;
+      const updatedOutbound = await this.prisma.whatsAppCall.update({
+        where: { id: existingCallRecord.id },
+        data: {
+          status: CallStatus.IN_PROGRESS,
+          answeredAt: existingCallRecord.answeredAt || new Date(),
+          ...(answerSdp ? { sdpAnswer: answerSdp } : {}),
+        },
+      });
+
+      const talknexSessionId = (existingCallRecord as any).talknexSessionId as string | null;
+      if (talknexSessionId && answerSdp && this.talknexBridge) {
+        await this.talknexBridge.relayOutboundWhatsAppAnswer(
+          orgId,
+          talknexSessionId,
+          existingCallRecord.metaCallId,
+          answerSdp
+        );
+      }
+
+      this.inboxGateway.broadcastCallStatus(orgId, {
+        callId: updatedOutbound.id,
+        metaCallId: updatedOutbound.metaCallId,
+        status: updatedOutbound.status,
+        durationSeconds: 0,
+        ...(answerSdp ? { sdpAnswer: answerSdp } : {}),
+      });
+      return;
+    }
+
+    // CASE B: Inbound Customer-Initiated WhatsApp Voice Call (`event: "connect"` / `sdp_type: "offer"`)
+    if ((eventStr === 'connect' || sdpType === 'offer') && eventStr !== 'terminate') {
       const contact = await this.prisma.contact.upsert({
         where: { organizationId_phone: { organizationId: orgId, phone: callerPhone } },
         create: {
@@ -681,6 +732,7 @@ export class WebhooksService {
         },
       });
 
+      const offerSdp = callObj.session?.sdp || null;
       const callRecord = await this.prisma.whatsAppCall.upsert({
         where: { metaCallId: String(metaCallId) },
         create: {
@@ -691,19 +743,140 @@ export class WebhooksService {
           metaCallId: String(metaCallId),
           direction: CallDirection.INBOUND,
           status: CallStatus.RINGING,
-          sdpOffer: callObj.session?.sdp || null,
+          sdpOffer: offerSdp,
         },
         update: {
           status: CallStatus.RINGING,
-          sdpOffer: callObj.session?.sdp || undefined,
+          sdpOffer: offerSdp || undefined,
         },
       });
 
+      const encryptedToken = phoneRecord.whatsappAccount?.credentials?.encryptedToken;
+      const decryptedToken = encryptedToken ? decryptSecret(encryptedToken) : '';
+      const hasLiveToken =
+        Boolean(decryptedToken) &&
+        !decryptedToken.includes('placeholder') &&
+        !decryptedToken.includes('MetaPermanentToken');
+
+      const tryAnswerInboundWithTalkNexAi = async (): Promise<boolean> => {
+        if (!this.talknexBridge || !offerSdp) return false;
+        const fresh = await this.prisma.whatsAppCall.findUnique({
+          where: { id: callRecord.id },
+        });
+        if (!fresh || fresh.status !== CallStatus.RINGING) {
+          return false;
+        }
+
+        const aiRes = await this.talknexBridge.acceptInboundWhatsAppCallViaAi(orgId, {
+          conversationId: conversation.id,
+          metaCallId: String(metaCallId),
+          contactPhone: callerPhone,
+          contactName: contact.name || callerPhone,
+          sdpOffer: offerSdp,
+        });
+        if (!aiRes?.sdpAnswer) return false;
+
+        if (hasLiveToken) {
+          try {
+            await axios
+              .post(
+                `${META_CONFIG.GRAPH_API_BASE}/${phoneRecord.phoneNumberId}/calls`,
+                {
+                  messaging_product: 'whatsapp',
+                  call_id: String(metaCallId),
+                  action: 'pre_accept',
+                  session: { sdp_type: 'answer', sdp: aiRes.sdpAnswer },
+                },
+                {
+                  headers: {
+                    Authorization: `Bearer ${decryptedToken}`,
+                    'Content-Type': 'application/json',
+                  },
+                  timeout: 6000,
+                }
+              )
+              .catch(() => undefined);
+
+            await axios.post(
+              `${META_CONFIG.GRAPH_API_BASE}/${phoneRecord.phoneNumberId}/calls`,
+              {
+                messaging_product: 'whatsapp',
+                call_id: String(metaCallId),
+                action: 'accept',
+                session: { sdp_type: 'answer', sdp: aiRes.sdpAnswer },
+              },
+              {
+                headers: {
+                  Authorization: `Bearer ${decryptedToken}`,
+                  'Content-Type': 'application/json',
+                },
+                timeout: 10000,
+              }
+            );
+          } catch (err: any) {
+            this.logger.warn(
+              `Meta accept for inbound AI WhatsApp call failed: ${err.response?.data?.error?.message || err.message}`
+            );
+            await this.talknexBridge.relayWhatsAppCallTerminate(
+              orgId,
+              aiRes.sessionId,
+              String(metaCallId),
+              'META_ACCEPT_FAILED'
+            );
+            return false;
+          }
+        }
+
+        const updatedAiCall = await this.prisma.whatsAppCall.update({
+          where: { id: callRecord.id },
+          data: {
+            status: CallStatus.IN_PROGRESS,
+            answeredAt: new Date(),
+            sdpAnswer: aiRes.sdpAnswer,
+            talknexSessionId: aiRes.sessionId,
+            transcriptSummary: `Answered live on WhatsApp by ${aiRes.agentName}.`,
+          },
+        });
+
+        this.inboxGateway.broadcastCallStatus(orgId, {
+          callId: updatedAiCall.id,
+          metaCallId: updatedAiCall.metaCallId,
+          status: updatedAiCall.status,
+          durationSeconds: 0,
+        });
+        return true;
+      };
+
+      const inboundMode = String((phoneRecord as any).inboundCallMode || 'AI_INSTANT').toUpperCase();
+      const fallbackSec = Math.min(
+        45,
+        Math.max(5, Number((phoneRecord as any).inboundAiFallbackSeconds ?? 15))
+      );
+
+      if (inboundMode === 'AI_INSTANT' && this.talknexBridge && offerSdp) {
+        const answeredByAi = await tryAnswerInboundWithTalkNexAi();
+        if (answeredByAi) {
+          return;
+        }
+      }
+
+      // Ring human team in Shared Inbox (for HUMAN_ONLY, HUMAN_THEN_AI_15S, or if AI_INSTANT fallback needed)
       this.inboxGateway.broadcastIncomingCall(orgId, {
         ...callRecord,
         callId: callRecord.id,
         contact: { id: contact.id, name: contact.name, phone: contact.phone },
       });
+
+      if (inboundMode === 'HUMAN_THEN_AI_15S' && this.talknexBridge && offerSdp) {
+        const timer = setTimeout(() => {
+          tryAnswerInboundWithTalkNexAi().catch((err) =>
+            this.logger.warn(`Inbound 15s AI fallback failed: ${err?.message || err}`)
+          );
+        }, fallbackSec * 1000);
+        if (typeof (timer as any).unref === 'function') {
+          (timer as any).unref();
+        }
+      }
 
       // Forward to Off-Hours Voice-AI Webhook if configured on PhoneNumber
       if (phoneRecord.offHoursVoiceWebhookUrl) {
@@ -717,7 +890,7 @@ export class WebhooksService {
                 callId: callRecord.id,
                 metaCallId: callRecord.metaCallId,
                 callerPhone,
-                sdpOffer: callObj.session?.sdp || null,
+                sdpOffer: offerSdp,
               },
               { timeout: 6000 }
             )
@@ -729,16 +902,21 @@ export class WebhooksService {
       return;
     }
 
-    if (eventStr === 'terminate' || eventStr === 'missed' || eventStr === 'completed') {
-      const existingCall = await this.prisma.whatsAppCall.findUnique({
-        where: { metaCallId: String(metaCallId) },
-        include: { contact: true },
-      });
+    // CASE C: Call Terminated / Rejected / Missed / Completed
+    if (
+      eventStr === 'terminate' ||
+      eventStr === 'missed' ||
+      eventStr === 'completed' ||
+      eventStr === 'rejected'
+    ) {
+      const existingCall = existingCallRecord;
       if (!existingCall) return;
 
       const wasAnswered = Boolean(existingCall.answeredAt);
       const finalStatus =
-        eventStr === 'missed' || (!wasAnswered && eventStr === 'terminate')
+        eventStr === 'rejected'
+          ? CallStatus.REJECTED
+          : eventStr === 'missed' || (!wasAnswered && eventStr === 'terminate')
           ? CallStatus.MISSED
           : CallStatus.COMPLETED;
       const durationSec = Number(
@@ -756,6 +934,18 @@ export class WebhooksService {
           endedAt: new Date(),
         },
       });
+
+      const talknexSessionId = (existingCall as any).talknexSessionId as string | null;
+      if (talknexSessionId && this.talknexBridge) {
+        await this.talknexBridge
+          .relayWhatsAppCallTerminate(
+            orgId,
+            talknexSessionId,
+            existingCall.metaCallId,
+            finalStatus
+          )
+          .catch(() => undefined);
+      }
 
       this.inboxGateway.broadcastCallStatus(orgId, {
         callId: updatedCall.id,

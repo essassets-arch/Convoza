@@ -52,6 +52,7 @@ interface CallReadinessInfo {
   conversationId: string;
   isWindowActive: boolean;
   callingEnabled: boolean;
+  inboundCallMode?: 'AI_INSTANT' | 'HUMAN_THEN_AI_15S' | 'HUMAN_ONLY' | string;
   callPermissionStatus: string;
   callPermissionGranted: boolean;
   messagingLimitTier: string;
@@ -60,6 +61,10 @@ interface CallReadinessInfo {
   requestsLast7d: number;
   canRequestPermission: boolean;
   canPlaceWhatsAppCall: boolean;
+  talknexReady?: boolean;
+  hasLiveSipTrunk?: boolean;
+  canTriggerTalkNexWhatsAppCall?: boolean;
+  canTriggerTalkNexPhoneCall?: boolean;
   canTriggerTalkNexAiCall: boolean;
   talknexAgentName?: string;
   blockReasonCode:
@@ -646,7 +651,7 @@ export default function SharedInboxPage() {
     }
   };
 
-  const handleTriggerTalkNexAiCall = async () => {
+  const handleTriggerTalkNexAiCall = async (channel: 'WHATSAPP' | 'PSTN_SIP' = 'WHATSAPP') => {
     if (!activeConv || triggeringTalkNex) return;
     setTriggeringTalkNex(true);
     setReplyError(null);
@@ -656,13 +661,16 @@ export default function SharedInboxPage() {
         method: 'POST',
         body: JSON.stringify({
           conversationId: activeConv.id,
-          channel: 'PSTN_SIP',
-          reason: 'Triggered from CONVOZA Shared Team Inbox',
+          channel,
+          reason:
+            channel === 'WHATSAPP'
+              ? 'WhatsApp Voice AI call triggered from CONVOZA Shared Team Inbox'
+              : 'Phone call triggered from CONVOZA Shared Team Inbox',
         }),
       });
       showToast(
         res?.message ||
-          `TalkNex AI (${callReadiness?.talknexAgentName || 'Voice Agent'}) is dialing ${activeConv.contact.name} now!`
+          `Ringing ${activeConv.contact.name} on WhatsApp with ${callReadiness?.talknexAgentName || 'TalkNex AI'}!`
       );
       loadConversationDetail(activeConv.id);
     } catch (err: any) {
@@ -1033,7 +1041,7 @@ export default function SharedInboxPage() {
 
   return (
     <div className="flex flex-col">
-      {/* Live WebRTC Softphone Bar */}
+      {/* Live Browser Voice Softphone Bar */}
       <SoftphoneBar
         socket={inboxSocket}
         outboundTrigger={outboundCallTrigger}
@@ -1046,6 +1054,11 @@ export default function SharedInboxPage() {
             loadConversationDetail(selectedIdRef.current);
           }
         }}
+        onFallbackAiCall={
+          callPermGranted && (callReadiness?.canTriggerTalkNexWhatsAppCall ?? callReadiness?.talknexReady)
+            ? () => handleTriggerTalkNexAiCall('WHATSAPP')
+            : undefined
+        }
       />
 
       {actionToast && (
@@ -1408,16 +1421,18 @@ export default function SharedInboxPage() {
                       <button
                         type="button"
                         onClick={handleInitiateCall}
+                        title="Place a live human WhatsApp voice call using your device microphone"
                         className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer"
                       >
                         <PhoneCall className="w-3.5 h-3.5" />
                         <span>Call on WhatsApp</span>
                       </button>
-                      {callReadiness?.canTriggerTalkNexAiCall && (
+                      {(callReadiness?.canTriggerTalkNexWhatsAppCall ?? callReadiness?.talknexReady) && (
                         <button
                           type="button"
                           disabled={triggeringTalkNex}
-                          onClick={handleTriggerTalkNexAiCall}
+                          onClick={() => handleTriggerTalkNexAiCall('WHATSAPP')}
+                          title={`Ring ${activeConv.contact.name} directly on WhatsApp with ${callReadiness?.talknexAgentName || 'TalkNex AI'} (no PC microphone needed)`}
                           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
                         >
                           {triggeringTalkNex ? (
@@ -1425,7 +1440,7 @@ export default function SharedInboxPage() {
                           ) : (
                             <AiVoiceIcon className="w-3.5 h-3.5" />
                           )}
-                          <span className="hidden lg:inline">Call with TalkNex AI</span>
+                          <span className="hidden lg:inline">WhatsApp AI Call</span>
                           <span className="lg:hidden">AI Call</span>
                         </button>
                       )}
@@ -1540,45 +1555,46 @@ export default function SharedInboxPage() {
                             )}
                           </div>
 
-                          {/* Option B: Instant TalkNex AI Phone Call (No 24h Window Needed) */}
+                          {/* Option B: TalkNex AI on WhatsApp (Native WhatsApp Calling — Zero Telecom Trunk) */}
                           <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200/80 space-y-2">
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-[11px] font-black text-indigo-950 flex items-center gap-1.5">
                                 <AiVoiceIcon className="w-3.5 h-3.5 text-indigo-600" />
-                                <span>TalkNex AI Phone Call</span>
+                                <span>TalkNex AI on WhatsApp</span>
                               </span>
                               <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200">
-                                No 24h Window Needed
+                                {callReadiness?.talknexReady ? 'Connected' : 'Not Connected'}
                               </span>
                             </div>
 
-                            {callReadiness?.canTriggerTalkNexAiCall ? (
+                            {callReadiness?.talknexReady ? (
                               <>
                                 <p className="text-[11px] text-indigo-900/80 leading-relaxed">
-                                  Dial {activeConv.contact.name} immediately with{' '}
-                                  <strong>{callReadiness.talknexAgentName || 'your TalkNex AI Agent'}</strong>{' '}
-                                  using recent chat context. Call summary &amp; recording auto-save right here in team notes.
+                                  <strong>{callReadiness.talknexAgentName || 'Your TalkNex AI Agent'}</strong> can dial{' '}
+                                  {activeConv.contact.name} directly on WhatsApp as soon as they tap <strong>Allow</strong> on the 7-day Call Permission card — and automatically answers any free incoming WhatsApp call 24/7.
                                 </p>
-                                <button
-                                  type="button"
-                                  disabled={triggeringTalkNex}
-                                  onClick={handleTriggerTalkNexAiCall}
-                                  className="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
-                                >
-                                  {triggeringTalkNex ? (
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  ) : (
-                                    <PhoneCall className="w-3.5 h-3.5" />
-                                  )}
-                                  <span>
-                                    Call Now with {callReadiness.talknexAgentName || 'TalkNex AI'}
-                                  </span>
-                                </button>
+                                {callReadiness?.canTriggerTalkNexPhoneCall && (
+                                  <button
+                                    type="button"
+                                    disabled={triggeringTalkNex}
+                                    onClick={() => handleTriggerTalkNexAiCall('PSTN_SIP')}
+                                    className="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                                  >
+                                    {triggeringTalkNex ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <PhoneCall className="w-3.5 h-3.5" />
+                                    )}
+                                    <span>
+                                      Or Call Regular Phone with {callReadiness.talknexAgentName || 'TalkNex AI'}
+                                    </span>
+                                  </button>
+                                )}
                               </>
                             ) : (
                               <>
                                 <p className="text-[11px] text-indigo-900/80 leading-relaxed">
-                                  Connect your TalkNex AI Voice workspace to call leads anytime without waiting for the 24-hour WhatsApp window.
+                                  Connect your TalkNex AI Voice workspace to answer free incoming WhatsApp calls 24/7 and place automated WhatsApp AI calls.
                                 </p>
                                 <Link
                                   href="/dashboard/calls?openTalkNex=1"
@@ -1727,13 +1743,13 @@ export default function SharedInboxPage() {
                   >
                     Send Approved Template →
                   </Link>
-                  {callReadiness?.canTriggerTalkNexAiCall && (
+                  {callReadiness?.canTriggerTalkNexWhatsAppCall && (
                     <button
                       type="button"
-                      onClick={handleTriggerTalkNexAiCall}
+                      onClick={() => handleTriggerTalkNexAiCall('WHATSAPP')}
                       className="font-bold underline text-indigo-700 cursor-pointer"
                     >
-                      Call via TalkNex AI
+                      Call on WhatsApp with TalkNex AI
                     </button>
                   )}
                 </div>
@@ -1948,24 +1964,24 @@ export default function SharedInboxPage() {
                   </div>
                 )
               ) : (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                <div className="flex flex-col gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
                   <span className="leading-relaxed">
                     24-hour customer reply window is closed (opens automatically as soon as the customer texts you).
                   </span>
-                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                    {callReadiness?.canTriggerTalkNexAiCall && (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {callReadiness?.canTriggerTalkNexPhoneCall && (
                       <button
                         type="button"
                         disabled={triggeringTalkNex}
-                        onClick={handleTriggerTalkNexAiCall}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer disabled:opacity-60"
+                        onClick={() => handleTriggerTalkNexAiCall('PSTN_SIP')}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer disabled:opacity-60"
                       >
                         {triggeringTalkNex ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         ) : (
                           <AiVoiceIcon className="w-3.5 h-3.5" />
                         )}
-                        <span>Call with TalkNex AI</span>
+                        <span>Call Phone with TalkNex AI</span>
                       </button>
                     )}
                     <Link
@@ -1974,7 +1990,7 @@ export default function SharedInboxPage() {
                       )}&phoneNumberId=${encodeURIComponent(
                         activeConv.metaPhoneNumberId || activeConv.phoneNumberId
                       )}`}
-                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shrink-0"
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shrink-0"
                     >
                       <Send className="w-3.5 h-3.5" /> Re-engage with Template
                     </Link>

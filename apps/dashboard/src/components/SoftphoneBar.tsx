@@ -52,6 +52,45 @@ interface SoftphoneBarProps {
   outboundTrigger?: OutboundCallTrigger | null;
   onSelectConversation?: (conversationId: string) => void;
   onCallEnded?: () => void;
+  onFallbackAiCall?: () => void;
+}
+
+function waitForIceGatheringComplete(pc: RTCPeerConnection, timeoutMs = 2000): Promise<void> {
+  if (pc.iceGatheringState === 'complete') {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      pc.removeEventListener('icegatheringstatechange', onStateChange);
+      clearTimeout(timer);
+      resolve();
+    };
+    const onStateChange = () => {
+      if (pc.iceGatheringState === 'complete') {
+        finish();
+      }
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    pc.addEventListener('icegatheringstatechange', onStateChange);
+  });
+}
+
+function formatMicrophoneError(err: any): string {
+  const name = String(err?.name || '');
+  const msg = String(err?.message || '');
+  if (name === 'NotFoundError' || /requested device not found/i.test(msg)) {
+    return 'No microphone detected on this computer. Plug in a headset/mic (or open CONVOZA on a laptop or phone) for human WhatsApp calls — or use "Call on WhatsApp with TalkNex AI", which runs in the cloud without needing a PC microphone.';
+  }
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+    return 'Microphone permission was blocked in your browser. Click the lock icon beside the address bar, allow Microphone access, and try again.';
+  }
+  if (name === 'NotReadableError' || name === 'AbortError') {
+    return 'Your microphone is busy in another app (like Zoom, Meet, or WhatsApp Desktop). Close the other app and try again.';
+  }
+  return msg || 'Unable to start WhatsApp voice call right now.';
 }
 
 function formatDuration(seconds: number): string {
@@ -66,6 +105,7 @@ export const SoftphoneBar: React.FC<SoftphoneBarProps> = ({
   outboundTrigger,
   onSelectConversation,
   onCallEnded,
+  onFallbackAiCall,
 }) => {
   const [session, setSession] = useState<ActiveCallSession | null>(null);
   const [durationSeconds, setDurationSeconds] = useState(0);
@@ -216,11 +256,38 @@ export const SoftphoneBar: React.FC<SoftphoneBarProps> = ({
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       throw new Error('Microphone access requires a secure browser connection (HTTPS) with audio permissions enabled.');
     }
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (navigator.mediaDevices.enumerateDevices) {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const hasAudioInput = devices.some((d) => d.kind === 'audioinput');
+        if (!hasAudioInput) {
+          const notFound = new Error('Requested device not found');
+          notFound.name = 'NotFoundError';
+          throw notFound;
+        }
+      } catch (devErr: any) {
+        if (devErr?.name === 'NotFoundError') throw devErr;
+      }
+    }
+
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+    } catch (firstErr: any) {
+      if (firstErr?.name === 'NotFoundError' || firstErr?.name === 'NotAllowedError') {
+        throw firstErr;
+      }
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    }
     localStreamRef.current = stream;
 
     const pc = new RTCPeerConnection({
-      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+      ],
     });
     pcRef.current = pc;
 
@@ -261,12 +328,14 @@ export const SoftphoneBar: React.FC<SoftphoneBarProps> = ({
         const { pc } = await createPeerWithMic();
         const offer = await pc.createOffer({ offerToReceiveAudio: true });
         await pc.setLocalDescription(offer);
+        await waitForIceGatheringComplete(pc, 2000);
+        const fullOfferSdp = pc.localDescription?.sdp || offer.sdp || '';
 
         const res = await apiFetch<any>('/calls/initiate', {
           method: 'POST',
           body: JSON.stringify({
             conversationId: outboundTrigger.conversationId,
-            sdpOffer: offer.sdp || '',
+            sdpOffer: fullOfferSdp,
           }),
         });
 
@@ -293,7 +362,7 @@ export const SoftphoneBar: React.FC<SoftphoneBarProps> = ({
       } catch (err: any) {
         cleanupMediaAndPeer();
         setSession(null);
-        setCallError(err?.message || 'Unable to initiate WhatsApp voice call');
+        setCallError(formatMicrophoneError(err));
       } finally {
         if (!cancelled) setBusyAction(null);
       }
@@ -319,11 +388,13 @@ export const SoftphoneBar: React.FC<SoftphoneBarProps> = ({
         );
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
-        sdpAnswerStr = answer.sdp || '';
+        await waitForIceGatheringComplete(pc, 2000);
+        sdpAnswerStr = pc.localDescription?.sdp || answer.sdp || '';
       } else {
         const fallbackOffer = await pc.createOffer({ offerToReceiveAudio: true });
         await pc.setLocalDescription(fallbackOffer);
-        sdpAnswerStr = fallbackOffer.sdp || 'v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=ConvozaWebRTC\r\nt=0 0\r\n';
+        await waitForIceGatheringComplete(pc, 1500);
+        sdpAnswerStr = pc.localDescription?.sdp || fallbackOffer.sdp || '';
       }
 
       await apiFetch(`/calls/${encodeURIComponent(session.callId)}/answer`, {
@@ -337,7 +408,7 @@ export const SoftphoneBar: React.FC<SoftphoneBarProps> = ({
         onSelectConversation(session.conversationId);
       }
     } catch (err: any) {
-      setCallError(err?.message || 'Failed to answer call or capture microphone');
+      setCallError(formatMicrophoneError(err));
     } finally {
       setBusyAction(null);
     }
@@ -404,20 +475,34 @@ export const SoftphoneBar: React.FC<SoftphoneBarProps> = ({
       {callError && (
         <div
           role="alert"
-          className="px-4 py-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs font-semibold flex items-center justify-between gap-3 shadow-xs"
+          className="px-4 py-3 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs"
         >
-          <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+          <div className="flex items-start gap-2.5 leading-relaxed">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400 mt-0.5" />
             <span>{callError}</span>
           </div>
-          <button
-            type="button"
-            onClick={() => setCallError(null)}
-            className="p-1 rounded-lg hover:bg-rose-100 dark:hover:bg-rose-900/50"
-            aria-label="Dismiss call alert"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {onFallbackAiCall && /microphone/i.test(callError) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCallError(null);
+                  onFallbackAiCall();
+                }}
+                className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer"
+              >
+                Call on WhatsApp with TalkNex AI
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setCallError(null)}
+              className="p-1 rounded-lg hover:bg-rose-100 dark:hover:bg-rose-900/50 cursor-pointer"
+              aria-label="Dismiss call alert"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
 

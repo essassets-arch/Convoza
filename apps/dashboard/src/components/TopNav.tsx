@@ -249,7 +249,7 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
       className="h-16 bg-white dark:bg-slate-900 border-b border-slate-200/90 dark:border-slate-800 px-3 sm:px-6 flex items-center justify-between shrink-0 sticky top-0 z-30 shadow-xs"
     >
       {/* Left: Mobile Sidebar Hamburger + Org Switcher & Live WhatsApp Number Switcher */}
-      <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+      <div className="flex items-center gap-1 sm:gap-3 min-w-0 flex-1 mr-1.5 sm:mr-3">
         {/* Mobile Hamburger Toggle Button */}
         <button
           type="button"
@@ -261,7 +261,7 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
         </button>
 
         {/* Organization Switcher Dropdown */}
-        <div className="relative">
+        <div className="relative min-w-0">
           <button
             type="button"
             onClick={() => {
@@ -270,16 +270,16 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
               setNotificationsOpen(false);
               setProfileOpen(false);
             }}
-            className="flex items-center gap-1.5 sm:gap-2 bg-slate-50 hover:bg-slate-100 px-2 sm:px-3 py-1.5 rounded-xl border border-slate-200/80 transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 sm:gap-2 bg-slate-50 hover:bg-slate-100 px-2 sm:px-3 py-1.5 rounded-xl border border-slate-200/80 transition-colors cursor-pointer max-w-full"
           >
             <div className="w-6 h-6 rounded-lg bg-emerald-600/10 text-emerald-700 flex items-center justify-center font-bold text-xs shrink-0">
               <Building2 className="w-3.5 h-3.5" />
             </div>
-            <span className="text-xs font-bold text-slate-800 tracking-tight truncate max-w-[78px] sm:max-w-[160px]">
+            <span className="text-xs font-bold text-slate-800 tracking-tight truncate max-w-[66px] sm:max-w-[160px]">
               {orgName}
             </span>
             {planTier && (
-              <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded-md border border-emerald-200 shrink-0">
+              <span className="hidden sm:inline-flex text-[10px] font-bold bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded-md border border-emerald-200 shrink-0">
                 {planTier}
               </span>
             )}
@@ -527,7 +527,7 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
       </div>
 
       {/* Right Controls: Docs, New Broadcast, ThemeToggle, Notifications, User Menu */}
-      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+      <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
         {!isAuthenticated && (
           <Link
             href="/dashboard/login"
@@ -650,7 +650,7 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
               setOrgMenuOpen(false);
               setNotificationsOpen(false);
             }}
-            className="flex items-center gap-2 p-1 pl-2 rounded-xl border border-slate-200 hover:bg-slate-50 transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 sm:gap-2 p-1 sm:pl-2 rounded-xl border border-slate-200 hover:bg-slate-50 transition-colors cursor-pointer"
           >
             <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center font-bold text-xs shadow-sm">
               {getInitials(user?.name)}

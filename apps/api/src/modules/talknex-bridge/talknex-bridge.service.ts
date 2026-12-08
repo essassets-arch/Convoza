@@ -138,6 +138,7 @@ export class TalkNexBridgeService {
         missedCallTemplateName: '',
         allowInCallBrochureSend: true,
         defaultPhoneNumberId: '',
+        hasLiveSipTrunk: false,
         lastVerifiedAt: null,
       };
     }
@@ -156,6 +157,7 @@ export class TalkNexBridgeService {
       missedCallTemplateName: cfg.missedCallTemplateName || '',
       allowInCallBrochureSend: cfg.allowInCallBrochureSend,
       defaultPhoneNumberId: cfg.defaultPhoneNumberId || '',
+      hasLiveSipTrunk: Boolean((cfg as any).hasLiveSipTrunk),
       lastVerifiedAt: cfg.lastVerifiedAt,
     };
   }
@@ -257,10 +259,13 @@ export class TalkNexBridgeService {
       });
       const payload = res.data?.data ?? res.data;
 
+      const hasLiveSipTrunk = Boolean(payload?.hasLiveSipTrunk);
+
       await this.prisma.talkNexBridgeConfig.update({
         where: { organizationId },
         data: {
           lastVerifiedAt: new Date(),
+          hasLiveSipTrunk,
           ...(!cfg.defaultAgentId && payload?.agents?.[0]?.id
             ? {
                 defaultAgentId: payload.agents[0].id,
@@ -274,6 +279,8 @@ export class TalkNexBridgeService {
         connected: true,
         organizationName: payload?.organizationName || 'TalkNex Workspace',
         sandboxMode: Boolean(payload?.sandboxMode),
+        whatsappAiCallingReady: Boolean(payload?.whatsappAiCallingReady ?? true),
+        hasLiveSipTrunk,
         agents: Array.isArray(payload?.agents) ? payload.agents : [],
         verifiedAt: new Date().toISOString(),
       };
@@ -286,6 +293,150 @@ export class TalkNexBridgeService {
       throw new BadRequestException(
         `TalkNex connection check failed: ${detail}. Verify your TalkNex Workspace ID and Pairing Key match on both sides.`
       );
+    }
+  }
+
+  private async postSignedToTalkNex(
+    cfg: any,
+    pathSuffix: string,
+    bodyObj: Record<string, any>,
+    timeoutMs = 15000
+  ): Promise<any> {
+    const secret = decryptSecret(cfg.encryptedBridgeSecret);
+    const targetUrl = `${cfg.talknexBaseUrl.replace(/\/$/, '')}${pathSuffix}`;
+    await assertSafeExternalUrlResolved(targetUrl, {
+      allowHttp: process.env.NODE_ENV !== 'production',
+    });
+
+    const bodyStr = JSON.stringify(bodyObj);
+    const headers = this.signHeaders(cfg.talknexOrgId, bodyStr, secret);
+    const res = await axios.post(targetUrl, bodyStr, {
+      headers,
+      timeout: timeoutMs,
+      maxRedirects: 0,
+    });
+    return res.data?.data ?? res.data;
+  }
+
+  /**
+   * Relay Meta's async outbound `sdp_type: "answer"` webhook to TalkNex's active WhatsApp WebRTC peer.
+   */
+  async relayOutboundWhatsAppAnswer(
+    organizationId: string,
+    sessionId: string,
+    metaCallId: string,
+    sdpAnswer: string
+  ): Promise<boolean> {
+    const cfg = await this.prisma.talkNexBridgeConfig.findUnique({
+      where: { organizationId },
+    });
+    if (!cfg || !cfg.enabled) return false;
+
+    try {
+      await this.postSignedToTalkNex(cfg, '/api/v1/integrations/convoza/whatsapp-call/answer', {
+        convozaOrgId: organizationId,
+        sessionId,
+        metaCallId,
+        sdpAnswer,
+      });
+      return true;
+    } catch (err: any) {
+      this.logger.warn(
+        `Failed to relay WhatsApp sdpAnswer to TalkNex (session=${sessionId}): ${err.response?.data?.message || err.message}`
+      );
+      return false;
+    }
+  }
+
+  /**
+   * Ask TalkNex AI (`Riya`) to answer an inbound customer WhatsApp voice call (100% free from Meta).
+   */
+  async acceptInboundWhatsAppCallViaAi(
+    organizationId: string,
+    params: {
+      conversationId?: string;
+      metaCallId: string;
+      contactPhone: string;
+      contactName?: string;
+      sdpOffer: string;
+      conversationContext?: string;
+    }
+  ): Promise<{
+    callRecordId: string;
+    sessionId: string;
+    sdpAnswer: string;
+    agentName: string;
+  } | null> {
+    const cfg = await this.prisma.talkNexBridgeConfig.findUnique({
+      where: { organizationId },
+    });
+    if (!cfg || !cfg.enabled || !cfg.talknexOrgId) return null;
+
+    try {
+      const payload = await this.postSignedToTalkNex(
+        cfg,
+        '/api/v1/integrations/convoza/whatsapp-call/inbound-accept',
+        {
+          convozaOrgId: organizationId,
+          conversationId: params.conversationId,
+          metaCallId: params.metaCallId,
+          contactPhone: params.contactPhone,
+          contactName: params.contactName || params.contactPhone,
+          agentId: cfg.defaultAgentId || undefined,
+          sdpOffer: params.sdpOffer,
+          conversationContext: params.conversationContext || undefined,
+        },
+        12000
+      );
+      if (!payload?.sdpAnswer || !payload?.sessionId) {
+        return null;
+      }
+      return {
+        callRecordId: String(payload.callRecordId || ''),
+        sessionId: String(payload.sessionId),
+        sdpAnswer: String(payload.sdpAnswer),
+        agentName: String(payload.agentName || cfg.defaultAgentName || 'TalkNex AI Agent'),
+      };
+    } catch (err: any) {
+      this.logger.warn(
+        `TalkNex inbound WhatsApp AI accept failed: ${err.response?.data?.message || err.message}`
+      );
+      return null;
+    }
+  }
+
+  /**
+   * Notify TalkNex that a WhatsApp voice call terminated so it closes the WebRTC peer and finalizes transcript/summary.
+   */
+  async relayWhatsAppCallTerminate(
+    organizationId: string,
+    sessionId: string,
+    metaCallId?: string,
+    reason = 'COMPLETED'
+  ): Promise<boolean> {
+    const cfg = await this.prisma.talkNexBridgeConfig.findUnique({
+      where: { organizationId },
+    });
+    if (!cfg || !cfg.enabled) return false;
+
+    try {
+      await this.postSignedToTalkNex(
+        cfg,
+        '/api/v1/integrations/convoza/whatsapp-call/terminate',
+        {
+          convozaOrgId: organizationId,
+          sessionId,
+          metaCallId,
+          reason,
+        },
+        8000
+      );
+      return true;
+    } catch (err: any) {
+      this.logger.warn(
+        `TalkNex WhatsApp call terminate relay warning (session=${sessionId}): ${err.response?.data?.message || err.message}`
+      );
+      return false;
     }
   }
 
@@ -309,32 +460,36 @@ export class TalkNexBridgeService {
     let phoneNumberId = cfg.defaultPhoneNumberId || '';
     let contactId = '';
     let conversationContext = '';
+    let convRecord: any = null;
 
     if (conversationId) {
-      const conv = await this.prisma.conversation.findFirst({
+      convRecord = await this.prisma.conversation.findFirst({
         where: { id: conversationId, organizationId },
         include: {
           contact: true,
+          phoneNumber: {
+            include: { whatsappAccount: { include: { credentials: true } } },
+          },
           messages: {
             take: 5,
             orderBy: { createdAt: 'desc' },
           },
         },
       });
-      if (!conv) {
+      if (!convRecord) {
         throw new NotFoundException('Conversation not found');
       }
-      contactPhone = conv.contact.phone;
-      contactName = conv.contact.name || conv.contact.phone;
-      phoneNumberId = conv.phoneNumberId;
-      contactId = conv.contactId;
+      contactPhone = convRecord.contact.phone;
+      contactName = convRecord.contact.name || convRecord.contact.phone;
+      phoneNumberId = convRecord.phoneNumberId;
+      contactId = convRecord.contactId;
 
-      if (conv.messages.length > 0) {
-        conversationContext = conv.messages
+      if (convRecord.messages.length > 0) {
+        conversationContext = convRecord.messages
           .slice()
           .reverse()
           .map(
-            (m) =>
+            (m: any) =>
               `${m.direction === MessageDirection.INBOUND ? 'Customer' : 'Business'}: ${String(m.body || '').slice(0, 180)}`
           )
           .join('\n');
@@ -345,34 +500,249 @@ export class TalkNexBridgeService {
       throw new BadRequestException('A customer phone number or conversation is required.');
     }
 
-    const secret = decryptSecret(cfg.encryptedBridgeSecret);
-    const targetUrl = `${cfg.talknexBaseUrl.replace(/\/$/, '')}/api/v1/integrations/convoza/trigger-call`;
-    await assertSafeExternalUrlResolved(targetUrl, {
-      allowHttp: process.env.NODE_ENV !== 'production',
-    });
+    // Default to native WhatsApp Voice AI (zero Tata/Airtel SIP trunk required!)
+    const chosenChannel = dto.channel === 'PSTN_SIP' ? 'PSTN_SIP' : 'WHATSAPP';
 
-    const chosenChannel = dto.channel === 'WHATSAPP' ? 'WHATSAPP' : 'PSTN_SIP';
-    const bodyObj = {
-      convozaOrgId: organizationId,
-      conversationId,
-      contactPhone,
-      contactName: contactName || contactPhone,
-      agentId: dto.agentId?.trim() || cfg.defaultAgentId || undefined,
-      channel: chosenChannel,
-      conversationContext: conversationContext || undefined,
-      reason: dto.reason?.trim() || 'Triggered from CONVOZA Shared Team Inbox',
-    };
-    const bodyStr = JSON.stringify(bodyObj);
-    const headers = this.signHeaders(cfg.talknexOrgId, bodyStr, secret);
+    if (chosenChannel === 'WHATSAPP') {
+      if (!convRecord) {
+        throw new BadRequestException(
+          'Select a WhatsApp conversation with active customer Call Permission to place a WhatsApp AI call.'
+        );
+      }
+
+      const consentValid =
+        convRecord.callPermissionStatus === 'GRANTED' &&
+        (!convRecord.callPermissionExpiresAt ||
+          new Date(convRecord.callPermissionExpiresAt) > new Date());
+      if (!consentValid) {
+        throw new BadRequestException(
+          'Meta requires 7-day customer Call Permission before placing an outbound WhatsApp AI call. Click "Call Options → Send 1-Tap Call Permission Request" inside an open 24h chat first.'
+        );
+      }
+
+      // 1. Ask TalkNex Voice Engine to spin up a real WebRTC peer & return RFC 8866 SDP offer (with ICE candidates)
+      let offerRes: any;
+      try {
+        offerRes = await this.postSignedToTalkNex(
+          cfg,
+          '/api/v1/integrations/convoza/whatsapp-call/offer',
+          {
+            convozaOrgId: organizationId,
+            conversationId,
+            contactPhone,
+            contactName: contactName || contactPhone,
+            agentId: dto.agentId?.trim() || cfg.defaultAgentId || undefined,
+            conversationContext: conversationContext || undefined,
+            reason: dto.reason?.trim() || 'Triggered from CONVOZA Shared Team Inbox (WhatsApp Voice)',
+          },
+          15000
+        );
+      } catch (err: any) {
+        const detail =
+          err.response?.data?.message ||
+          err.response?.data?.error?.message ||
+          err.message ||
+          'TalkNex voice engine could not prepare a WhatsApp WebRTC call offer';
+        throw new BadRequestException(`TalkNex WhatsApp AI Call could not start: ${detail}`);
+      }
+
+      const sessionId = String(offerRes?.sessionId || '');
+      const sdpOffer = String(offerRes?.sdpOffer || '');
+      const resolvedAgentName =
+        offerRes?.agentName || cfg.defaultAgentName || 'TalkNex AI Voice Agent';
+
+      if (!sessionId || !sdpOffer) {
+        throw new BadRequestException(
+          'TalkNex did not return a valid WhatsApp call session offer. Check TalkNex Voice Engine health.'
+        );
+      }
+
+      // 2. Dial the customer's real WhatsApp app via Meta WhatsApp Business Calling API
+      const encryptedToken = convRecord.phoneNumber?.whatsappAccount?.credentials?.encryptedToken;
+      const decryptedToken = encryptedToken ? decryptSecret(encryptedToken) : '';
+      const hasLiveToken =
+        Boolean(decryptedToken) &&
+        !decryptedToken.includes('placeholder') &&
+        !decryptedToken.includes('MetaPermanentToken');
+
+      let metaCallId = `wacall_ai_${crypto.randomBytes(8).toString('hex')}`;
+      let sdpAnswer: string | undefined;
+
+      if (hasLiveToken) {
+        const sendConnect = () =>
+          axios.post(
+            `${META_CONFIG.GRAPH_API_BASE}/${phoneNumberId}/calls`,
+            {
+              messaging_product: 'whatsapp',
+              to: contactPhone.replace(/[^\d]/g, ''),
+              action: 'connect',
+              session: {
+                sdp_type: 'offer',
+                sdp: sdpOffer,
+              },
+            },
+            {
+              headers: {
+                Authorization: `Bearer ${decryptedToken}`,
+                'Content-Type': 'application/json',
+              },
+              timeout: 15000,
+            }
+          );
+
+        try {
+          const metaRes = await sendConnect();
+          metaCallId = metaRes.data?.calls?.[0]?.id || metaRes.data?.id || metaCallId;
+          sdpAnswer = metaRes.data?.session?.sdp;
+        } catch (err: any) {
+          const metaCode = err.response?.data?.error?.code;
+          if (metaCode === 130000) {
+            // Auto-enable Meta Calling API on this number and retry once
+            try {
+              await axios.post(
+                `${META_CONFIG.GRAPH_API_BASE}/${phoneNumberId}/settings`,
+                {
+                  calling: {
+                    status: 'ENABLED',
+                    call_icon_visibility: 'DEFAULT',
+                    callback_permission_status: 'ENABLED',
+                  },
+                },
+                {
+                  headers: {
+                    Authorization: `Bearer ${decryptedToken}`,
+                    'Content-Type': 'application/json',
+                  },
+                  timeout: 8000,
+                }
+              );
+              const retryRes = await sendConnect();
+              metaCallId = retryRes.data?.calls?.[0]?.id || retryRes.data?.id || metaCallId;
+              sdpAnswer = retryRes.data?.session?.sdp;
+            } catch (retryErr: any) {
+              await this.relayWhatsAppCallTerminate(
+                organizationId,
+                sessionId,
+                undefined,
+                'META_CONNECT_FAILED'
+              );
+              const retryCode = retryErr.response?.data?.error?.code;
+              const retryMsg =
+                retryErr.response?.data?.error?.error_user_msg ||
+                retryErr.response?.data?.error?.message ||
+                retryErr.message;
+              throw new BadRequestException(formatGuidedMetaErrorForUser(retryCode, retryMsg));
+            }
+          } else {
+            await this.relayWhatsAppCallTerminate(
+              organizationId,
+              sessionId,
+              undefined,
+              'META_CONNECT_FAILED'
+            );
+            const rawMsg =
+              err.response?.data?.error?.error_user_msg ||
+              err.response?.data?.error?.message ||
+              err.message;
+            throw new BadRequestException(formatGuidedMetaErrorForUser(metaCode, rawMsg));
+          }
+        }
+      }
+
+      // If Meta already returned an inline sdpAnswer, forward it immediately
+      if (sdpAnswer) {
+        await this.relayOutboundWhatsAppAnswer(organizationId, sessionId, metaCallId, sdpAnswer);
+      }
+
+      const call = await this.prisma.whatsAppCall
+        .create({
+          data: {
+            organizationId,
+            phoneNumberId,
+            contactId,
+            conversationId,
+            metaCallId,
+            talknexSessionId: sessionId,
+            direction: CallDirection.OUTBOUND,
+            status: sdpAnswer ? CallStatus.IN_PROGRESS : CallStatus.RINGING,
+            answeredByUserId: userId,
+            sdpOffer,
+            sdpAnswer: sdpAnswer || null,
+            transcriptSummary: `TalkNex AI Agent (${resolvedAgentName}) ringing customer directly on WhatsApp.`,
+          },
+        })
+        .catch((e) => {
+          this.logger.warn(`WhatsApp AI call persist warning: ${e.message}`);
+          return null;
+        });
+
+      if (call) {
+        this.inboxGateway.broadcastCallStatus(organizationId, {
+          callId: call.id,
+          metaCallId: call.metaCallId,
+          status: call.status,
+          durationSeconds: 0,
+        });
+      }
+
+      if (conversationId) {
+        const note = await this.prisma.internalNote
+          .create({
+            data: {
+              conversationId,
+              userId,
+              content: `[TalkNex AI WhatsApp Call Ringing] Agent: ${resolvedAgentName} • Channel: Official WhatsApp Voice • Call ID: ${metaCallId}`,
+            },
+            include: { user: { select: { id: true, name: true, avatarUrl: true } } },
+          })
+          .catch(() => null);
+
+        if (note) {
+          this.inboxGateway.broadcastConversationUpdate(organizationId, {
+            id: conversationId,
+            talknexCallInitiated: true,
+          });
+        }
+      }
+
+      return {
+        success: true,
+        callId: call?.id,
+        metaCallId,
+        callRecordId: offerRes?.callRecordId,
+        sessionId,
+        agentName: resolvedAgentName,
+        channel: 'WHATSAPP',
+        sandboxMode: !hasLiveToken,
+        status: sdpAnswer ? 'IN_PROGRESS' : 'RINGING',
+        message: `Ringing ${contactName || contactPhone} on WhatsApp with ${resolvedAgentName}!`,
+      };
+    }
+
+    // PSTN_SIP fallback path (only when a live telecom SIP trunk is configured in TalkNex)
+    if (!(cfg as any).hasLiveSipTrunk) {
+      throw new BadRequestException(
+        'Regular phone (SIM) dialing requires a live carrier SIP trunk in TalkNex. Use "Call on WhatsApp with TalkNex AI" instead — zero telecom trunk needed!'
+      );
+    }
 
     let talknexRes: any;
     try {
-      const res = await axios.post(targetUrl, bodyStr, {
-        headers,
-        timeout: 12000,
-        maxRedirects: 0,
-      });
-      talknexRes = res.data?.data ?? res.data;
+      talknexRes = await this.postSignedToTalkNex(
+        cfg,
+        '/api/v1/integrations/convoza/trigger-call',
+        {
+          convozaOrgId: organizationId,
+          conversationId,
+          contactPhone,
+          contactName: contactName || contactPhone,
+          agentId: dto.agentId?.trim() || cfg.defaultAgentId || undefined,
+          channel: 'PSTN_SIP',
+          conversationContext: conversationContext || undefined,
+          reason: dto.reason?.trim() || 'Triggered from CONVOZA Shared Team Inbox',
+        },
+        12000
+      );
     } catch (err: any) {
       const detail =
         err.response?.data?.message ||
@@ -382,7 +752,6 @@ export class TalkNexBridgeService {
       throw new BadRequestException(`TalkNex AI Call could not start: ${detail}`);
     }
 
-    // Record inside CONVOZA Call Log & Inbox Timeline so agents have full unified history
     if (contactId && phoneNumberId) {
       await this.prisma.whatsAppCall
         .create({
@@ -395,7 +764,7 @@ export class TalkNexBridgeService {
             direction: CallDirection.OUTBOUND,
             status: CallStatus.IN_PROGRESS,
             answeredByUserId: userId,
-            transcriptSummary: `TalkNex AI Agent (${talknexRes?.agentName || cfg.defaultAgentName || 'AI Voice Agent'}) call initiated${talknexRes?.sandboxMode ? ' (Sandbox)' : ''}.`,
+            transcriptSummary: `TalkNex AI Agent (${talknexRes?.agentName || cfg.defaultAgentName || 'AI Voice Agent'}) phone call initiated.`,
           },
         })
         .catch((e) => this.logger.warn(`Call log persist warning: ${e.message}`));
@@ -407,7 +776,7 @@ export class TalkNexBridgeService {
           data: {
             conversationId,
             userId,
-            content: `[TalkNex AI Voice Call Started] Agent: ${talknexRes?.agentName || cfg.defaultAgentName || 'AI Voice Agent'} • Mode: ${chosenChannel === 'PSTN_SIP' ? 'Phone Call' : 'WhatsApp Voice'}${talknexRes?.sandboxMode ? ' (Sandbox Mode)' : ''} • Ref: ${talknexRes?.callRecordId || 'queued'}`,
+            content: `[TalkNex AI Voice Call Started] Agent: ${talknexRes?.agentName || cfg.defaultAgentName || 'AI Voice Agent'} • Mode: Phone Call • Ref: ${talknexRes?.callRecordId || 'queued'}`,
           },
           include: { user: { select: { id: true, name: true, avatarUrl: true } } },
         })
@@ -426,7 +795,7 @@ export class TalkNexBridgeService {
       callRecordId: talknexRes?.callRecordId,
       roomName: talknexRes?.roomName,
       agentName: talknexRes?.agentName || cfg.defaultAgentName || 'TalkNex AI Agent',
-      channel: chosenChannel,
+      channel: 'PSTN_SIP',
       sandboxMode: Boolean(talknexRes?.sandboxMode),
       status: talknexRes?.status || 'INITIATED',
       message:

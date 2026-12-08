@@ -143,6 +143,8 @@ export class CallsService {
       displayPhoneNumber: phone.displayPhoneNumber,
       verifiedName: phone.verifiedName,
       callingEnabled: phone.callingEnabled,
+      inboundCallMode: (phone as any).inboundCallMode || 'AI_INSTANT',
+      inboundAiFallbackSeconds: Number((phone as any).inboundAiFallbackSeconds ?? 15),
       sipConfig: phone.sipConfig || { enabled: false, sipUri: '', transport: 'TLS' },
       offHoursVoiceWebhookUrl: phone.offHoursVoiceWebhookUrl || '',
       missedCallAutoReply:
@@ -246,6 +248,10 @@ export class CallsService {
       where: { id: phone.id },
       data: {
         ...(dto.callingEnabled !== undefined && { callingEnabled: dto.callingEnabled }),
+        ...(dto.inboundCallMode !== undefined && { inboundCallMode: dto.inboundCallMode }),
+        ...(dto.inboundAiFallbackSeconds !== undefined && {
+          inboundAiFallbackSeconds: dto.inboundAiFallbackSeconds,
+        }),
         ...(dto.sipConfig !== undefined && { sipConfig: dto.sipConfig as any }),
         ...(safeVoiceUrl !== undefined && { offHoursVoiceWebhookUrl: safeVoiceUrl }),
         ...(dto.missedCallAutoReply !== undefined && {
@@ -313,6 +319,9 @@ export class CallsService {
     ]);
 
     const talknexReady = Boolean(talknexCfg?.enabled && talknexCfg?.talknexOrgId);
+    const hasLiveSipTrunk = Boolean((talknexCfg as any)?.hasLiveSipTrunk);
+    const canTriggerTalkNexWhatsAppCall = Boolean(talknexReady && callPermGranted);
+    const canTriggerTalkNexPhoneCall = Boolean(talknexReady && hasLiveSipTrunk);
     const tier = String(conv.phoneNumber?.messagingLimitTier || 'TIER_250').toUpperCase();
     const isStarterUnverifiedTier = tier === 'TIER_50' || tier === 'TIER_250';
 
@@ -323,33 +332,35 @@ export class CallsService {
       | 'WEEKLY_LIMIT_REACHED'
       | 'TIER_LOW_WARNING'
       | null = null;
-    let explanation = 'Ready to request WhatsApp call permission or place a voice call.';
+    let explanation = 'Ready to request WhatsApp call permission or place a WhatsApp voice call.';
     let recommendedAction = 'Send a 1-tap call permission prompt to this customer.';
 
     if (callPermGranted) {
-      explanation = 'Customer has already approved WhatsApp voice calls.';
-      recommendedAction = 'Place a live browser voice call or trigger a TalkNex AI voice call.';
+      explanation = 'Customer has granted 7-day WhatsApp calling permission.';
+      recommendedAction = talknexReady
+        ? 'Call live on WhatsApp with TalkNex AI (zero PC mic needed) or place a human WhatsApp voice call from your browser.'
+        : 'Place a live human WhatsApp voice call right from your browser.';
     } else if (!isWindowActive) {
       blockReasonCode = 'WINDOW_CLOSED';
       explanation =
-        'The 24-hour WhatsApp customer reply window is closed. Meta blocks interactive call permission prompts until the customer sends a reply.';
-      recommendedAction = talknexReady
-        ? 'Send an approved re-engagement template so they reply, OR place an instant TalkNex AI Phone Call (no WhatsApp 24h window needed).'
-        : 'Send an approved WhatsApp template first — as soon as the customer replies, the 24-hour window opens automatically.';
+        'The 24-hour WhatsApp customer reply window is closed. Meta blocks call permission prompts until the customer replies.';
+      recommendedAction = canTriggerTalkNexPhoneCall
+        ? 'Send an approved re-engagement template so they reply, OR place an instant TalkNex AI Phone Call.'
+        : 'Send an approved WhatsApp template first — as soon as the customer replies, you can request 7-day WhatsApp call permission (or they can call your WhatsApp number free anytime!).';
     } else if (reqCount24h >= 1) {
       blockReasonCode = 'DAILY_LIMIT_REACHED';
       explanation =
         'Meta allows at most 1 call permission request per customer every 24 hours, and you already sent one today.';
-      recommendedAction = talknexReady
+      recommendedAction = canTriggerTalkNexPhoneCall
         ? 'Wait for the customer to tap Allow on your existing prompt, OR call them immediately via TalkNex Phone AI.'
-        : 'Wait for the customer to tap Allow on today’s request (or retry after 24 hours).';
+        : 'Wait for the customer to tap Allow on today’s request, or invite them to call your WhatsApp number directly (inbound calls are 100% free).';
     } else if (reqCount7d >= 2) {
       blockReasonCode = 'WEEKLY_LIMIT_REACHED';
       explanation =
         'Meta allows at most 2 call permission requests per customer in a 7-day rolling window.';
-      recommendedAction = talknexReady
+      recommendedAction = canTriggerTalkNexPhoneCall
         ? 'Place a normal phone call via TalkNex AI instead, or ask the customer to call your WhatsApp number directly (inbound WhatsApp calls are 100% free).'
-        : 'Ask the customer to tap the call button on your WhatsApp profile (incoming WhatsApp calls are always 100% free).';
+        : 'Ask the customer to tap the call button on your WhatsApp profile (incoming WhatsApp calls are always 100% free and TalkNex AI answers automatically).';
     } else if (isStarterUnverifiedTier) {
       blockReasonCode = 'TIER_LOW_WARNING';
       explanation =
@@ -369,6 +380,7 @@ export class CallsService {
       phoneNumberId: conv.phoneNumberId,
       isWindowActive,
       callingEnabled: Boolean(conv.phoneNumber?.callingEnabled),
+      inboundCallMode: (conv.phoneNumber as any)?.inboundCallMode || 'AI_INSTANT',
       callPermissionStatus: conv.callPermissionStatus,
       callPermissionGranted: callPermGranted,
       messagingLimitTier: tier,
@@ -377,7 +389,11 @@ export class CallsService {
       requestsLast7d: reqCount7d,
       canRequestPermission,
       canPlaceWhatsAppCall: callPermGranted,
-      canTriggerTalkNexAiCall: talknexReady,
+      talknexReady,
+      hasLiveSipTrunk,
+      canTriggerTalkNexWhatsAppCall,
+      canTriggerTalkNexPhoneCall,
+      canTriggerTalkNexAiCall: canTriggerTalkNexWhatsAppCall || canTriggerTalkNexPhoneCall,
       talknexAgentName: talknexCfg?.defaultAgentName || 'TalkNex AI Agent',
       blockReasonCode,
       explanation,
@@ -655,6 +671,29 @@ export class CallsService {
 
     if (hasLiveToken && !call.metaCallId.startsWith('wacall_local_')) {
       try {
+        // Meta recommends sending pre_accept before accept to eliminate initial audio clipping
+        await axios
+          .post(
+            `${META_CONFIG.GRAPH_API_BASE}/${call.phoneNumberId}/calls`,
+            {
+              messaging_product: 'whatsapp',
+              call_id: call.metaCallId,
+              action: 'pre_accept',
+              session: {
+                sdp_type: 'answer',
+                sdp: dto.sdpAnswer,
+              },
+            },
+            {
+              headers: {
+                Authorization: `Bearer ${decryptedToken}`,
+                'Content-Type': 'application/json',
+              },
+              timeout: 6000,
+            }
+          )
+          .catch(() => undefined);
+
         await axios.post(
           `${META_CONFIG.GRAPH_API_BASE}/${call.phoneNumberId}/calls`,
           {

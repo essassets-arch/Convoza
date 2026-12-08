@@ -408,6 +408,8 @@ model PhoneNumber {
   isCoexistence           Boolean      @default(false)
   businessProfile         Json?
   callingEnabled          Boolean      @default(false)
+  inboundCallMode         String       @default("AI_INSTANT") // AI_INSTANT | HUMAN_THEN_AI_15S | HUMAN_ONLY
+  inboundAiFallbackSeconds Int         @default(15)
   sipConfig               Json?
   offHoursVoiceWebhookUrl String?
   missedCallAutoReply     String?
@@ -1086,6 +1088,7 @@ model WhatsAppCall {
   durationSeconds   Int           @default(0)
   sdpOffer          String?
   sdpAnswer         String?
+  talknexSessionId  String?
   transcriptSummary String?
   startedAt         DateTime      @default(now())
   answeredAt        DateTime?
@@ -1372,6 +1375,7 @@ model TalkNexBridgeConfig {
   missedCallTemplateName     String?
   allowInCallBrochureSend    Boolean      @default(true)
   defaultPhoneNumberId       String?
+  hasLiveSipTrunk            Boolean      @default(false)
   lastVerifiedAt             DateTime?
   createdAt                  DateTime     @default(now())
   updatedAt                  DateTime     @updatedAt

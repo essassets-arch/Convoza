@@ -123,6 +123,8 @@ export default function VoiceCallsPage() {
   const [savingRouting, setSavingRouting] = useState(false);
 
   const [callingEnabled, setCallingEnabled] = useState(false);
+  const [inboundCallMode, setInboundCallMode] = useState<'AI_INSTANT' | 'HUMAN_THEN_AI_15S' | 'HUMAN_ONLY'>('AI_INSTANT');
+  const [inboundAiFallbackSeconds, setInboundAiFallbackSeconds] = useState(15);
   const [showAdvancedVoice, setShowAdvancedVoice] = useState(false);
   const [sipEnabled, setSipEnabled] = useState(false);
   const [sipUri, setSipUri] = useState('');
@@ -360,6 +362,10 @@ export default function VoiceCallsPage() {
       const cfg = data?.routing || data || {};
       const sip = cfg.sipConfig || phone.sipConfig || {};
       setCallingEnabled(Boolean(cfg.callingEnabled ?? phone.callingEnabled));
+      setInboundCallMode(
+        (cfg.inboundCallMode as 'AI_INSTANT' | 'HUMAN_THEN_AI_15S' | 'HUMAN_ONLY') || 'AI_INSTANT'
+      );
+      setInboundAiFallbackSeconds(Number(cfg.inboundAiFallbackSeconds ?? 15));
       setSipEnabled(Boolean(sip.enabled));
       setSipUri(sip.sipUri || '');
       setSipTransport((sip.transport as 'TLS' | 'TCP' | 'UDP') || 'TLS');
@@ -427,6 +433,8 @@ export default function VoiceCallsPage() {
     setBanner(null);
     const bodyPayload = JSON.stringify({
       callingEnabled,
+      inboundCallMode,
+      inboundAiFallbackSeconds: Number(inboundAiFallbackSeconds) || 15,
       sipConfig: {
         enabled: sipEnabled,
         sipUri: sipUri.trim(),
@@ -553,7 +561,7 @@ export default function VoiceCallsPage() {
               )}
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-300 max-w-2xl leading-relaxed">
-              Call any lead with your TalkNex AI Voice Agents directly from CONVOZA Shared Inbox — even when the 24-hour WhatsApp window is closed — and automatically save call summaries, recordings, and WhatsApp brochures back to the conversation.
+              Let your TalkNex AI Voice Agents answer free incoming WhatsApp calls 24/7 and place live WhatsApp voice calls right from Shared Team Inbox (no telecom line required), automatically saving call summaries and lead scores into team notes.
             </p>
           </div>
         </div>
@@ -1054,7 +1062,7 @@ export default function VoiceCallsPage() {
                         Enable WhatsApp Voice Calling
                       </div>
                       <p className="text-[11px] text-slate-500 mt-0.5">
-                        Allow inbound customer voice calls and live browser call ringing in Shared Inbox.
+                        Allow free inbound customer WhatsApp calls and approved outbound WhatsApp voice calls.
                       </p>
                     </div>
                     <input
@@ -1065,6 +1073,55 @@ export default function VoiceCallsPage() {
                       className="w-5 h-5 accent-emerald-600 rounded cursor-pointer"
                       aria-label="Enable WhatsApp Voice Calling"
                     />
+                  </div>
+
+                  {/* Per-Number Incoming WhatsApp Call Routing */}
+                  <div className="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-200/80 space-y-2.5">
+                    <label
+                      htmlFor="inbound-call-mode-select"
+                      className="block text-xs font-black text-slate-900"
+                    >
+                      Incoming Customer WhatsApp Call Handling (100% Free)
+                    </label>
+                    <select
+                      id="inbound-call-mode-select"
+                      value={inboundCallMode}
+                      onChange={(e) =>
+                        setInboundCallMode(
+                          e.target.value as 'AI_INSTANT' | 'HUMAN_THEN_AI_15S' | 'HUMAN_ONLY'
+                        )
+                      }
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-indigo-200 bg-white text-xs font-bold text-slate-900"
+                    >
+                      <option value="AI_INSTANT">
+                        TalkNex AI Answers Immediately (24/7 — Recommended)
+                      </option>
+                      <option value="HUMAN_THEN_AI_15S">
+                        Ring Human Team First ({inboundAiFallbackSeconds}s), Then TalkNex AI Picks Up
+                      </option>
+                      <option value="HUMAN_ONLY">
+                        Human Team Only (Ring Shared Inbox Browser)
+                      </option>
+                    </select>
+                    {inboundCallMode === 'HUMAN_THEN_AI_15S' && (
+                      <div className="flex items-center justify-between gap-3 pt-1">
+                        <label htmlFor="fallback-seconds-input" className="text-[11px] font-semibold text-slate-700">
+                          Seconds before TalkNex AI answers unanswered calls:
+                        </label>
+                        <input
+                          id="fallback-seconds-input"
+                          type="number"
+                          min={5}
+                          max={45}
+                          value={inboundAiFallbackSeconds}
+                          onChange={(e) => setInboundAiFallbackSeconds(Math.min(45, Math.max(5, Number(e.target.value) || 15)))}
+                          className="w-20 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs font-bold text-center"
+                        />
+                      </div>
+                    )}
+                    <p className="text-[11px] text-slate-600 leading-relaxed">
+                      Applies whenever a customer taps the call icon on this WhatsApp number. Both TalkNex AI and human agents share the same number seamlessly.
+                    </p>
                   </div>
 
                   {/* Collapsible Advanced Phone System Forwarding */}
