@@ -34,6 +34,9 @@ import {
 import { AuthService } from '../../apps/api/src/modules/auth/auth.service';
 import { RegisterDto, UpdateProfileDto } from '../../apps/api/src/modules/auth/dto/auth.dto';
 import { Wave3GrowthService } from '../../apps/api/src/modules/wave3-growth/wave3-growth.service';
+import { translateMetaError } from '../../apps/api/src/common/security/meta-error-translator';
+import { CallsService } from '../../apps/api/src/modules/calls/calls.service';
+import { TalkNexBridgeService } from '../../apps/api/src/modules/talknex-bridge/talknex-bridge.service';
 
 describe('ESS Level-5 Security Fortress — 12-Vector Red-Team Suite', () => {
   let redisSecurity: RedisSecurityService;
@@ -809,5 +812,141 @@ describe('ESS Level-5 Security Fortress — 12-Vector Red-Team Suite', () => {
     }
     expect(floodErr).toBeTruthy();
     expect(floodErr.getStatus()).toBe(429);
+  });
+
+  // VECTOR 14: Universal Meta Error Translator (Plain-English Next Steps)
+  it('Vector 14: translates Meta error codes 131047, 130000, 3441067, and 3441106 into actionable user guidance', () => {
+    const winClosed = translateMetaError(131047, 'Re-engagement message');
+    expect(winClosed.actionType).toBe('SEND_TEMPLATE');
+    expect(winClosed.title).toMatch(/24-Hour/i);
+
+    const callingOff = translateMetaError(130000, 'Calling API not enabled');
+    expect(callingOff.actionType).toBe('ENABLE_CALLING');
+
+    const portfolioLock = translateMetaError(3441067, 'portfolio you do not manage');
+    expect(portfolioLock.actionType).toBe('RECONNECT_NUMBER');
+
+    const autoLists = translateMetaError(3441106, 'turn off auto lists');
+    expect(autoLists.title).toMatch(/Auto Lists/i);
+  });
+
+  // VECTOR 15: Programmatic Calling Readiness Guardrails (24h Closed & Meta 1/day + 2/week Consent Caps)
+  it('Vector 15: blocks call permission request programmatically when 24h window is closed or Meta 1/day cap is reached', async () => {
+    const buildCallsService = (opts: { windowOpen: boolean; req24h: number; req7d: number; talknexEnabled?: boolean }) => {
+      const mockPrisma: any = {
+        conversation: {
+          findFirst: jest.fn().mockResolvedValue({
+            id: 'conv_1',
+            organizationId: 'org_1',
+            phoneNumberId: '1410175982181803',
+            contactId: 'cnt_1',
+            customerWindowExpiresAt: opts.windowOpen
+              ? new Date(Date.now() + 60 * 60 * 1000)
+              : new Date(Date.now() - 60 * 60 * 1000),
+            callPermissionStatus: 'NONE',
+            callPermissionExpiresAt: null,
+            contact: { id: 'cnt_1', phone: '+919876543210' },
+            phoneNumber: {
+              id: 'pn_1',
+              callingEnabled: true,
+              messagingLimitTier: 'TIER_1K',
+            },
+          }),
+        },
+        message: {
+          count: jest
+            .fn()
+            .mockResolvedValueOnce(opts.req24h)
+            .mockResolvedValueOnce(opts.req7d),
+        },
+        talkNexBridgeConfig: {
+          findUnique: jest.fn().mockResolvedValue(
+            opts.talknexEnabled ? { enabled: true, talknexOrgId: 'tnx_1', defaultAgentName: 'Riya' } : null
+          ),
+        },
+      };
+      const mockGateway: any = { broadcastNewMessage: jest.fn(), broadcastConversationUpdate: jest.fn() };
+      return new CallsService(mockPrisma, mockGateway);
+    };
+
+    // Case A: 24h Closed -> must block before calling Meta and recommend template / TalkNex AI
+    const closedSvc = buildCallsService({ windowOpen: false, req24h: 0, req7d: 0, talknexEnabled: true });
+    const readinessClosed = await closedSvc.getCallingReadiness('org_1', 'conv_1');
+    expect(readinessClosed.canRequestPermission).toBe(false);
+    expect(readinessClosed.blockReasonCode).toBe('WINDOW_CLOSED');
+    expect(readinessClosed.canTriggerTalkNexAiCall).toBe(true);
+
+    // Case B: 24h Open but already requested 1x in last 24h -> DAILY_LIMIT_REACHED
+    const cappedSvc = buildCallsService({ windowOpen: true, req24h: 1, req7d: 1 });
+    const readinessCapped = await cappedSvc.getCallingReadiness('org_1', 'conv_1');
+    expect(readinessCapped.canRequestPermission).toBe(false);
+    expect(readinessCapped.blockReasonCode).toBe('DAILY_LIMIT_REACHED');
+  });
+
+  // VECTOR 16: TalkNex Bidirectional Bridge HMAC-SHA256 Signature, Timestamp Drift & Replay Defense
+  it('Vector 16: verifies valid TalkNex HMAC signature and rejects tampered body, expired timestamp, and nonce replay', async () => {
+    const rawSecret = 'ess_bridge_super_secret_key_2026_verified_123456';
+    const encryptedSecret = encryptSecret(rawSecret);
+    const mockPrisma: any = {
+      talkNexBridgeConfig: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'cfg_1',
+          organizationId: 'org_convoza_1',
+          enabled: true,
+          encryptedBridgeSecret: encryptedSecret,
+        }),
+      },
+    };
+    const mockGateway: any = { broadcastNewMessage: jest.fn(), broadcastConversationUpdate: jest.fn() };
+    const bridge = new TalkNexBridgeService(mockPrisma, redisSecurity, mockGateway);
+
+    const rawBody = JSON.stringify({ event: 'call.completed', callRecordId: 'call_99' });
+    const ts = String(Date.now());
+    const nonce = `nonce_${Date.now()}`;
+    const validSig = bridge.computeBridgeSignature(ts, nonce, rawBody, rawSecret);
+
+    // 1. Valid request succeeds
+    const cfg = await bridge.verifyInboundBridgeRequest({
+      targetOrgId: 'org_convoza_1',
+      timestamp: ts,
+      nonce,
+      signature: validSig,
+      rawBody,
+    });
+    expect(cfg.organizationId).toBe('org_convoza_1');
+
+    // 2. Replaying the exact same nonce fails (401)
+    await expect(
+      bridge.verifyInboundBridgeRequest({
+        targetOrgId: 'org_convoza_1',
+        timestamp: ts,
+        nonce,
+        signature: validSig,
+        rawBody,
+      })
+    ).rejects.toThrow(/Replayed/i);
+
+    // 3. Tampered body with valid signature fails (401)
+    await expect(
+      bridge.verifyInboundBridgeRequest({
+        targetOrgId: 'org_convoza_1',
+        timestamp: ts,
+        nonce: `${nonce}_tamper`,
+        signature: bridge.computeBridgeSignature(ts, `${nonce}_tamper`, rawBody, rawSecret),
+        rawBody: rawBody.replace('call_99', 'call_hacked'),
+      })
+    ).rejects.toThrow(/Invalid TalkNex bridge signature/i);
+
+    // 4. Stale timestamp (>5 min drift) fails (401)
+    const staleTs = String(Date.now() - 10 * 60 * 1000);
+    await expect(
+      bridge.verifyInboundBridgeRequest({
+        targetOrgId: 'org_convoza_1',
+        timestamp: staleTs,
+        nonce: `${nonce}_stale`,
+        signature: bridge.computeBridgeSignature(staleTs, `${nonce}_stale`, rawBody, rawSecret),
+        rawBody,
+      })
+    ).rejects.toThrow(/expired/i);
   });
 });

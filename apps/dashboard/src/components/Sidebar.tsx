@@ -6,6 +6,12 @@ import { usePathname } from 'next/navigation';
 import { WhatsAppIcon } from '@convoza/ui';
 import { apiFetch } from '../lib/api';
 import {
+  ACTIVE_PHONE_EVENT,
+  formatQualityLabel,
+  formatTierLabel,
+  getStoredActivePhoneId,
+} from '../lib/active-phone';
+import {
   LayoutDashboard,
   Smartphone,
   FileCode2,
@@ -54,6 +60,29 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
       const isSessionActive = localStorage.getItem('convoza_session_active') === '1';
       if (!isSessionActive) return;
 
+      let loadedPhones: any[] = [];
+      const applySelectedPhone = (activeId: string) => {
+        const picked =
+          (activeId !== 'ALL' ? loadedPhones.find((x: any) => x.phoneNumberId === activeId) : null) ||
+          loadedPhones[0];
+        if (picked) {
+          const q = formatQualityLabel(picked.qualityRating);
+          setHasConnectedPhone(true);
+          setPhoneDisplay(picked.displayPhoneNumber);
+          setPhoneTier(`${formatTierLabel(picked.messagingLimitTier)} • ${q.label}`);
+        } else {
+          setHasConnectedPhone(false);
+          setPhoneDisplay('No Active Number');
+          setPhoneTier('Connect WhatsApp Number');
+        }
+      };
+
+      const onPhoneSwitch = (e: Event) => {
+        const next = (e as CustomEvent)?.detail?.phoneNumberId || 'ALL';
+        if (loadedPhones.length > 0) applySelectedPhone(next);
+      };
+      window.addEventListener(ACTIVE_PHONE_EVENT, onPhoneSwitch);
+
       Promise.allSettled([
         apiFetch<any[]>('/whatsapp/accounts'),
         apiFetch<any>('/analytics/dashboard'),
@@ -61,18 +90,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
       ]).then(([accOutcome, dashOutcome, usageOutcome]) => {
         if (accOutcome.status === 'fulfilled') {
           const list = Array.isArray(accOutcome.value) ? accOutcome.value : [];
-          const phones = list.flatMap((a: any) => a?.phoneNumbers || []);
-          setConnectedCount(phones.length);
-          const p = phones[0];
-          if (p) {
-            setHasConnectedPhone(true);
-            setPhoneDisplay(p.displayPhoneNumber);
-            setPhoneTier(`Meta ${p.messagingLimitTier || 'TIER_1K'} (${p.qualityRating || 'GREEN'})`);
-          } else {
-            setHasConnectedPhone(false);
-            setPhoneDisplay('No Active Number');
-            setPhoneTier('Connect WhatsApp Number');
-          }
+          loadedPhones = list.flatMap((a: any) => a?.phoneNumbers || []);
+          setConnectedCount(loadedPhones.length);
+          applySelectedPhone(getStoredActivePhoneId());
         }
 
         if (dashOutcome.status === 'fulfilled' && dashOutcome.value) {
@@ -88,6 +108,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
           }
         }
       });
+
+      return () => {
+        window.removeEventListener(ACTIVE_PHONE_EVENT, onPhoneSwitch);
+      };
     } catch {}
   }, []);
 

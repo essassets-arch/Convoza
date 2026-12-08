@@ -145,6 +145,7 @@ model Organization {
   quickReplies        QuickReplySnippet[]
   chatPaymentLinks    ChatPaymentLink[]
   savedSegments       SavedSegment[]
+  talkNexBridgeConfig TalkNexBridgeConfig?
 
   @@map("organizations")
 }
@@ -1355,5 +1356,28 @@ model SavedSegment {
 
   @@index([organizationId])
   @@map("saved_segments")
+}
+
+model TalkNexBridgeConfig {
+  id                         String       @id @default(uuid())
+  organizationId             String       @unique
+  enabled                    Boolean      @default(false)
+  talknexBaseUrl             String       @default("https://talknex.emperorsmartsolutions.com")
+  talknexOrgId               String
+  defaultAgentId             String?
+  defaultAgentName           String?
+  encryptedBridgeSecret      String
+  autoSyncSummaries          Boolean      @default(true)
+  autoSendMissedCallTemplate Boolean      @default(false)
+  missedCallTemplateName     String?
+  allowInCallBrochureSend    Boolean      @default(true)
+  defaultPhoneNumberId       String?
+  lastVerifiedAt             DateTime?
+  createdAt                  DateTime     @default(now())
+  updatedAt                  DateTime     @updatedAt
+
+  organization               Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("talknex_bridge_configs")
 }
 

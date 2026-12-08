@@ -68,6 +68,15 @@ export class CallsController {
     return this.callsService.updateRoutingConfig(org.id, phoneId, dto);
   }
 
+  @Get('readiness/:conversationId')
+  @ApiOperation({ summary: 'Check programmatic WhatsApp Calling & TalkNex AI eligibility for a conversation' })
+  async getCallingReadiness(
+    @CurrentOrg() org: any,
+    @Param('conversationId') conversationId: string
+  ) {
+    return this.callsService.getCallingReadiness(org.id, conversationId);
+  }
+
   @Post('request-permission')
   @ApiOperation({ summary: 'Send official 1-tap WhatsApp Call Permission Request in chat' })
   async requestPermission(

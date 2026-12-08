@@ -38,7 +38,8 @@ export class WhatsAppService {
         `${META_CONFIG.GRAPH_API_BASE}/${dto.phoneNumberId}`,
         {
           params: {
-            fields: 'display_phone_number,verified_name,quality_rating,messaging_limit_tier,code_verification_status',
+            fields:
+              'display_phone_number,verified_name,status,quality_rating,messaging_limit_tier,code_verification_status,is_on_biz_app,name_status',
           },
           headers: {
             Authorization: `Bearer ${dto.accessToken}`,
@@ -60,10 +61,25 @@ export class WhatsAppService {
     }
   }
 
+  private resolveVerificationStatus(metaData: any, isCoexistence = false): string {
+    const liveStatus = String(metaData?.status || '').toUpperCase();
+    const isBizApp = Boolean(metaData?.is_on_biz_app) || isCoexistence;
+    if (liveStatus === 'CONNECTED') {
+      return isBizApp ? 'COEXISTENCE_CONNECTED' : 'CONNECTED';
+    }
+    const raw = String(metaData?.code_verification_status || '').toUpperCase();
+    if (raw === 'VERIFIED') return 'CONNECTED';
+    return raw || 'CONNECTED';
+  }
+
   /**
    * Connect a WhatsApp account manually using WABA ID, Phone Number ID, and Access Token
    */
-  async connectManualAccount(organizationId: string, dto: ManualConnectDto) {
+  async connectManualAccount(
+    organizationId: string,
+    dto: ManualConnectDto,
+    onboardingType: OnboardingType = OnboardingType.MANUAL
+  ) {
     // 1. Verify credentials with Meta API
     const validation = await this.validateMetaCredentials({
       phoneNumberId: dto.phoneNumberId,
@@ -118,13 +134,14 @@ export class WhatsAppService {
           organizationId,
           wabaId: dto.wabaId,
           name: dto.name.trim(),
-          onboardingType: OnboardingType.MANUAL,
+          onboardingType,
           status: WhatsAppAccountStatus.CONNECTED,
           webhookSubscribed: true,
           webhookSubscribedAt: new Date(),
         },
         update: {
           name: dto.name.trim(),
+          onboardingType,
           status: WhatsAppAccountStatus.CONNECTED,
         },
       });
@@ -144,6 +161,8 @@ export class WhatsAppService {
       // Map Meta quality and tier
       const qualityRating = this.mapQualityRating(metaData.quality_rating);
       const messagingLimitTier = this.mapMessagingTier(metaData.messaging_limit_tier);
+      const isCoexistenceFlag = Boolean(dto.isCoexistence || metaData.is_on_biz_app);
+      const cleanVerificationStatus = this.resolveVerificationStatus(metaData, isCoexistenceFlag);
 
       // Create or update Phone Number record
       const phoneNumber = await tx.phoneNumber.upsert({
@@ -156,7 +175,8 @@ export class WhatsAppService {
           verifiedName: metaData.verified_name || dto.name,
           qualityRating,
           messagingLimitTier,
-          codeVerificationStatus: metaData.code_verification_status || 'VERIFIED',
+          codeVerificationStatus: cleanVerificationStatus,
+          isCoexistence: isCoexistenceFlag,
           isDefault: true,
           lastSyncedAt: new Date(),
         },
@@ -165,7 +185,8 @@ export class WhatsAppService {
           verifiedName: metaData.verified_name || dto.name,
           qualityRating,
           messagingLimitTier,
-          codeVerificationStatus: metaData.code_verification_status || 'VERIFIED',
+          codeVerificationStatus: cleanVerificationStatus,
+          isCoexistence: isCoexistenceFlag,
           lastSyncedAt: new Date(),
         },
       });
@@ -262,20 +283,18 @@ export class WhatsAppService {
         ? phoneList.find((p: any) => p.id === phoneNumberId) || phoneList[0]
         : phoneList[0];
 
-      // 3. Connect the account using resolved credentials
-      const connected = await this.connectManualAccount(organizationId, {
-        name: primaryPhone.verified_name || 'Meta Connected Account',
-        wabaId,
-        phoneNumberId: primaryPhone.id,
-        accessToken: userAccessToken,
-      });
-
-      if (dto.isCoexistence) {
-        await this.prisma.phoneNumber.update({
-          where: { phoneNumberId: primaryPhone.id },
-          data: { isCoexistence: true },
-        });
-      }
+      // 3. Connect the account using resolved credentials (marked as EMBEDDED_SIGNUP)
+      const connected = await this.connectManualAccount(
+        organizationId,
+        {
+          name: primaryPhone.verified_name || 'Meta Connected Account',
+          wabaId,
+          phoneNumberId: primaryPhone.id,
+          accessToken: userAccessToken,
+          isCoexistence: Boolean(dto.isCoexistence),
+        },
+        OnboardingType.EMBEDDED_SIGNUP
+      );
 
       return connected;
     } catch (err: any) {
@@ -346,13 +365,15 @@ export class WhatsAppService {
       try {
         const res = await axios.get(`${META_CONFIG.GRAPH_API_BASE}/${phone.phoneNumberId}`, {
           params: {
-            fields: 'display_phone_number,verified_name,quality_rating,messaging_limit_tier,code_verification_status',
+            fields:
+              'display_phone_number,verified_name,status,quality_rating,messaging_limit_tier,code_verification_status,is_on_biz_app,name_status',
           },
           headers: { Authorization: `Bearer ${decryptedToken}` },
           timeout: 8000,
         });
 
         const data = res.data;
+        const isCoexist = Boolean(data.is_on_biz_app || phone.isCoexistence);
         const updated = await this.prisma.phoneNumber.update({
           where: { id: phone.id },
           data: {
@@ -360,7 +381,8 @@ export class WhatsAppService {
             verifiedName: data.verified_name || phone.verifiedName,
             qualityRating: this.mapQualityRating(data.quality_rating),
             messagingLimitTier: this.mapMessagingTier(data.messaging_limit_tier),
-            codeVerificationStatus: data.code_verification_status || phone.codeVerificationStatus,
+            isCoexistence: isCoexist,
+            codeVerificationStatus: this.resolveVerificationStatus(data, isCoexist),
             lastSyncedAt: new Date(),
           },
         });

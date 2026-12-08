@@ -13,6 +13,7 @@ import { InboxModule } from './modules/inbox/inbox.module';
 import { AutomationsModule } from './modules/automations/automations.module';
 import { AiAgentModule } from './modules/ai-agent/ai-agent.module';
 import { CallsModule } from './modules/calls/calls.module';
+import { TalkNexBridgeModule } from './modules/talknex-bridge/talknex-bridge.module';
 import { ConnectorsModule } from './modules/connectors/connectors.module';
 import { Wave3GrowthModule } from './modules/wave3-growth/wave3-growth.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
@@ -38,6 +39,7 @@ import { HealthController } from './health.controller';
     AutomationsModule,
     AiAgentModule,
     CallsModule,
+    TalkNexBridgeModule,
     ConnectorsModule,
     Wave3GrowthModule,
     AnalyticsModule,

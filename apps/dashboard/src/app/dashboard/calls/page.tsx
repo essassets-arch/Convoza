@@ -19,8 +19,37 @@ import {
   ChevronLeft,
   ChevronRight,
   Radio,
+  Sparkles,
+  Eye,
+  EyeOff,
+  Copy,
+  Check,
+  Link2,
 } from 'lucide-react';
 import { apiFetch } from '../../../lib/api';
+
+interface TalkNexConfigState {
+  configured: boolean;
+  enabled: boolean;
+  convozaOrgId: string;
+  talknexBaseUrl: string;
+  talknexOrgId: string;
+  defaultAgentId: string;
+  defaultAgentName: string;
+  hasBridgeSecret: boolean;
+  autoSyncSummaries: boolean;
+  autoSendMissedCallTemplate: boolean;
+  missedCallTemplateName: string;
+  allowInCallBrochureSend: boolean;
+  defaultPhoneNumberId: string;
+  lastVerifiedAt: string | null;
+}
+
+interface TalkNexAgentOption {
+  id: string;
+  name: string;
+  language?: string;
+}
 
 type CallFilterTab = 'ALL' | 'INBOUND' | 'OUTBOUND' | 'MISSED' | 'COMPLETED';
 
@@ -103,6 +132,30 @@ export default function VoiceCallsPage() {
     'Sorry we missed your WhatsApp call! A team member will call or message you back shortly.'
   );
 
+  // Slide-Over Drawer 2: TalkNex AI Voice Bridge
+  const [talknexCfg, setTalknexCfg] = useState<TalkNexConfigState | null>(null);
+  const [showTalkNexDrawer, setShowTalkNexDrawer] = useState(false);
+  const [savingTalkNex, setSavingTalkNex] = useState(false);
+  const [testingTalkNex, setTestingTalkNex] = useState(false);
+  const [talknexTestResult, setTalknexTestResult] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+  const [talknexAgents, setTalknexAgents] = useState<TalkNexAgentOption[]>([]);
+  const [tnEnabled, setTnEnabled] = useState(true);
+  const [tnBaseUrl, setTnBaseUrl] = useState('https://talknex.emperorsmartsolutions.com');
+  const [tnOrgId, setTnOrgId] = useState('');
+  const [tnPairingKey, setTnPairingKey] = useState('');
+  const [showTnPairingKey, setShowTnPairingKey] = useState(false);
+  const [tnDefaultAgentId, setTnDefaultAgentId] = useState('');
+  const [tnDefaultAgentName, setTnDefaultAgentName] = useState('');
+  const [tnAutoSyncSummaries, setTnAutoSyncSummaries] = useState(true);
+  const [tnAllowBrochure, setTnAllowBrochure] = useState(true);
+  const [tnAutoMissedTpl, setTnAutoMissedTpl] = useState(false);
+  const [tnMissedTplName, setTnMissedTplName] = useState('');
+  const [tnDefaultPhoneId, setTnDefaultPhoneId] = useState('');
+  const [copiedConvozaId, setCopiedConvozaId] = useState(false);
+
   useEffect(() => {
     const t = setTimeout(() => {
       setDebouncedSearch(searchInput.trim());
@@ -178,9 +231,122 @@ export default function VoiceCallsPage() {
     }
   }, [activeFilter, debouncedSearch, page]);
 
+  const loadTalkNexConfig = useCallback(async () => {
+    try {
+      const cfg = await apiFetch<TalkNexConfigState>('/talknex/config');
+      setTalknexCfg(cfg);
+      setTnEnabled(Boolean(cfg.enabled));
+      setTnBaseUrl(cfg.talknexBaseUrl || 'https://talknex.emperorsmartsolutions.com');
+      setTnOrgId(cfg.talknexOrgId || '');
+      setTnDefaultAgentId(cfg.defaultAgentId || '');
+      setTnDefaultAgentName(cfg.defaultAgentName || '');
+      setTnAutoSyncSummaries(cfg.autoSyncSummaries ?? true);
+      setTnAllowBrochure(cfg.allowInCallBrochureSend ?? true);
+      setTnAutoMissedTpl(Boolean(cfg.autoSendMissedCallTemplate));
+      setTnMissedTplName(cfg.missedCallTemplateName || '');
+      setTnDefaultPhoneId(cfg.defaultPhoneNumberId || '');
+    } catch {
+      // Optional integration
+    }
+  }, []);
+
   useEffect(() => {
     loadCalls();
   }, [loadCalls]);
+
+  useEffect(() => {
+    loadTalkNexConfig();
+    apiFetch<any[]>('/whatsapp/accounts')
+      .then((accs) => {
+        const flat: ConnectedPhoneOption[] = (Array.isArray(accs) ? accs : []).flatMap((a: any) =>
+          (a?.phoneNumbers || []).map((pn: any) => ({
+            id: pn.id,
+            phoneNumberId: pn.phoneNumberId,
+            displayPhoneNumber: pn.displayPhoneNumber,
+            verifiedName: pn.verifiedName,
+            callingEnabled: pn.callingEnabled,
+            sipConfig: pn.sipConfig,
+            offHoursVoiceWebhookUrl: pn.offHoursVoiceWebhookUrl,
+            missedCallAutoReply: pn.missedCallAutoReply,
+          }))
+        );
+        setPhones(flat);
+      })
+      .catch(() => {});
+
+    if (typeof window !== 'undefined' && window.location.search.includes('openTalkNex=1')) {
+      setShowTalkNexDrawer(true);
+    }
+  }, [loadTalkNexConfig]);
+
+  const handleSaveTalkNex = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingTalkNex(true);
+    setTalknexTestResult(null);
+    setBanner(null);
+    try {
+      const selectedAgent = talknexAgents.find((a) => a.id === tnDefaultAgentId);
+      const saved = await apiFetch<TalkNexConfigState>('/talknex/config', {
+        method: 'PUT',
+        body: JSON.stringify({
+          enabled: tnEnabled,
+          talknexBaseUrl: tnBaseUrl.trim(),
+          talknexOrgId: tnOrgId.trim(),
+          bridgeSecret: tnPairingKey.trim() || undefined,
+          defaultAgentId: tnDefaultAgentId.trim() || undefined,
+          defaultAgentName: (selectedAgent?.name || tnDefaultAgentName).trim() || undefined,
+          autoSyncSummaries: tnAutoSyncSummaries,
+          allowInCallBrochureSend: tnAllowBrochure,
+          autoSendMissedCallTemplate: tnAutoMissedTpl,
+          missedCallTemplateName: tnMissedTplName.trim() || undefined,
+          defaultPhoneNumberId: tnDefaultPhoneId.trim() || undefined,
+        }),
+      });
+      setTalknexCfg(saved);
+      setTnPairingKey('');
+      setTalknexTestResult({
+        ok: true,
+        message: 'TalkNex AI Voice settings saved securely! Click "Test Connection" to load your AI agents.',
+      });
+    } catch (err: any) {
+      setTalknexTestResult({
+        ok: false,
+        message: err?.message || 'Unable to save TalkNex AI Voice settings',
+      });
+    } finally {
+      setSavingTalkNex(false);
+    }
+  };
+
+  const handleTestTalkNex = async () => {
+    setTestingTalkNex(true);
+    setTalknexTestResult(null);
+    try {
+      const res = await apiFetch<{
+        connected: boolean;
+        organizationName?: string;
+        agents?: TalkNexAgentOption[];
+      }>('/talknex/test', { method: 'POST', body: '{}' });
+      const list = Array.isArray(res?.agents) ? res.agents : [];
+      setTalknexAgents(list);
+      if (!tnDefaultAgentId && list[0]) {
+        setTnDefaultAgentId(list[0].id);
+        setTnDefaultAgentName(list[0].name);
+      }
+      await loadTalkNexConfig();
+      setTalknexTestResult({
+        ok: true,
+        message: `Connected to ${res?.organizationName || 'TalkNex'}! Loaded ${list.length} active AI voice agent(s).`,
+      });
+    } catch (err: any) {
+      setTalknexTestResult({
+        ok: false,
+        message: err?.message || 'Could not verify connection with TalkNex',
+      });
+    } finally {
+      setTestingTalkNex(false);
+    }
+  };
 
   const loadRoutingForPhone = useCallback(async (phone: ConnectedPhoneOption) => {
     setLoadingRouting(true);
@@ -346,11 +512,75 @@ export default function VoiceCallsPage() {
 
           <button
             type="button"
+            onClick={() => setShowTalkNexDrawer(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-sm shadow-indigo-600/20 transition-all cursor-pointer"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>TalkNex AI Voice</span>
+          </button>
+
+          <button
+            type="button"
             onClick={openRoutingDrawer}
             className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm shadow-emerald-600/20 transition-all cursor-pointer"
           >
             <Sliders className="w-4 h-4" />
             <span>Call Settings &amp; Auto-Reply</span>
+          </button>
+        </div>
+      </div>
+
+      {/* TalkNex AI Voice Bridge Card */}
+      <div className="p-5 rounded-3xl bg-gradient-to-r from-indigo-50/90 via-white to-emerald-50/60 dark:from-indigo-950/40 dark:via-slate-900 dark:to-emerald-950/20 border border-indigo-200/80 dark:border-indigo-900/60 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-indigo-600/20">
+            <Sparkles className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-sm font-black text-slate-900 dark:text-white">
+                TalkNex AI Voice Bridge
+              </h2>
+              {talknexCfg?.configured && talknexCfg.enabled ? (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Connected{talknexCfg.defaultAgentName ? ` • ${talknexCfg.defaultAgentName}` : ''}
+                </span>
+              ) : (
+                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                  Ready to Connect
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-300 max-w-2xl leading-relaxed">
+              Call any lead with your TalkNex AI Voice Agents directly from CONVOZA Shared Inbox — even when the 24-hour WhatsApp window is closed — and automatically save call summaries, recordings, and WhatsApp brochures back to the conversation.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          {talknexCfg?.configured && (
+            <button
+              type="button"
+              disabled={testingTalkNex}
+              onClick={handleTestTalkNex}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-xs font-bold cursor-pointer disabled:opacity-60"
+            >
+              {testingTalkNex ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="w-3.5 h-3.5" />
+              )}
+              <span>Test &amp; Sync Agents</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowTalkNexDrawer(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+          >
+            <Link2 className="w-3.5 h-3.5" />
+            <span>{talknexCfg?.configured ? 'Manage Bridge' : 'Connect TalkNex AI'}</span>
           </button>
         </div>
       </div>
@@ -976,6 +1206,351 @@ export default function VoiceCallsPage() {
                 </button>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Slide-Over Drawer 2: TalkNex AI Voice Bridge Setup */}
+      {showTalkNexDrawer && (
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex justify-end">
+          <div className="w-full max-w-xl bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 h-full flex flex-col shadow-2xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 flex items-center justify-center">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-black text-slate-900 dark:text-white">
+                    TalkNex AI Voice Bridge
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Connect CONVOZA WhatsApp Inbox with your TalkNex AI Voice workspace
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTalkNexDrawer(false)}
+                className="p-2 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+                aria-label="Close TalkNex Bridge drawer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
+              {talknexCfg?.convozaOrgId && (
+                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Your CONVOZA Workspace ID (paste into TalkNex)
+                    </div>
+                    <div className="font-mono font-bold text-slate-800 dark:text-slate-200 truncate mt-0.5">
+                      {talknexCfg.convozaOrgId}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(talknexCfg.convozaOrgId);
+                      setCopiedConvozaId(true);
+                      setTimeout(() => setCopiedConvozaId(false), 2000);
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 shrink-0 cursor-pointer"
+                  >
+                    {copiedConvozaId ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedConvozaId ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+              )}
+
+              {talknexTestResult && (
+                <div
+                  role="alert"
+                  className={`p-3.5 rounded-2xl border flex items-start gap-2.5 font-semibold ${
+                    talknexTestResult.ok
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                      : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+                  }`}
+                >
+                  {talknexTestResult.ok ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  )}
+                  <span className="leading-relaxed">{talknexTestResult.message}</span>
+                </div>
+              )}
+
+              <form id="talknex-bridge-form" onSubmit={handleSaveTalkNex} autoComplete="off" className="space-y-4">
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
+                  <div>
+                    <div className="font-black text-slate-900 dark:text-white">
+                      Enable TalkNex AI Voice Bridge
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Show 1-click &ldquo;Call with TalkNex AI&rdquo; inside Shared Team Inbox and receive call summaries automatically.
+                    </p>
+                  </div>
+                  <input
+                    id="tn-enabled-toggle"
+                    type="checkbox"
+                    checked={tnEnabled}
+                    onChange={(e) => setTnEnabled(e.target.checked)}
+                    className="w-5 h-5 accent-indigo-600 rounded cursor-pointer"
+                    aria-label="Enable TalkNex AI Voice Bridge"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="tn-base-url"
+                    className="block font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1.5"
+                  >
+                    TalkNex Workspace URL
+                  </label>
+                  <input
+                    id="tn-base-url"
+                    name="convoza_tn_url"
+                    type="url"
+                    autoComplete="off"
+                    required
+                    value={tnBaseUrl}
+                    onChange={(e) => setTnBaseUrl(e.target.value)}
+                    placeholder="https://talknex.emperorsmartsolutions.com"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="tn-org-id"
+                    className="block font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1.5"
+                  >
+                    TalkNex Workspace ID
+                  </label>
+                  <input
+                    id="tn-org-id"
+                    name="convoza_tn_org_id"
+                    type="text"
+                    autoComplete="off"
+                    required
+                    value={tnOrgId}
+                    onChange={(e) => setTnOrgId(e.target.value)}
+                    placeholder="Found in TalkNex → Integrations → CONVOZA Bridge"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="tn-pairing-key"
+                    className="block font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1.5"
+                  >
+                    Shared Pairing Key
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="tn-pairing-key"
+                      name="convoza_tn_pairing_key"
+                      type={showTnPairingKey ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      required={!talknexCfg?.hasBridgeSecret}
+                      value={tnPairingKey}
+                      onChange={(e) => setTnPairingKey(e.target.value)}
+                      placeholder={
+                        talknexCfg?.hasBridgeSecret
+                          ? 'Saved securely — leave blank to keep current key'
+                          : 'Paste the pairing key generated in TalkNex'
+                      }
+                      className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowTnPairingKey((v) => !v)}
+                      aria-label={showTnPairingKey ? 'Hide pairing key' : 'Show pairing key'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      {showTnPairingKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Default TalkNex AI Agent */}
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label
+                      htmlFor="tn-default-agent"
+                      className="block font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider"
+                    >
+                      Default AI Voice Agent
+                    </label>
+                    {talknexCfg?.configured && (
+                      <button
+                        type="button"
+                        disabled={testingTalkNex}
+                        onClick={handleTestTalkNex}
+                        className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                      >
+                        {testingTalkNex ? 'Loading agents...' : 'Load Live Agents →'}
+                      </button>
+                    )}
+                  </div>
+                  {talknexAgents.length > 0 ? (
+                    <select
+                      id="tn-default-agent"
+                      value={tnDefaultAgentId}
+                      onChange={(e) => {
+                        setTnDefaultAgentId(e.target.value);
+                        const found = talknexAgents.find((a) => a.id === e.target.value);
+                        if (found) setTnDefaultAgentName(found.name);
+                      }}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-bold"
+                    >
+                      {talknexAgents.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}{a.language ? ` (${a.language})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      id="tn-default-agent"
+                      type="text"
+                      value={tnDefaultAgentName || tnDefaultAgentId}
+                      onChange={(e) => {
+                        setTnDefaultAgentName(e.target.value);
+                        setTnDefaultAgentId(e.target.value);
+                      }}
+                      placeholder="Auto-selected after Test Connection"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
+                    />
+                  )}
+                </div>
+
+                {/* Default WhatsApp Number for TalkNex Brochures */}
+                {phones.length > 0 && (
+                  <div>
+                    <label
+                      htmlFor="tn-default-wa"
+                      className="block font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1.5"
+                    >
+                      Default WhatsApp Number for In-Call Brochures &amp; Follow-Ups
+                    </label>
+                    <select
+                      id="tn-default-wa"
+                      value={tnDefaultPhoneId}
+                      onChange={(e) => setTnDefaultPhoneId(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-semibold"
+                    >
+                      <option value="">Use workspace primary number automatically</option>
+                      {phones.map((p) => (
+                        <option key={p.id} value={p.phoneNumberId}>
+                          {p.displayPhoneNumber} ({p.verifiedName})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {/* Workflow Automations */}
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
+                  <div className="font-black text-slate-900 dark:text-white">
+                    Automated Two-Way Workflows
+                  </div>
+
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={tnAutoSyncSummaries}
+                      onChange={(e) => setTnAutoSyncSummaries(e.target.checked)}
+                      className="w-4 h-4 mt-0.5 accent-indigo-600 rounded"
+                    />
+                    <span className="text-slate-700 dark:text-slate-300 leading-relaxed">
+                      <strong>Sync AI call summaries into Inbox:</strong> Post call outcome, lead qualification score, and recording link as a private team note after every TalkNex call.
+                    </span>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={tnAllowBrochure}
+                      onChange={(e) => setTnAllowBrochure(e.target.checked)}
+                      className="w-4 h-4 mt-0.5 accent-indigo-600 rounded"
+                    />
+                    <span className="text-slate-700 dark:text-slate-300 leading-relaxed">
+                      <strong>Send WhatsApp brochures during calls:</strong> Let your TalkNex AI voice agent send pricing, brochures, or booking links via your verified CONVOZA WhatsApp number while speaking with a customer.
+                    </span>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={tnAutoMissedTpl}
+                      onChange={(e) => setTnAutoMissedTpl(e.target.checked)}
+                      className="w-4 h-4 mt-0.5 accent-indigo-600 rounded"
+                    />
+                    <span className="text-slate-700 dark:text-slate-300 leading-relaxed">
+                      <strong>Missed-call WhatsApp follow-up:</strong> Automatically send an approved WhatsApp template whenever a TalkNex outbound call goes unanswered.
+                    </span>
+                  </label>
+
+                  {tnAutoMissedTpl && (
+                    <div className="pl-6">
+                      <label
+                        htmlFor="tn-missed-tpl"
+                        className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1"
+                      >
+                        Approved Follow-Up Template Name
+                      </label>
+                      <input
+                        id="tn-missed-tpl"
+                        type="text"
+                        value={tnMissedTplName}
+                        onChange={(e) => setTnMissedTplName(e.target.value)}
+                        placeholder="e.g. missed_call_callback"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono"
+                      />
+                    </div>
+                  )}
+                </div>
+              </form>
+            </div>
+
+            <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center justify-between gap-2.5 shrink-0 flex-wrap">
+              <button
+                type="button"
+                disabled={testingTalkNex || !talknexCfg?.configured}
+                onClick={handleTestTalkNex}
+                className="px-4 py-2.5 rounded-xl border border-indigo-300 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 text-xs font-bold hover:bg-indigo-50 dark:hover:bg-indigo-950/50 disabled:opacity-40 flex items-center gap-1.5 cursor-pointer"
+              >
+                {testingTalkNex ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5" />
+                )}
+                <span>Test Connection</span>
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowTalkNexDrawer(false)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-white dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  form="talknex-bridge-form"
+                  disabled={savingTalkNex}
+                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  {savingTalkNex && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Save Bridge Settings</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

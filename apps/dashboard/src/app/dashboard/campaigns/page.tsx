@@ -27,6 +27,10 @@ import {
 } from 'lucide-react';
 import { WhatsAppChatMockup } from '../../../components/WhatsAppChatMockup';
 import { apiFetch } from '../../../lib/api';
+import {
+  ACTIVE_PHONE_EVENT,
+  getStoredActivePhoneId,
+} from '../../../lib/active-phone';
 
 interface PhoneOption {
   phoneNumberId: string;
@@ -149,6 +153,14 @@ export default function CampaignsPage() {
         setCampaignName(`Broadcast_${new Date().toISOString().slice(0, 10)}`);
         setView('wizard');
       }
+      const onPhoneSwitch = (e: Event) => {
+        const next = (e as CustomEvent)?.detail?.phoneNumberId;
+        if (next && next !== 'ALL') {
+          setPhoneNumberId(next);
+        }
+      };
+      window.addEventListener(ACTIVE_PHONE_EVENT, onPhoneSwitch);
+      return () => window.removeEventListener(ACTIVE_PHONE_EVENT, onPhoneSwitch);
     }
   }, []);
 
@@ -209,7 +221,11 @@ export default function CampaignsPage() {
         }
         setPhones(pList);
         if (pList.length > 0) {
-          setPhoneNumberId((prev) => prev || pList[0].phoneNumberId);
+          const stored = getStoredActivePhoneId();
+          const preferred =
+            (stored !== 'ALL' && pList.find((p) => p.phoneNumberId === stored)?.phoneNumberId) ||
+            pList[0].phoneNumberId;
+          setPhoneNumberId((prev) => prev || preferred);
         }
       }
 

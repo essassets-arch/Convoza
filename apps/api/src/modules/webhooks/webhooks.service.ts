@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import axios from 'axios';
 import { PrismaService } from '../../prisma/prisma.service';
+import { formatGuidedMetaErrorForUser } from '../../common/security/meta-error-translator';
 import { InboxGateway } from '../inbox/inbox.gateway';
 import { AutomationsService } from '../automations/automations.service';
 import { BillingService } from '../billing/billing.service';
@@ -155,8 +156,10 @@ export class WebhooksService {
     if (newStatus === MessageStatus.DELIVERED) updateData.deliveredAt = timestamp;
     if (newStatus === MessageStatus.READ) updateData.readAt = timestamp;
     if (newStatus === MessageStatus.FAILED && statusObj.errors) {
-      updateData.errorMessage = statusObj.errors[0]?.message || 'Delivery failed';
-      updateData.errorCode = String(statusObj.errors[0]?.code || '');
+      const rawCode = statusObj.errors[0]?.code;
+      const rawMsg = statusObj.errors[0]?.error_data?.details || statusObj.errors[0]?.message || 'Delivery failed';
+      updateData.errorCode = String(rawCode || '');
+      updateData.errorMessage = formatGuidedMetaErrorForUser(rawCode, rawMsg);
     }
 
     // Reconcile exact Meta Wholesale Cost from Meta's webhook pricing object

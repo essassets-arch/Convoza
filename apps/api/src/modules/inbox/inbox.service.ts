@@ -51,6 +51,7 @@ export class InboxService {
       assignedTo?: string; // 'me', 'unassigned', or userId
       unreadOnly?: boolean;
       search?: string;
+      phoneNumberId?: string;
       currentUserId?: string;
       userRole?: string;
       maskAgentPhones?: boolean;
@@ -80,6 +81,10 @@ export class InboxService {
       where.unreadCount = { gt: 0 };
     }
 
+    if (query.phoneNumberId) {
+      where.phoneNumberId = query.phoneNumberId;
+    }
+
     if (query.search) {
       const term = query.search.trim();
       where.OR = [
@@ -106,7 +111,16 @@ export class InboxService {
             select: { id: true, name: true, email: true, avatarUrl: true },
           },
           phoneNumber: {
-            select: { id: true, displayPhoneNumber: true, verifiedName: true },
+            select: {
+              id: true,
+              phoneNumberId: true,
+              displayPhoneNumber: true,
+              verifiedName: true,
+              callingEnabled: true,
+              messagingLimitTier: true,
+              qualityRating: true,
+              isCoexistence: true,
+            },
           },
         },
       }),
@@ -157,7 +171,16 @@ export class InboxService {
           select: { id: true, name: true, email: true, avatarUrl: true },
         },
         phoneNumber: {
-          select: { id: true, displayPhoneNumber: true, verifiedName: true },
+          select: {
+            id: true,
+            phoneNumberId: true,
+            displayPhoneNumber: true,
+            verifiedName: true,
+            callingEnabled: true,
+            messagingLimitTier: true,
+            qualityRating: true,
+            isCoexistence: true,
+          },
         },
         notes: {
           include: {

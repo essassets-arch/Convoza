@@ -3,6 +3,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { apiFetch, getWebsiteUrl } from '../lib/api';
+import {
+  ACTIVE_PHONE_EVENT,
+  ActivePhoneOption,
+  formatQualityLabel,
+  formatTierLabel,
+  getStoredActivePhoneId,
+  setStoredActivePhoneId,
+} from '../lib/active-phone';
 import { ThemeToggle } from './ThemeToggle';
 import {
   Building2,
@@ -16,6 +24,7 @@ import {
   Menu,
   Loader2,
   Inbox,
+  Smartphone,
 } from 'lucide-react';
 
 interface TopNavProps {
@@ -74,9 +83,9 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
   const [planTier, setPlanTier] = useState<string>('');
   const [orgs, setOrgs] = useState<OrgMembershipItem[]>([]);
 
-  const [hasConnectedPhone, setHasConnectedPhone] = useState(false);
-  const [primaryPhone, setPrimaryPhone] = useState('No Active Number');
-  const [primaryRating, setPrimaryRating] = useState('Connect Number');
+  const [connectedPhones, setConnectedPhones] = useState<ActivePhoneOption[]>([]);
+  const [activePhoneId, setActivePhoneId] = useState<string>('ALL');
+  const [phoneMenuOpen, setPhoneMenuOpen] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(true);
 
   const [orgMenuOpen, setOrgMenuOpen] = useState(false);
@@ -95,12 +104,21 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
     const handleOutside = (e: MouseEvent) => {
       if (navRef.current && !navRef.current.contains(e.target as Node)) {
         setOrgMenuOpen(false);
+        setPhoneMenuOpen(false);
         setNotificationsOpen(false);
         setProfileOpen(false);
       }
     };
+    const handlePhoneChanged = (e: Event) => {
+      const next = (e as CustomEvent)?.detail?.phoneNumberId;
+      if (next) setActivePhoneId(next);
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    window.addEventListener(ACTIVE_PHONE_EVENT, handlePhoneChanged);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener(ACTIVE_PHONE_EVENT, handlePhoneChanged);
+    };
   }, []);
 
   useEffect(() => {
@@ -141,17 +159,25 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
 
         if (accsRes.status === 'fulfilled') {
           const list = Array.isArray(accsRes.value) ? accsRes.value : [];
-          const firstPhone = list.flatMap((a: any) => a?.phoneNumbers || [])[0];
-          if (firstPhone) {
-            setHasConnectedPhone(true);
-            setPrimaryPhone(firstPhone.displayPhoneNumber);
-            setPrimaryRating(
-              `${firstPhone.qualityRating || 'GREEN'} (${firstPhone.messagingLimitTier || 'TIER_1K'})`
-            );
+          const phones: ActivePhoneOption[] = list.flatMap((a: any) =>
+            (a?.phoneNumbers || []).map((p: any) => ({
+              id: p.id,
+              phoneNumberId: p.phoneNumberId,
+              displayPhoneNumber: p.displayPhoneNumber,
+              verifiedName: p.verifiedName || a.name || 'WhatsApp Business',
+              qualityRating: p.qualityRating,
+              messagingLimitTier: p.messagingLimitTier,
+              codeVerificationStatus: p.codeVerificationStatus,
+              isCoexistence: Boolean(p.isCoexistence),
+              callingEnabled: Boolean(p.callingEnabled),
+            }))
+          );
+          setConnectedPhones(phones);
+          const stored = getStoredActivePhoneId();
+          if (stored !== 'ALL' && phones.some((p) => p.phoneNumberId === stored)) {
+            setActivePhoneId(stored);
           } else {
-            setHasConnectedPhone(false);
-            setPrimaryPhone('No Active Number');
-            setPrimaryRating('Connect Number');
+            setActivePhoneId('ALL');
           }
         }
 
@@ -222,13 +248,13 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
       ref={navRef}
       className="h-16 bg-white dark:bg-slate-900 border-b border-slate-200/90 dark:border-slate-800 px-3 sm:px-6 flex items-center justify-between shrink-0 sticky top-0 z-30 shadow-xs"
     >
-      {/* Left: Mobile Sidebar Hamburger + Org Switcher & Live WhatsApp Number */}
-      <div className="flex items-center gap-2 sm:gap-3">
+      {/* Left: Mobile Sidebar Hamburger + Org Switcher & Live WhatsApp Number Switcher */}
+      <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
         {/* Mobile Hamburger Toggle Button */}
         <button
           type="button"
           onClick={onToggleSidebar}
-          className="lg:hidden p-2 rounded-xl text-slate-700 hover:text-slate-950 hover:bg-slate-100 transition-colors focus:outline-none"
+          className="lg:hidden p-1.5 sm:p-2 rounded-xl text-slate-700 hover:text-slate-950 hover:bg-slate-100 transition-colors focus:outline-none shrink-0"
           aria-label="Toggle navigation drawer"
         >
           <Menu className="w-5 h-5" />
@@ -240,6 +266,7 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
             type="button"
             onClick={() => {
               setOrgMenuOpen(!orgMenuOpen);
+              setPhoneMenuOpen(false);
               setNotificationsOpen(false);
               setProfileOpen(false);
             }}
@@ -248,7 +275,7 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
             <div className="w-6 h-6 rounded-lg bg-emerald-600/10 text-emerald-700 flex items-center justify-center font-bold text-xs shrink-0">
               <Building2 className="w-3.5 h-3.5" />
             </div>
-            <span className="text-xs font-bold text-slate-800 tracking-tight truncate max-w-[100px] sm:max-w-[180px]">
+            <span className="text-xs font-bold text-slate-800 tracking-tight truncate max-w-[78px] sm:max-w-[160px]">
               {orgName}
             </span>
             {planTier && (
@@ -345,35 +372,162 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
           )}
         </div>
 
-        {/* Live WABA Number Status */}
-        <Link
-          href="/dashboard/whatsapp"
-          className={`hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs transition-colors ${
-            hasConnectedPhone
-              ? 'bg-emerald-50/70 border-emerald-200/80 hover:bg-emerald-50'
-              : 'bg-slate-50 border-slate-200/80 hover:bg-slate-100'
-          }`}
-        >
-          <span
-            className={`w-2 h-2 rounded-full ${
-              hasConnectedPhone ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
-            }`}
-          />
-          <span className={`font-bold ${hasConnectedPhone ? 'text-emerald-950' : 'text-slate-700'}`}>
-            {primaryPhone}
-          </span>
-          <span
-            className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
-              hasConnectedPhone ? 'text-emerald-700 bg-emerald-100/60' : 'text-slate-500 bg-slate-100'
-            }`}
-          >
-            {primaryRating}
-          </span>
-        </Link>
+        {/* Live WhatsApp Number Switcher Dropdown (switches chats & default sender without redirecting away) */}
+        <div className="relative hidden md:block">
+          {(() => {
+            const hasPhones = connectedPhones.length > 0;
+            const selectedPhone =
+              activePhoneId !== 'ALL'
+                ? connectedPhones.find((p) => p.phoneNumberId === activePhoneId) || null
+                : null;
+            const labelText = !hasPhones
+              ? 'No Active Number'
+              : selectedPhone
+                ? selectedPhone.displayPhoneNumber
+                : connectedPhones.length === 1
+                  ? connectedPhones[0].displayPhoneNumber
+                  : `All Numbers (${connectedPhones.length})`;
+            const badgeTarget = selectedPhone || (connectedPhones.length === 1 ? connectedPhones[0] : null);
+            const qual = badgeTarget ? formatQualityLabel(badgeTarget.qualityRating) : null;
+            const badgeText = !hasPhones
+              ? 'Connect Number'
+              : badgeTarget
+                ? `${qual?.label} • ${formatTierLabel(badgeTarget.messagingLimitTier)}`
+                : 'Switch Number';
+
+            return (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhoneMenuOpen(!phoneMenuOpen);
+                    setOrgMenuOpen(false);
+                    setNotificationsOpen(false);
+                    setProfileOpen(false);
+                  }}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs transition-colors cursor-pointer ${
+                    hasPhones
+                      ? 'bg-emerald-50/70 dark:bg-emerald-500/10 border-emerald-200/80 dark:border-emerald-500/30 hover:bg-emerald-50 dark:hover:bg-emerald-500/20'
+                      : 'bg-slate-50 dark:bg-slate-800 border-slate-200/80 dark:border-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      hasPhones ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
+                    }`}
+                  />
+                  <span
+                    className={`font-bold ${
+                      hasPhones
+                        ? 'text-emerald-950 dark:text-emerald-200'
+                        : 'text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {labelText}
+                  </span>
+                  <span
+                    className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                      hasPhones
+                        ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-100/70 dark:bg-emerald-500/20'
+                        : 'text-slate-500 bg-slate-100 dark:bg-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {badgeText}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 text-emerald-700/70 dark:text-emerald-300/70 shrink-0" />
+                </button>
+
+                {phoneMenuOpen && (
+                  <div className="absolute left-0 mt-2 w-80 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-2.5 z-50 space-y-1.5">
+                    <div className="px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                      Filter Inbox &amp; Active Sender ({connectedPhones.length})
+                    </div>
+
+                    {connectedPhones.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStoredActivePhoneId('ALL');
+                          setActivePhoneId('ALL');
+                          setPhoneMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left text-xs transition-colors cursor-pointer ${
+                          activePhoneId === 'ALL'
+                            ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-950 dark:text-emerald-200 font-bold border border-emerald-200 dark:border-emerald-500/30'
+                            : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <Smartphone className="w-3.5 h-3.5 text-emerald-600" />
+                          <div>
+                            <div>All Connected Numbers</div>
+                            <div className="text-[10px] text-slate-400 font-normal">
+                              Show unified inbox across all {connectedPhones.length} numbers
+                            </div>
+                          </div>
+                        </div>
+                        {activePhoneId === 'ALL' && <Check className="w-4 h-4 text-emerald-600 shrink-0" />}
+                      </button>
+                    )}
+
+                    <div className="max-h-64 overflow-y-auto space-y-1">
+                      {connectedPhones.map((pn) => {
+                        const isSel = activePhoneId === pn.phoneNumberId;
+                        const q = formatQualityLabel(pn.qualityRating);
+                        return (
+                          <button
+                            key={pn.phoneNumberId}
+                            type="button"
+                            onClick={() => {
+                              setStoredActivePhoneId(pn.phoneNumberId);
+                              setActivePhoneId(pn.phoneNumberId);
+                              setPhoneMenuOpen(false);
+                            }}
+                            className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-left text-xs transition-colors cursor-pointer ${
+                              isSel
+                                ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-950 dark:text-emerald-200 font-bold border border-emerald-200 dark:border-emerald-500/30'
+                                : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold'
+                            }`}
+                          >
+                            <div className="min-w-0 pr-2">
+                              <div className="flex items-center gap-1.5">
+                                <span className="truncate">{pn.displayPhoneNumber}</span>
+                                {pn.isCoexistence && (
+                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-500/20 text-purple-800 dark:text-purple-300 font-bold">
+                                    App + Web
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[10px] text-slate-400 font-normal truncate">
+                                {pn.verifiedName} • {q.label} • {formatTierLabel(pn.messagingLimitTier)}
+                              </div>
+                            </div>
+                            {isSel && <Check className="w-4 h-4 text-emerald-600 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="border-t border-slate-100 dark:border-slate-800 pt-1.5">
+                      <Link
+                        href="/dashboard/whatsapp"
+                        onClick={() => setPhoneMenuOpen(false)}
+                        className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 transition-colors"
+                      >
+                        <span>Manage WhatsApp Numbers</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
+                  </div>
+                )}
+              </>
+            );
+          })()}
+        </div>
       </div>
 
       {/* Right Controls: Docs, New Broadcast, ThemeToggle, Notifications, User Menu */}
-      <div className="flex items-center gap-2 sm:gap-2.5">
+      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
         {!isAuthenticated && (
           <Link
             href="/dashboard/login"

@@ -27,15 +27,59 @@ import {
   CheckCircle2,
   IndianRupee,
   Zap,
+  ChevronDown,
+  Smartphone,
+  Sparkles as AiVoiceIcon,
+  ExternalLink,
 } from 'lucide-react';
 import io, { Socket } from 'socket.io-client';
 import { apiFetch, getApiOrigin } from '../../../lib/api';
+import {
+  ACTIVE_PHONE_EVENT,
+  getStoredActivePhoneId,
+  setStoredActivePhoneId,
+} from '../../../lib/active-phone';
 import { SoftphoneBar, OutboundCallTrigger } from '../../../components/SoftphoneBar';
+
+interface ConnectedPhoneBadge {
+  phoneNumberId: string;
+  displayPhoneNumber: string;
+  verifiedName: string;
+  isCoexistence?: boolean;
+}
+
+interface CallReadinessInfo {
+  conversationId: string;
+  isWindowActive: boolean;
+  callingEnabled: boolean;
+  callPermissionStatus: string;
+  callPermissionGranted: boolean;
+  messagingLimitTier: string;
+  isStarterUnverifiedTier: boolean;
+  requestsLast24h: number;
+  requestsLast7d: number;
+  canRequestPermission: boolean;
+  canPlaceWhatsAppCall: boolean;
+  canTriggerTalkNexAiCall: boolean;
+  talknexAgentName?: string;
+  blockReasonCode:
+    | 'WINDOW_CLOSED'
+    | 'CALLING_DISABLED'
+    | 'DAILY_LIMIT_REACHED'
+    | 'WEEKLY_LIMIT_REACHED'
+    | 'TIER_LOW_WARNING'
+    | null;
+  explanation: string;
+  recommendedAction: string;
+}
 
 interface UiConversation {
   id: string;
   contactId: string;
   phoneNumberId: string;
+  metaPhoneNumberId: string;
+  senderDisplayPhone: string;
+  senderVerifiedName: string;
   contact: {
     name: string;
     phone: string;
@@ -68,6 +112,9 @@ function mapApiConv(c: any): UiConversation {
     id: c.id,
     contactId: c.contactId,
     phoneNumberId: c.phoneNumberId || '',
+    metaPhoneNumberId: c.phoneNumber?.phoneNumberId || c.phoneNumberId || '',
+    senderDisplayPhone: c.phoneNumber?.displayPhoneNumber || '',
+    senderVerifiedName: c.phoneNumber?.verifiedName || '',
     contact: {
       name: c.contact?.name || c.contact?.phone || 'WhatsApp User',
       phone: c.contact?.phone || '',
@@ -109,6 +156,9 @@ export default function SharedInboxPage() {
   const [selectedConvId, setSelectedConvId] = useState<string>('');
   const [filter, setFilter] = useState<'ALL' | 'UNREAD' | 'ACTIVE_24H' | 'RESOLVED'>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
+  const [activePhoneId, setActivePhoneId] = useState<string>('ALL');
+  const [connectedPhones, setConnectedPhones] = useState<ConnectedPhoneBadge[]>([]);
+  const activePhoneIdRef = useRef<string>('ALL');
 
   const [messages, setMessages] = useState<any[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
@@ -124,10 +174,14 @@ export default function SharedInboxPage() {
   const [socketConnected, setSocketConnected] = useState(false);
   const [inboxSocket, setInboxSocket] = useState<Socket | null>(null);
 
-  // Wave-2: AI Bot Toggle, Voice Call Controls, CTWA Conversion & Interactive Composer
+  // Wave-2 & Pillar 3/4: AI Bot Toggle, Programmatic Voice Call Guardrails & TalkNex AI Bridge
   const [togglingBot, setTogglingBot] = useState(false);
   const [requestingCallPerm, setRequestingCallPerm] = useState(false);
   const [outboundCallTrigger, setOutboundCallTrigger] = useState<OutboundCallTrigger | null>(null);
+  const [callReadiness, setCallReadiness] = useState<CallReadinessInfo | null>(null);
+  const [showCallPopover, setShowCallPopover] = useState(false);
+  const [triggeringTalkNex, setTriggeringTalkNex] = useState(false);
+  const callPopoverRef = useRef<HTMLDivElement>(null);
 
   // CTWA Conversion Modal State
   const [showCapiModal, setShowCapiModal] = useState(false);
@@ -164,11 +218,62 @@ export default function SharedInboxPage() {
     selectedIdRef.current = selectedConvId;
   }, [selectedConvId]);
 
+  useEffect(() => {
+    activePhoneIdRef.current = activePhoneId;
+  }, [activePhoneId]);
+
+  useEffect(() => {
+    const initialPhone = getStoredActivePhoneId();
+    activePhoneIdRef.current = initialPhone;
+    setActivePhoneId(initialPhone);
+
+    apiFetch<any[]>('/whatsapp/accounts')
+      .then((accs) => {
+        const flat: ConnectedPhoneBadge[] = (Array.isArray(accs) ? accs : []).flatMap((a: any) =>
+          (a?.phoneNumbers || []).map((pn: any) => ({
+            phoneNumberId: pn.phoneNumberId,
+            displayPhoneNumber: pn.displayPhoneNumber,
+            verifiedName: pn.verifiedName || a.name || 'WhatsApp',
+            isCoexistence: Boolean(pn.isCoexistence),
+          }))
+        );
+        setConnectedPhones(flat);
+      })
+      .catch(() => {});
+
+    const onPhoneSwitch = (e: Event) => {
+      const next = (e as CustomEvent)?.detail?.phoneNumberId || 'ALL';
+      activePhoneIdRef.current = next;
+      setActivePhoneId(next);
+      setShowCallPopover(false);
+    };
+    window.addEventListener(ACTIVE_PHONE_EVENT, onPhoneSwitch);
+    return () => window.removeEventListener(ACTIVE_PHONE_EVENT, onPhoneSwitch);
+  }, []);
+
+  useEffect(() => {
+    if (!showCallPopover) return;
+    const onOutside = (e: MouseEvent) => {
+      if (callPopoverRef.current && !callPopoverRef.current.contains(e.target as Node)) {
+        setShowCallPopover(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowCallPopover(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [showCallPopover]);
+
   const showToast = (msg: string) => {
     setActionToast(msg);
     setTimeout(() => {
       setActionToast((prev) => (prev === msg ? null : prev));
-    }, 4000);
+    }, 4500);
   };
 
   const scrollToBottom = () => {
@@ -177,11 +282,16 @@ export default function SharedInboxPage() {
     }, 50);
   };
 
-  const loadConversations = useCallback(async () => {
+  const loadConversations = useCallback(async (overridePhoneId?: string) => {
     setLoadingList(true);
     setListError(null);
+    const filterPhone = overridePhoneId ?? activePhoneIdRef.current;
     try {
-      const res = await apiFetch<{ items: any[] }>('/inbox/conversations?page=1&limit=100');
+      const qs = new URLSearchParams({ page: '1', limit: '100' });
+      if (filterPhone && filterPhone !== 'ALL') {
+        qs.set('phoneNumberId', filterPhone);
+      }
+      const res = await apiFetch<{ items: any[] }>(`/inbox/conversations?${qs.toString()}`);
       const raw = Array.isArray(res) ? res : res?.items || [];
       const items = raw.map(mapApiConv);
       setConversations(items);
@@ -201,6 +311,12 @@ export default function SharedInboxPage() {
       ) {
         selectedIdRef.current = items[0].id;
         setSelectedConvId(items[0].id);
+      } else if (items.length === 0) {
+        selectedIdRef.current = '';
+        setSelectedConvId('');
+        setMessages([]);
+        setInternalNotes([]);
+        setCallReadiness(null);
       }
     } catch (err: any) {
       setListError(err?.message || 'Unable to load live conversations');
@@ -216,13 +332,20 @@ export default function SharedInboxPage() {
     setLoadingMessages(true);
     try {
       const encodedId = encodeURIComponent(convId);
-      const [detailOutcome, msgOutcome] = await Promise.allSettled([
+      const [detailOutcome, msgOutcome, readinessOutcome] = await Promise.allSettled([
         apiFetch<any>(`/inbox/conversations/${encodedId}`),
         apiFetch<{ items: any[] }>(`/inbox/conversations/${encodedId}/messages?page=1&limit=100`),
+        apiFetch<CallReadinessInfo>(`/calls/readiness/${encodedId}`),
       ]);
 
       if (selectedIdRef.current && selectedIdRef.current !== convId) {
         return;
+      }
+
+      if (readinessOutcome.status === 'fulfilled' && readinessOutcome.value) {
+        setCallReadiness(readinessOutcome.value);
+      } else {
+        setCallReadiness(null);
       }
 
       if (msgOutcome.status === 'fulfilled') {
@@ -297,13 +420,16 @@ export default function SharedInboxPage() {
   }, []);
 
   useEffect(() => {
-    loadConversations();
+    loadConversations(activePhoneId);
+  }, [activePhoneId, loadConversations]);
+
+  useEffect(() => {
     apiFetch<any[]>('/inbox/quick-replies')
       .then((res) => {
         if (Array.isArray(res)) setSavedQuickReplies(res);
       })
       .catch(() => {});
-  }, [loadConversations]);
+  }, []);
 
   useEffect(() => {
     if (selectedConvId) {
@@ -324,6 +450,16 @@ export default function SharedInboxPage() {
 
     socket.on('conversation:update', (updatedConv: any) => {
       const mapped = mapApiConv(updatedConv);
+      const currentPhoneFilter = activePhoneIdRef.current;
+      if (
+        currentPhoneFilter &&
+        currentPhoneFilter !== 'ALL' &&
+        mapped.metaPhoneNumberId &&
+        mapped.metaPhoneNumberId !== currentPhoneFilter &&
+        mapped.phoneNumberId !== currentPhoneFilter
+      ) {
+        return;
+      }
       setConversations((prev) => {
         const exists = prev.some((c) => c.id === mapped.id);
         if (exists) {
@@ -490,6 +626,7 @@ export default function SharedInboxPage() {
     if (!activeConv || requestingCallPerm) return;
     setRequestingCallPerm(true);
     setReplyError(null);
+    setShowCallPopover(false);
     try {
       await apiFetch('/calls/request-permission', {
         method: 'POST',
@@ -506,6 +643,32 @@ export default function SharedInboxPage() {
       setReplyError(err.message || 'Failed to send call permission request');
     } finally {
       setRequestingCallPerm(false);
+    }
+  };
+
+  const handleTriggerTalkNexAiCall = async () => {
+    if (!activeConv || triggeringTalkNex) return;
+    setTriggeringTalkNex(true);
+    setReplyError(null);
+    setShowCallPopover(false);
+    try {
+      const res = await apiFetch<any>('/talknex/trigger-call', {
+        method: 'POST',
+        body: JSON.stringify({
+          conversationId: activeConv.id,
+          channel: 'PSTN_SIP',
+          reason: 'Triggered from CONVOZA Shared Team Inbox',
+        }),
+      });
+      showToast(
+        res?.message ||
+          `TalkNex AI (${callReadiness?.talknexAgentName || 'Voice Agent'}) is dialing ${activeConv.contact.name} now!`
+      );
+      loadConversationDetail(activeConv.id);
+    } catch (err: any) {
+      setReplyError(err.message || 'Unable to start TalkNex AI voice call right now.');
+    } finally {
+      setTriggeringTalkNex(false);
     }
   };
 
@@ -938,7 +1101,7 @@ export default function SharedInboxPage() {
               <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={loadConversations}
+                  onClick={() => loadConversations()}
                   className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
                   title="Refresh chats"
                   aria-label="Refresh conversations"
@@ -954,6 +1117,44 @@ export default function SharedInboxPage() {
                 </Link>
               </div>
             </div>
+
+            {/* Inline Multi-Number Switcher (shown whenever 2+ numbers are connected) */}
+            {connectedPhones.length > 1 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                <button
+                  type="button"
+                  onClick={() => setStoredActivePhoneId('ALL')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold whitespace-nowrap border transition-colors cursor-pointer ${
+                    activePhoneId === 'ALL'
+                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                      : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-300'
+                  }`}
+                >
+                  <Smartphone className="w-3 h-3" />
+                  <span>All ({connectedPhones.length})</span>
+                </button>
+                {connectedPhones.map((pn) => {
+                  const isActive = activePhoneId === pn.phoneNumberId;
+                  const shortDigits = pn.displayPhoneNumber.slice(-5);
+                  return (
+                    <button
+                      key={pn.phoneNumberId}
+                      type="button"
+                      onClick={() => setStoredActivePhoneId(pn.phoneNumberId)}
+                      title={`${pn.verifiedName} (${pn.displayPhoneNumber})`}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold whitespace-nowrap border transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                          : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-300'
+                      }`}
+                    >
+                      <span className="truncate max-w-[90px]">{pn.verifiedName}</span>
+                      <span className="opacity-75 font-mono">…{shortDigits}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Search Box */}
             <div className="relative">
@@ -1008,7 +1209,7 @@ export default function SharedInboxPage() {
                 <p className="text-[11px] text-slate-500">{listError}</p>
                 <button
                   type="button"
-                  onClick={loadConversations}
+                  onClick={() => loadConversations()}
                   className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
                 >
                   Retry
@@ -1107,6 +1308,14 @@ export default function SharedInboxPage() {
                             Human
                           </span>
                         )}
+                        {activePhoneId === 'ALL' && connectedPhones.length > 1 && conv.senderDisplayPhone && (
+                          <span
+                            className="text-[9px] font-bold text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded-full truncate max-w-[125px]"
+                            title={`Received on ${conv.senderDisplayPhone} (${conv.senderVerifiedName})`}
+                          >
+                            {conv.senderVerifiedName || conv.senderDisplayPhone.slice(-5)}
+                          </span>
+                        )}
                       </div>
 
                       {conv.unreadCount > 0 && (
@@ -1159,6 +1368,12 @@ export default function SharedInboxPage() {
                   </div>
                   <p className="text-[10px] sm:text-[11px] text-slate-500 font-mono truncate">
                     {activeConv.contact.phone}
+                    {activeConv.senderDisplayPhone ? (
+                      <span className="font-sans text-slate-400">
+                        {' '}
+                        • via {activeConv.senderVerifiedName || activeConv.senderDisplayPhone}
+                      </span>
+                    ) : null}
                   </p>
                 </div>
               </div>
@@ -1186,32 +1401,201 @@ export default function SharedInboxPage() {
                   </span>
                 </button>
 
-                {/* Voice Call Controls */}
-                {callPermGranted ? (
-                  <button
-                    type="button"
-                    onClick={handleInitiateCall}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer"
-                  >
-                    <PhoneCall className="w-3.5 h-3.5" />
-                    <span>Call Customer</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={requestingCallPerm}
-                    onClick={handleRequestCallPermission}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60"
-                  >
-                    {requestingCallPerm ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                    ) : (
-                      <PhoneForwarded className="w-3.5 h-3.5" />
-                    )}
-                    <span className="hidden sm:inline">Request Call Permission</span>
-                    <span className="sm:hidden">Call Perm</span>
-                  </button>
-                )}
+                {/* Programmatic Voice Call Controls + TalkNex AI Phone Call */}
+                <div className="relative flex items-center gap-1.5" ref={callPopoverRef}>
+                  {callPermGranted ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleInitiateCall}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer"
+                      >
+                        <PhoneCall className="w-3.5 h-3.5" />
+                        <span>Call on WhatsApp</span>
+                      </button>
+                      {callReadiness?.canTriggerTalkNexAiCall && (
+                        <button
+                          type="button"
+                          disabled={triggeringTalkNex}
+                          onClick={handleTriggerTalkNexAiCall}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+                        >
+                          {triggeringTalkNex ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <AiVoiceIcon className="w-3.5 h-3.5" />
+                          )}
+                          <span className="hidden lg:inline">Call with TalkNex AI</span>
+                          <span className="lg:hidden">AI Call</span>
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setShowCallPopover((v) => !v)}
+                        aria-expanded={showCallPopover}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                          callReadiness?.canRequestPermission
+                            ? 'bg-sky-50 hover:bg-sky-100 text-sky-800 border-sky-200'
+                            : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-200'
+                        }`}
+                      >
+                        {requestingCallPerm || triggeringTalkNex ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <PhoneForwarded className="w-3.5 h-3.5" />
+                        )}
+                        <span className="hidden sm:inline">
+                          {callReadiness?.canRequestPermission ? 'Call Customer' : 'Call Options'}
+                        </span>
+                        <span className="sm:hidden">Call</span>
+                        <ChevronDown className="w-3 h-3 opacity-70" />
+                      </button>
+
+                      {showCallPopover && (
+                        <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 bg-white rounded-2xl border border-slate-200 shadow-2xl p-4 z-40 space-y-3.5 text-left">
+                          <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-slate-100">
+                            <div>
+                              <div className="text-xs font-black text-slate-900">
+                                Calling Options &amp; Readiness
+                              </div>
+                              <p className="text-[11px] text-slate-500 mt-0.5">
+                                Choose WhatsApp voice (human) or instant TalkNex AI phone call.
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setShowCallPopover(false)}
+                              className="p-1 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+                              aria-label="Close call options"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          {/* Option A: WhatsApp Voice Call (Subject to Meta 24h & Consent Hierarchy) */}
+                          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-black text-slate-900 flex items-center gap-1.5">
+                                <PhoneCall className="w-3.5 h-3.5 text-emerald-600" />
+                                <span>WhatsApp Voice Call (Human Agent)</span>
+                              </span>
+                              <span
+                                className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${
+                                  callReadiness?.canRequestPermission
+                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                                }`}
+                              >
+                                {callReadiness?.canRequestPermission
+                                  ? 'Ready'
+                                  : callReadiness?.blockReasonCode === 'WINDOW_CLOSED'
+                                  ? '24h Closed'
+                                  : 'Limit Reached'}
+                              </span>
+                            </div>
+
+                            <p className="text-[11px] text-slate-600 leading-relaxed">
+                              {callReadiness?.explanation ||
+                                (activeConv.isWindowActive
+                                  ? '24-hour chat window is open. Request 1-tap customer approval before calling.'
+                                  : 'The 24-hour WhatsApp chat window is closed. Meta requires the customer to reply before sending a call permission card.')}
+                            </p>
+
+                            {callReadiness?.isStarterUnverifiedTier && callReadiness.canRequestPermission && (
+                              <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[10px] text-amber-900 leading-relaxed">
+                                <strong>Heads up:</strong> This number is on Meta&apos;s starter 250/day limit. Inbound calls work free today; verify your business in Meta Business Manager for full outbound calling.
+                              </div>
+                            )}
+
+                            {callReadiness?.canRequestPermission ?? activeConv.isWindowActive ? (
+                              <button
+                                type="button"
+                                disabled={requestingCallPerm}
+                                onClick={handleRequestCallPermission}
+                                className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                              >
+                                {requestingCallPerm ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <PhoneForwarded className="w-3.5 h-3.5" />
+                                )}
+                                <span>Send 1-Tap Call Permission Request</span>
+                              </button>
+                            ) : (
+                              <Link
+                                href={`/dashboard/messages?phone=${encodeURIComponent(
+                                  activeConv.contact.phone
+                                )}&phoneNumberId=${encodeURIComponent(
+                                  activeConv.metaPhoneNumberId || activeConv.phoneNumberId
+                                )}`}
+                                onClick={() => setShowCallPopover(false)}
+                                className="w-full py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                              >
+                                <Send className="w-3.5 h-3.5" />
+                                <span>Send Re-Engagement Template First</span>
+                              </Link>
+                            )}
+                          </div>
+
+                          {/* Option B: Instant TalkNex AI Phone Call (No 24h Window Needed) */}
+                          <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200/80 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-black text-indigo-950 flex items-center gap-1.5">
+                                <AiVoiceIcon className="w-3.5 h-3.5 text-indigo-600" />
+                                <span>TalkNex AI Phone Call</span>
+                              </span>
+                              <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200">
+                                No 24h Window Needed
+                              </span>
+                            </div>
+
+                            {callReadiness?.canTriggerTalkNexAiCall ? (
+                              <>
+                                <p className="text-[11px] text-indigo-900/80 leading-relaxed">
+                                  Dial {activeConv.contact.name} immediately with{' '}
+                                  <strong>{callReadiness.talknexAgentName || 'your TalkNex AI Agent'}</strong>{' '}
+                                  using recent chat context. Call summary &amp; recording auto-save right here in team notes.
+                                </p>
+                                <button
+                                  type="button"
+                                  disabled={triggeringTalkNex}
+                                  onClick={handleTriggerTalkNexAiCall}
+                                  className="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                                >
+                                  {triggeringTalkNex ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <PhoneCall className="w-3.5 h-3.5" />
+                                  )}
+                                  <span>
+                                    Call Now with {callReadiness.talknexAgentName || 'TalkNex AI'}
+                                  </span>
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <p className="text-[11px] text-indigo-900/80 leading-relaxed">
+                                  Connect your TalkNex AI Voice workspace to call leads anytime without waiting for the 24-hour WhatsApp window.
+                                </p>
+                                <Link
+                                  href="/dashboard/calls?openTalkNex=1"
+                                  onClick={() => setShowCallPopover(false)}
+                                  className="w-full py-2 px-3 rounded-xl bg-white hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                                >
+                                  <span>Connect TalkNex AI Voice</span>
+                                  <ExternalLink className="w-3 h-3" />
+                                </Link>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
 
                 {/* CTWA CAPI Conversion Button */}
                 {hasCtwaAttribution && (
@@ -1329,12 +1713,30 @@ export default function SharedInboxPage() {
             {replyError && (
               <div
                 role="alert"
-                className="px-4 py-2 bg-rose-50 border-t border-rose-200 text-rose-700 text-xs flex items-center justify-between"
+                className="px-4 py-2.5 bg-rose-50 border-t border-rose-200 text-rose-800 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
               >
-                <span>{replyError}</span>
-                <Link href="/dashboard/messages" className="font-bold underline ml-2 shrink-0">
-                  Send Approved Template →
-                </Link>
+                <span className="leading-relaxed">{replyError}</span>
+                <div className="flex items-center gap-3 shrink-0">
+                  <Link
+                    href={`/dashboard/messages?phone=${encodeURIComponent(
+                      activeConv.contact.phone
+                    )}&phoneNumberId=${encodeURIComponent(
+                      activeConv.metaPhoneNumberId || activeConv.phoneNumberId
+                    )}`}
+                    className="font-bold underline text-rose-900"
+                  >
+                    Send Approved Template →
+                  </Link>
+                  {callReadiness?.canTriggerTalkNexAiCall && (
+                    <button
+                      type="button"
+                      onClick={handleTriggerTalkNexAiCall}
+                      className="font-bold underline text-indigo-700 cursor-pointer"
+                    >
+                      Call via TalkNex AI
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
@@ -1546,16 +1948,37 @@ export default function SharedInboxPage() {
                   </div>
                 )
               ) : (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                  <span>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                  <span className="leading-relaxed">
                     24-hour customer reply window is closed (opens automatically as soon as the customer texts you).
                   </span>
-                  <Link
-                    href="/dashboard/messages"
-                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shrink-0"
-                  >
-                    <Send className="w-3.5 h-3.5" /> Re-engage with Template
-                  </Link>
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                    {callReadiness?.canTriggerTalkNexAiCall && (
+                      <button
+                        type="button"
+                        disabled={triggeringTalkNex}
+                        onClick={handleTriggerTalkNexAiCall}
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer disabled:opacity-60"
+                      >
+                        {triggeringTalkNex ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <AiVoiceIcon className="w-3.5 h-3.5" />
+                        )}
+                        <span>Call with TalkNex AI</span>
+                      </button>
+                    )}
+                    <Link
+                      href={`/dashboard/messages?phone=${encodeURIComponent(
+                        activeConv.contact.phone
+                      )}&phoneNumberId=${encodeURIComponent(
+                        activeConv.metaPhoneNumberId || activeConv.phoneNumberId
+                      )}`}
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shrink-0"
+                    >
+                      <Send className="w-3.5 h-3.5" /> Re-engage with Template
+                    </Link>
+                  </div>
                 </div>
               )}
             </div>

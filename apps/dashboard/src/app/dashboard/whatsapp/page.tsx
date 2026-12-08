@@ -25,9 +25,17 @@ import {
   ChevronDown,
   ChevronUp,
   CheckCheck,
+  HelpCircle,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { WhatsAppIcon } from '@convoza/ui';
 import { apiFetch, getApiOrigin } from '../../../lib/api';
+import {
+  formatConnectionStatus,
+  formatQualityLabel,
+  formatTierLabel,
+} from '../../../lib/active-phone';
 
 declare global {
   interface Window {
@@ -60,6 +68,8 @@ export default function WhatsAppAccountsPage() {
   const [activeTab, setActiveTab] = useState<'connected' | 'connect'>('connected');
   const [showAdvancedDrawer, setShowAdvancedDrawer] = useState(false);
   const [showWebhookDetails, setShowWebhookDetails] = useState(false);
+  const [showTroubleshooting, setShowTroubleshooting] = useState(false);
+  const [showAccessToken, setShowAccessToken] = useState(false);
 
   // Advanced / Agency Manual Form State
   const [name, setName] = useState('');
@@ -569,28 +579,33 @@ export default function WhatsAppAccountsPage() {
           <div className="text-slate-400 dark:text-slate-500 text-xs font-bold uppercase tracking-wider">
             Quality Rating
           </div>
-          <div className="mt-2 text-2xl font-black flex items-center gap-2">
-            {accounts.length > 0 && firstPhone ? (
-              <>
-                <span
-                  className={
-                    firstPhone.qualityRating === 'RED'
-                      ? 'text-rose-600 dark:text-rose-400'
-                      : 'text-emerald-600 dark:text-emerald-400'
-                  }
-                >
-                  {firstPhone.qualityRating || 'GREEN'}
-                </span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-bold">
-                  LIVE
-                </span>
-              </>
-            ) : (
+          <div className="mt-2 text-2xl font-black flex items-center gap-2 flex-wrap">
+            {accounts.length > 0 && firstPhone ? (() => {
+              const q = formatQualityLabel(firstPhone.qualityRating);
+              const toneClass =
+                q.tone === 'rose'
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : q.tone === 'amber'
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : q.tone === 'sky'
+                  ? 'text-sky-600 dark:text-sky-400'
+                  : 'text-emerald-600 dark:text-emerald-400';
+              return (
+                <>
+                  <span className={toneClass}>{q.label}</span>
+                  <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-bold">
+                    LIVE
+                  </span>
+                </>
+              );
+            })() : (
               <span className="text-slate-400">—</span>
             )}
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1">
-            Official Meta WhatsApp Business
+            {accounts.length > 0 && firstPhone
+              ? formatQualityLabel(firstPhone.qualityRating).helper
+              : 'Official Meta WhatsApp Business'}
           </div>
         </div>
 
@@ -599,7 +614,7 @@ export default function WhatsAppAccountsPage() {
             Daily Messaging Limit
           </div>
           <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white">
-            {accounts.length > 0 && firstPhone ? firstPhone.messagingLimitTier || 'TIER_1K' : '—'}
+            {accounts.length > 0 && firstPhone ? formatTierLabel(firstPhone.messagingLimitTier) : '—'}
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1">
             Unique customers per 24 hours
@@ -774,39 +789,79 @@ export default function WhatsAppAccountsPage() {
                         </div>
 
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs pt-4 lg:pt-0 border-t lg:border-t-0 border-slate-200 dark:border-slate-800">
-                          <div className="p-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
-                            <span className="text-slate-400 dark:text-slate-500 block text-[10px] uppercase font-bold">
-                              Quality Rating
-                            </span>
-                            <span
-                              className={`font-bold block mt-0.5 ${
-                                pn.qualityRating === 'RED'
-                                  ? 'text-rose-600 dark:text-rose-400'
-                                  : 'text-emerald-600 dark:text-emerald-400'
-                              }`}
-                            >
-                              {pn.qualityRating}
-                            </span>
-                          </div>
-                          <div className="p-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
-                            <span className="text-slate-400 dark:text-slate-500 block text-[10px] uppercase font-bold">
-                              Daily Limit
-                            </span>
-                            <span className="font-bold text-slate-900 dark:text-white block mt-0.5">
-                              {pn.messagingLimitTier}
-                            </span>
-                          </div>
-                          <div className="p-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
-                            <span className="text-slate-400 dark:text-slate-500 block text-[10px] uppercase font-bold">
-                              Status
-                            </span>
-                            <span className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 mt-0.5">
-                              <CheckCircle2 className="w-3.5 h-3.5" />{' '}
-                              {pn.codeVerificationStatus || 'VERIFIED'}
-                            </span>
-                          </div>
+                          {(() => {
+                            const q = formatQualityLabel(pn.qualityRating);
+                            const st = formatConnectionStatus(pn.codeVerificationStatus, pn.isCoexistence);
+                            const qColor =
+                              q.tone === 'rose'
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : q.tone === 'amber'
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : q.tone === 'sky'
+                                ? 'text-sky-600 dark:text-sky-400'
+                                : 'text-emerald-600 dark:text-emerald-400';
+                            const stColor =
+                              st.tone === 'amber'
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : 'text-emerald-600 dark:text-emerald-400';
+                            return (
+                              <>
+                                <div
+                                  className="p-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800"
+                                  title={q.helper}
+                                >
+                                  <span className="text-slate-400 dark:text-slate-500 block text-[10px] uppercase font-bold">
+                                    Quality Rating
+                                  </span>
+                                  <span className={`font-bold block mt-0.5 ${qColor}`}>
+                                    {q.label}
+                                  </span>
+                                </div>
+                                <div className="p-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+                                  <span className="text-slate-400 dark:text-slate-500 block text-[10px] uppercase font-bold">
+                                    Daily Limit
+                                  </span>
+                                  <span className="font-bold text-slate-900 dark:text-white block mt-0.5">
+                                    {formatTierLabel(pn.messagingLimitTier)}
+                                  </span>
+                                </div>
+                                <div
+                                  className="p-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800"
+                                  title={st.helper}
+                                >
+                                  <span className="text-slate-400 dark:text-slate-500 block text-[10px] uppercase font-bold">
+                                    Status
+                                  </span>
+                                  <span className={`font-bold flex items-center gap-1 mt-0.5 ${stColor}`}>
+                                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />{' '}
+                                    <span>{st.label}</span>
+                                  </span>
+                                </div>
+                              </>
+                            );
+                          })()}
                         </div>
                       </div>
+
+                      {String(pn.messagingLimitTier || '').toUpperCase() === 'TIER_250' && (
+                        <div className="p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/90 dark:border-amber-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+                          <div className="flex items-start gap-2.5">
+                            <Info className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                            <p className="leading-relaxed">
+                              <strong>Starter Limit (250/day):</strong> Verify your business inside Meta Business Settings (Security Center) with your GST or business registration document to unlock <strong>1,000+ daily conversations</strong> and smooth outbound calling.
+                            </p>
+                          </div>
+                          <a
+                            href="https://business.facebook.com/settings/security"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] shrink-0 transition-colors"
+                          >
+                            <span>Verify in Meta</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        </div>
+                      )}
 
                       {/* Action Row: Business Profile & QR Codes / Website Widget */}
                       <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center gap-2.5">
@@ -1055,6 +1110,62 @@ export default function WhatsAppAccountsPage() {
                 Already set up by an agency or developer? Open Advanced Setup →
               </button>
             </div>
+          </div>
+
+          {/* Collapsible Meta Onboarding Troubleshooting Guide */}
+          <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={() => setShowTroubleshooting((prev) => !prev)}
+              className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 hover:border-emerald-300 dark:hover:border-emerald-700 transition-colors cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <HelpCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>Having trouble connecting a number? Quick fixes for common Meta messages</span>
+              </span>
+              {showTroubleshooting ? (
+                <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+              )}
+            </button>
+
+            {showTroubleshooting && (
+              <div className="mt-3 space-y-3 text-xs">
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                  <div className="font-black text-slate-900 dark:text-white flex items-center justify-between gap-2">
+                    <span>&ldquo;Number is already in a Business Portfolio you don&apos;t manage&rdquo;</span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+                      #3441067
+                    </span>
+                  </div>
+                  <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+                    <strong>How to fix:</strong> This number is still linked to another Meta Business Manager (often an older agency or Facebook account). Sign in with that owner&apos;s Facebook account, or ask the current admin to add you as an admin / delete the number from their WhatsApp Manager → Phone Numbers before retrying.
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                  <div className="font-black text-slate-900 dark:text-white flex items-center justify-between gap-2">
+                    <span>&ldquo;Number is linked to automatic events / Turn off Auto Lists&rdquo;</span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+                      #3441106
+                    </span>
+                  </div>
+                  <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+                    <strong>How to fix:</strong> Open the <strong>WhatsApp Business app</strong> on your phone → go to <strong>Business Tools → Lists</strong> → turn <strong>OFF Auto Lists</strong>. Wait 2 minutes and click Continue with Meta again.
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
+                  <div className="font-black text-slate-900 dark:text-white">
+                    &ldquo;Number is already registered on WhatsApp&rdquo;
+                  </div>
+                  <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+                    <strong>How to fix:</strong> To keep using your mobile app alongside CONVOZA, select <strong>Keep Your WhatsApp Business App</strong> above and scan the QR code. To move a number into dedicated team-only mode, first back up chats and tap <strong>Settings → Account → Delete my account</strong> inside the phone app, then retry.
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1410,13 +1521,19 @@ export default function WhatsAppAccountsPage() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
-              <form onSubmit={handleConnectManual} className="space-y-4">
+              <form onSubmit={handleConnectManual} autoComplete="off" className="space-y-4">
                 <div>
-                  <label className="block text-xs font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1.5">
+                  <label
+                    htmlFor="manual-account-label"
+                    className="block text-xs font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1.5"
+                  >
                     Account Label
                   </label>
                   <input
+                    id="manual-account-label"
+                    name="convoza_account_label"
                     type="text"
+                    autoComplete="off"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -1426,11 +1543,17 @@ export default function WhatsAppAccountsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1.5">
+                  <label
+                    htmlFor="manual-waba-id"
+                    className="block text-xs font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1.5"
+                  >
                     WhatsApp Business Account ID
                   </label>
                   <input
+                    id="manual-waba-id"
+                    name="convoza_waba_id"
                     type="text"
+                    autoComplete="off"
                     required
                     value={wabaId}
                     onChange={(e) => setWabaId(e.target.value)}
@@ -1440,11 +1563,17 @@ export default function WhatsAppAccountsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1.5">
+                  <label
+                    htmlFor="manual-phone-id"
+                    className="block text-xs font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1.5"
+                  >
                     Phone Number ID
                   </label>
                   <input
+                    id="manual-phone-id"
+                    name="convoza_phone_number_id"
                     type="text"
+                    autoComplete="off"
                     required
                     value={phoneNumberId}
                     onChange={(e) => setPhoneNumberId(e.target.value)}
@@ -1454,17 +1583,33 @@ export default function WhatsAppAccountsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1.5">
+                  <label
+                    htmlFor="manual-access-key"
+                    className="block text-xs font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1.5"
+                  >
                     Permanent Access Key
                   </label>
-                  <input
-                    type="password"
-                    required
-                    value={accessToken}
-                    onChange={(e) => setAccessToken(e.target.value)}
-                    placeholder="EAAG... (Protected inside your workspace)"
-                    className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-mono shadow-xs"
-                  />
+                  <div className="relative">
+                    <input
+                      id="manual-access-key"
+                      name="convoza_meta_access_key"
+                      type={showAccessToken ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      required
+                      value={accessToken}
+                      onChange={(e) => setAccessToken(e.target.value)}
+                      placeholder="EAAG... (Protected inside your workspace)"
+                      className="w-full pl-4 pr-11 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-mono shadow-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowAccessToken((v) => !v)}
+                      aria-label={showAccessToken ? 'Hide access key' : 'Show access key'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      {showAccessToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
 
                 <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer pt-1">

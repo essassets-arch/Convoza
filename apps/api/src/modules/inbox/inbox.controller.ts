@@ -33,6 +33,7 @@ export class InboxController {
   @ApiQuery({ name: 'assignedTo', required: false })
   @ApiQuery({ name: 'unreadOnly', required: false, type: Boolean })
   @ApiQuery({ name: 'search', required: false })
+  @ApiQuery({ name: 'phoneNumberId', required: false })
   @ApiQuery({ name: 'page', required: false })
   @ApiQuery({ name: 'limit', required: false })
   async getConversations(
@@ -43,6 +44,7 @@ export class InboxController {
     @Query('assignedTo') assignedTo?: string,
     @Query('unreadOnly') unreadOnly?: string,
     @Query('search') search?: string,
+    @Query('phoneNumberId') phoneNumberId?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string
   ) {
@@ -51,6 +53,7 @@ export class InboxController {
       assignedTo,
       unreadOnly: unreadOnly === 'true',
       search,
+      phoneNumberId: phoneNumberId && phoneNumberId !== 'ALL' ? phoneNumberId.trim() : undefined,
       currentUserId: user.id,
       userRole: membership?.role,
       maskAgentPhones: org.maskAgentPhones,

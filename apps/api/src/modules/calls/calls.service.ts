@@ -8,6 +8,7 @@ import axios from 'axios';
 import * as crypto from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { InboxGateway } from '../inbox/inbox.gateway';
+import { formatGuidedMetaErrorForUser } from '../../common/security/meta-error-translator';
 import {
   RequestCallPermissionDto,
   InitiateOutboundCallDto,
@@ -257,9 +258,150 @@ export class CallsService {
   }
 
   /**
+   * Programmatic Pre-Flight Hierarchy Check before asking Meta for call permission or placing a call.
+   * Enforces: 24h Window -> Meta Calling Status -> Business Verification Tier -> 1/day & 2/week Consent Cap -> TalkNex AI availability.
+   */
+  async getCallingReadiness(organizationId: string, conversationId: string) {
+    const conv = await this.prisma.conversation.findFirst({
+      where: { id: conversationId, organizationId },
+      include: {
+        contact: true,
+        phoneNumber: true,
+      },
+    });
+    if (!conv) {
+      throw new NotFoundException('Conversation not found');
+    }
+
+    const now = Date.now();
+    const isWindowActive = Boolean(
+      conv.customerWindowExpiresAt && new Date(conv.customerWindowExpiresAt).getTime() > now
+    );
+    const callPermGranted =
+      conv.callPermissionStatus === 'GRANTED' &&
+      (!conv.callPermissionExpiresAt || new Date(conv.callPermissionExpiresAt).getTime() > now);
+
+    const since24h = new Date(now - 24 * 60 * 60 * 1000);
+    const since7d = new Date(now - 7 * 24 * 60 * 60 * 1000);
+
+    const [reqCount24h, reqCount7d, talknexCfg] = await Promise.all([
+      this.prisma.message.count({
+        where: {
+          organizationId,
+          contactId: conv.contactId,
+          direction: MessageDirection.OUTBOUND,
+          type: MessageType.INTERACTIVE,
+          body: { startsWith: '[Call Permission Request]' },
+          status: { not: MessageStatus.FAILED },
+          createdAt: { gte: since24h },
+        },
+      }),
+      this.prisma.message.count({
+        where: {
+          organizationId,
+          contactId: conv.contactId,
+          direction: MessageDirection.OUTBOUND,
+          type: MessageType.INTERACTIVE,
+          body: { startsWith: '[Call Permission Request]' },
+          status: { not: MessageStatus.FAILED },
+          createdAt: { gte: since7d },
+        },
+      }),
+      this.prisma.talkNexBridgeConfig
+        .findUnique({ where: { organizationId } })
+        .catch(() => null),
+    ]);
+
+    const talknexReady = Boolean(talknexCfg?.enabled && talknexCfg?.talknexOrgId);
+    const tier = String(conv.phoneNumber?.messagingLimitTier || 'TIER_250').toUpperCase();
+    const isStarterUnverifiedTier = tier === 'TIER_50' || tier === 'TIER_250';
+
+    let blockReasonCode:
+      | 'WINDOW_CLOSED'
+      | 'CALLING_DISABLED'
+      | 'DAILY_LIMIT_REACHED'
+      | 'WEEKLY_LIMIT_REACHED'
+      | 'TIER_LOW_WARNING'
+      | null = null;
+    let explanation = 'Ready to request WhatsApp call permission or place a voice call.';
+    let recommendedAction = 'Send a 1-tap call permission prompt to this customer.';
+
+    if (callPermGranted) {
+      explanation = 'Customer has already approved WhatsApp voice calls.';
+      recommendedAction = 'Place a live browser voice call or trigger a TalkNex AI voice call.';
+    } else if (!isWindowActive) {
+      blockReasonCode = 'WINDOW_CLOSED';
+      explanation =
+        'The 24-hour WhatsApp customer reply window is closed. Meta blocks interactive call permission prompts until the customer sends a reply.';
+      recommendedAction = talknexReady
+        ? 'Send an approved re-engagement template so they reply, OR place an instant TalkNex AI Phone Call (no WhatsApp 24h window needed).'
+        : 'Send an approved WhatsApp template first — as soon as the customer replies, the 24-hour window opens automatically.';
+    } else if (reqCount24h >= 1) {
+      blockReasonCode = 'DAILY_LIMIT_REACHED';
+      explanation =
+        'Meta allows at most 1 call permission request per customer every 24 hours, and you already sent one today.';
+      recommendedAction = talknexReady
+        ? 'Wait for the customer to tap Allow on your existing prompt, OR call them immediately via TalkNex Phone AI.'
+        : 'Wait for the customer to tap Allow on today’s request (or retry after 24 hours).';
+    } else if (reqCount7d >= 2) {
+      blockReasonCode = 'WEEKLY_LIMIT_REACHED';
+      explanation =
+        'Meta allows at most 2 call permission requests per customer in a 7-day rolling window.';
+      recommendedAction = talknexReady
+        ? 'Place a normal phone call via TalkNex AI instead, or ask the customer to call your WhatsApp number directly (inbound WhatsApp calls are 100% free).'
+        : 'Ask the customer to tap the call button on your WhatsApp profile (incoming WhatsApp calls are always 100% free).';
+    } else if (isStarterUnverifiedTier) {
+      blockReasonCode = 'TIER_LOW_WARNING';
+      explanation =
+        'This number is currently on Meta’s starter 250/day limit. Inbound customer WhatsApp calls work free today, while Meta may require Business Verification (2,000+/day) for outbound WhatsApp calls.';
+      recommendedAction =
+        'You can still request permission inside this open 24h chat, or verify your business in Meta Business Manager to unlock full outbound calling.';
+    }
+
+    const canRequestPermission =
+      !callPermGranted &&
+      isWindowActive &&
+      reqCount24h < 1 &&
+      reqCount7d < 2;
+
+    return {
+      conversationId: conv.id,
+      phoneNumberId: conv.phoneNumberId,
+      isWindowActive,
+      callingEnabled: Boolean(conv.phoneNumber?.callingEnabled),
+      callPermissionStatus: conv.callPermissionStatus,
+      callPermissionGranted: callPermGranted,
+      messagingLimitTier: tier,
+      isStarterUnverifiedTier,
+      requestsLast24h: reqCount24h,
+      requestsLast7d: reqCount7d,
+      canRequestPermission,
+      canPlaceWhatsAppCall: callPermGranted,
+      canTriggerTalkNexAiCall: talknexReady,
+      talknexAgentName: talknexCfg?.defaultAgentName || 'TalkNex AI Agent',
+      blockReasonCode,
+      explanation,
+      recommendedAction,
+    };
+  }
+
+  /**
    * Send official Meta 1-tap Call Permission Request inside a conversation
    */
   async requestCallPermission(organizationId: string, dto: RequestCallPermissionDto) {
+    const readiness = await this.getCallingReadiness(organizationId, dto.conversationId);
+    if (readiness.callPermissionGranted) {
+      return {
+        success: true,
+        alreadyGranted: true,
+        callPermissionStatus: 'GRANTED',
+        message: 'Customer already granted WhatsApp calling permission — you can call them right away.',
+      };
+    }
+    if (!readiness.canRequestPermission) {
+      throw new BadRequestException(`${readiness.explanation} Next step: ${readiness.recommendedAction}`);
+    }
+
     const conv = await this.prisma.conversation.findFirst({
       where: { id: dto.conversationId, organizationId },
       include: {
@@ -326,23 +468,25 @@ export class CallsService {
               const retryRes = await sendPermissionRequest();
               liveWamid = retryRes.data?.messages?.[0]?.id;
             } catch (retryErr: any) {
+              const retryCode = retryErr.response?.data?.error?.code;
               const retryMsg =
                 retryErr.response?.data?.error?.error_user_msg ||
                 retryErr.response?.data?.error?.message ||
                 retryErr.message;
-              throw new BadRequestException(`Meta Calling permission request failed: ${retryMsg}`);
+              throw new BadRequestException(formatGuidedMetaErrorForUser(retryCode, retryMsg));
             }
           } else {
             throw new BadRequestException(
-              `Meta Calling permission request failed: ${syncRes.error || 'Could not enable Calling API on Meta for this phone number.'}`
+              formatGuidedMetaErrorForUser(130000, syncRes.error)
             );
           }
         } else {
+          const rawCode = err.response?.data?.error?.code;
           const msg =
             err.response?.data?.error?.error_user_msg ||
             err.response?.data?.error?.message ||
             err.message;
-          throw new BadRequestException(`Meta Calling permission request failed: ${msg}`);
+          throw new BadRequestException(formatGuidedMetaErrorForUser(rawCode, msg));
         }
       }
     }

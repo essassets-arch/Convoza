@@ -21,6 +21,11 @@ export class ManualConnectDto {
   @IsString()
   @IsNotEmpty()
   accessToken!: string;
+
+  @ApiPropertyOptional({ description: 'Keep mobile WhatsApp Business App active alongside Cloud API' })
+  @IsOptional()
+  @IsBoolean()
+  isCoexistence?: boolean;
 }
 
 export class ValidateManualCredentialsDto {

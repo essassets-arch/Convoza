@@ -14,6 +14,10 @@ import {
 } from 'lucide-react';
 import { WhatsAppChatMockup } from '../../../components/WhatsAppChatMockup';
 import { apiFetch } from '../../../lib/api';
+import {
+  ACTIVE_PHONE_EVENT,
+  getStoredActivePhoneId,
+} from '../../../lib/active-phone';
 
 interface SenderPhoneOption {
   phoneNumberId: string;
@@ -123,7 +127,16 @@ export default function IndividualMessagePage() {
         }
         setPhones(phoneList);
         if (phoneList.length > 0) {
-          setPhoneNumberId(phoneList[0].phoneNumberId);
+          const urlPhoneId =
+            typeof window !== 'undefined'
+              ? new URLSearchParams(window.location.search).get('phoneNumberId')
+              : null;
+          const stored = getStoredActivePhoneId();
+          const preferred =
+            (urlPhoneId && phoneList.find((p) => p.phoneNumberId === urlPhoneId)?.phoneNumberId) ||
+            (stored !== 'ALL' && phoneList.find((p) => p.phoneNumberId === stored)?.phoneNumberId) ||
+            phoneList[0].phoneNumberId;
+          setPhoneNumberId(preferred);
         }
 
         const rawTpls = tplData?.items || (Array.isArray(tplData) ? tplData : []);
@@ -142,6 +155,15 @@ export default function IndividualMessagePage() {
       }
     }
     fetchAssets();
+
+    const onPhoneSwitch = (e: Event) => {
+      const next = (e as CustomEvent)?.detail?.phoneNumberId;
+      if (next && next !== 'ALL') {
+        setPhoneNumberId(next);
+      }
+    };
+    window.addEventListener(ACTIVE_PHONE_EVENT, onPhoneSwitch);
+    return () => window.removeEventListener(ACTIVE_PHONE_EVENT, onPhoneSwitch);
   }, []);
 
   const selectedPhone = phones.find((p) => p.phoneNumberId === phoneNumberId) || phones[0];
