@@ -78,11 +78,6 @@ export default function AnalyticsPage() {
   const loadAnalytics = useCallback(async () => {
     setLoading(true);
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('convoza_access_token') : null;
-      if (!token) {
-        setLoading(false);
-        return;
-      }
       const days = RANGE_TO_DAYS[timeRange];
 
       const [dashRes, tsRes, campRes, ctwaRes] = await Promise.allSettled([
@@ -167,11 +162,11 @@ export default function AnalyticsPage() {
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-black tracking-tight text-slate-900">Performance &amp; Delivery Analytics</h1>
             <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full border border-emerald-200">
-              Live Webhooks
+              Live Updates
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Real-time Meta WhatsApp Cloud API throughput, delivery receipts, read conversions, and category spend.
+            Real-time WhatsApp message delivery, read rates, customer replies, and messaging spend.
           </p>
         </div>
 
@@ -267,7 +262,7 @@ export default function AnalyticsPage() {
       <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-xs space-y-6">
         <div>
           <h2 className="text-base font-black text-slate-900 tracking-tight">Full-Funnel WhatsApp Conversion Pipeline</h2>
-          <p className="text-xs text-slate-500 mt-0.5">Live cumulative status events from Meta Cloud API webhooks</p>
+          <p className="text-xs text-slate-500 mt-0.5">Live delivery and read updates from WhatsApp</p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">

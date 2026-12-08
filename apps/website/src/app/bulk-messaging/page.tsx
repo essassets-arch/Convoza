@@ -102,7 +102,7 @@ export default function BulkMessagingPage() {
     },
     {
       q: 'How fast can we dispatch 100,000+ broadcast messages?',
-      a: 'Our standard outbox worker throughput is 50 messages per second per phone number. For high-volume enterprise brands, multi-number load balancing can scale beyond 250+ messages per second.'
+      a: 'Our high-speed delivery engine sends up to 50 messages per second per phone number. For high-volume enterprise brands, multi-number load balancing can scale beyond 250+ messages per second.'
     },
     {
       q: 'Do you charge a per-message commission or platform markup on conversation costs?',
@@ -110,7 +110,7 @@ export default function BulkMessagingPage() {
     },
     {
       q: 'How does automatic opt-out suppression work?',
-      a: 'When a customer replies with &ldquo;STOP&rdquo; or taps your template opt-out button, our webhook listener immediately flags their contact as OPTED_OUT. They are instantly suppressed from all future campaigns.'
+      a: 'When a customer replies with &ldquo;STOP&rdquo; or taps your template opt-out button, CONVOZA immediately marks their contact as opted out and automatically suppresses them from all future campaigns.'
     }
   ];
 
@@ -161,7 +161,7 @@ export default function BulkMessagingPage() {
             <div className="mt-14 pt-10 border-t border-emerald-900/60 grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
               <div>
                 <div className="text-2xl sm:text-3xl font-black text-emerald-400">50 msg/s</div>
-                <div className="text-xs sm:text-sm text-slate-400 mt-1">Outbox Dispatch Speed</div>
+                <div className="text-xs sm:text-sm text-slate-400 mt-1">Broadcast Delivery Speed</div>
               </div>
               <div>
                 <div className="text-2xl sm:text-3xl font-black text-emerald-400">0%</div>
@@ -189,10 +189,10 @@ export default function BulkMessagingPage() {
               <span>High-Velocity Telemetry Cockpit</span>
             </div>
             <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
-              Live Outbox Worker Cockpit
+              Live Campaign Delivery Monitor
             </h2>
             <p className="mt-3 text-sm sm:text-base text-slate-600">
-              Real-time telemetry showing live queue dispatching, token-bucket concurrency, and delivery confirmation metrics.
+              Real-time view showing live broadcast sending, smart anti-ban pacing, and instant delivery confirmations.
             </p>
           </div>
         </ScrollReveal>
@@ -207,7 +207,7 @@ export default function BulkMessagingPage() {
               <div className="flex items-center gap-3">
                 <div className="w-3 h-3 rounded-full bg-emerald-400 animate-ping" />
                 <div>
-                  <span className="font-mono text-xs text-emerald-400 font-bold">convoza_outbox_cluster // pool_active</span>
+                  <span className="text-xs text-emerald-400 font-bold tracking-wide">Live Campaign Engine • Active</span>
                   <div className="text-lg font-bold text-white mt-0.5">Campaign: Festive Flash Sale #4910</div>
                 </div>
               </div>
@@ -216,7 +216,7 @@ export default function BulkMessagingPage() {
                   Rate Limit: 50 msg/s
                 </span>
                 <span className="px-3 py-1 rounded-full bg-white/10 text-slate-300">
-                  8 Worker Threads
+                  Smart Parallel Delivery
                 </span>
               </div>
             </div>
@@ -288,23 +288,23 @@ export default function BulkMessagingPage() {
 
             </div>
 
-            {/* Live Dispatch Stream Log */}
-            <div className="mt-8 p-4 rounded-2xl bg-black/40 border border-emerald-900/60 font-mono text-[11px] text-slate-300 space-y-1">
-              <div className="text-slate-500 text-[10px] uppercase font-bold tracking-wider">// Live Stream Event Log (Meta Cloud Webhooks)</div>
+            {/* Live Delivery Feed */}
+            <div className="mt-8 p-4 rounded-2xl bg-black/40 border border-emerald-900/60 text-xs text-slate-300 space-y-1.5">
+              <div className="text-slate-400 text-[10.5px] uppercase font-bold tracking-wider">Live Delivery Updates</div>
               <div className="flex items-center gap-2">
-                <span className="text-emerald-400">[13:35:01]</span>
-                <span>Worker #2 dispatched batch #481 ➔ +91 98765 43210</span>
-                <span className="text-emerald-300 font-bold ml-auto">HTTP 200 OK (38ms)</span>
+                <span className="text-emerald-400 font-semibold">13:35:01</span>
+                <span>Sent Festive Offer to Priya Sharma (+91 98765 43210)</span>
+                <span className="text-emerald-300 font-bold ml-auto">Sent</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-emerald-400">[13:35:01]</span>
-                <span>Worker #5 dispatched batch #482 ➔ +91 98112 87654</span>
-                <span className="text-emerald-300 font-bold ml-auto">HTTP 200 OK (41ms)</span>
+                <span className="text-emerald-400 font-semibold">13:35:01</span>
+                <span>Sent Festive Offer to Rajesh Patel (+91 98112 87654)</span>
+                <span className="text-emerald-300 font-bold ml-auto">Sent</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-emerald-400">[13:35:02]</span>
-                <span>Meta Webhook delivered receipt: message_id: wamid.HBgL...</span>
-                <span className="text-[#25D366] font-bold ml-auto">STATUS: DELIVERED</span>
+                <span className="text-emerald-400 font-semibold">13:35:02</span>
+                <span>WhatsApp confirmed delivery for Batch #481</span>
+                <span className="text-[#25D366] font-bold ml-auto">Delivered ✓✓</span>
               </div>
             </div>
 

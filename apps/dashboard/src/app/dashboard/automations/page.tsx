@@ -21,10 +21,18 @@ import {
   Eye,
   EyeOff,
   Play,
+  GitBranch,
+  Headphones,
 } from 'lucide-react';
 import { apiFetch } from '../../../lib/api';
 
-type StudioSectionTab = 'flows' | 'ai-agent' | 'knowledge' | 'connectors';
+type StudioSectionTab =
+  | 'flows'
+  | 'bot-flows'
+  | 'ai-agent'
+  | 'knowledge'
+  | 'inbox-ops'
+  | 'connectors';
 type ValidTrigger = 'KEYWORD_DETECTED' | 'INCOMING_MESSAGE' | 'NEW_CONTACT';
 type ValidActionType = 'SEND_TEXT_MESSAGE' | 'ADD_TAG' | 'ASSIGN_AGENT' | 'RESOLVE_CONVERSATION';
 
@@ -167,26 +175,85 @@ export default function AutomationsPage() {
   const [testingConnectorId, setTestingConnectorId] = useState<string | null>(null);
   const [copiedTokenId, setCopiedTokenId] = useState<string | null>(null);
 
+  // Wave-3 Tab: Multi-Step Interactive Bot Flows
+  const [botFlows, setBotFlows] = useState<any[]>([]);
+  const [showBotFlowModal, setShowBotFlowModal] = useState(false);
+  const [bfName, setBfName] = useState('');
+  const [bfKeywords, setBfKeywords] = useState('hi, menu, catalog');
+  const [bfSteps, setBfSteps] = useState<
+    Array<{
+      type: 'MESSAGE' | 'BUTTON_PROMPT' | 'CAPTURE_ATTRIBUTE' | 'RAZORPAY_LINK' | 'ASSIGN_AGENT';
+      body: string;
+      buttonsCsv: string;
+      captureFieldKey: string;
+      paymentAmountInr: number;
+    }>
+  >([
+    {
+      type: 'BUTTON_PROMPT',
+      body: 'Welcome! How can we help you today?',
+      buttonsCsv: 'View Pricing, Book Demo, Talk to Team',
+      captureFieldKey: 'intent',
+      paymentAmountInr: 999,
+    },
+    {
+      type: 'CAPTURE_ATTRIBUTE',
+      body: 'Great! Which city is your business located in?',
+      buttonsCsv: '',
+      captureFieldKey: 'city',
+      paymentAmountInr: 999,
+    },
+    {
+      type: 'ASSIGN_AGENT',
+      body: 'Thanks {{name}}! Routing your chat from {{city}} to an advisor now.',
+      buttonsCsv: '',
+      captureFieldKey: '',
+      paymentAmountInr: 999,
+    },
+  ]);
+  const [creatingBotFlow, setCreatingBotFlow] = useState(false);
+
+  // Wave-3 Tab: Shared Inbox Routing, Business Hours Out-of-Office, CSAT & /Quick-Replies
+  const [orgId, setOrgId] = useState('');
+  const [assignmentMode, setAssignmentMode] = useState('MANUAL');
+  const [bhEnabled, setBhEnabled] = useState(false);
+  const [bhStartHour, setBhStartHour] = useState(9);
+  const [bhEndHour, setBhEndHour] = useState(19);
+  const [bhAwayMessage, setBhAwayMessage] = useState(
+    'Thanks for messaging us! Our team is offline right now (Mon–Sat, 9 AM – 7 PM IST) and will reply first thing in the morning.'
+  );
+  const [csatEnabled, setCsatEnabled] = useState(false);
+  const [csatPromptText, setCsatPromptText] = useState(
+    'Your support chat has been marked resolved. How would you rate your experience today?'
+  );
+  const [savingInboxOps, setSavingInboxOps] = useState(false);
+
+  const [quickReplies, setQuickReplies] = useState<any[]>([]);
+  const [qrShortcut, setQrShortcut] = useState('');
+  const [qrTitle, setQrTitle] = useState('');
+  const [qrBody, setQrBody] = useState('');
+  const [addingQr, setAddingQr] = useState(false);
+
   const [message, setMessage] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const token =
-        typeof window !== 'undefined' ? localStorage.getItem('convoza_access_token') : null;
-      if (!token) {
-        setLoading(false);
-        return;
-      }
+      const storedOrgId =
+        typeof window !== 'undefined' ? localStorage.getItem('convoza_org_id') || '' : '';
 
-      const [rulesRes, aiRes, kbRes, connRes, accRes] = await Promise.allSettled([
-        apiFetch<AutomationRuleItem[]>('/automations'),
-        apiFetch<any>('/ai-agent/config'),
-        apiFetch<any[]>('/ai-agent/knowledge'),
-        apiFetch<any[]>('/connectors'),
-        apiFetch<any[]>('/whatsapp/accounts'),
-      ]);
+      const [rulesRes, aiRes, kbRes, connRes, accRes, bfRes, qrRes, meRes] =
+        await Promise.allSettled([
+          apiFetch<AutomationRuleItem[]>('/automations'),
+          apiFetch<any>('/ai-agent/config'),
+          apiFetch<any[]>('/ai-agent/knowledge'),
+          apiFetch<any[]>('/connectors'),
+          apiFetch<any[]>('/whatsapp/accounts'),
+          apiFetch<any[]>('/bot-flows'),
+          apiFetch<any[]>('/inbox/quick-replies'),
+          apiFetch<any>('/auth/me'),
+        ]);
 
       if (rulesRes.status === 'fulfilled' && Array.isArray(rulesRes.value)) {
         setRules(rulesRes.value);
@@ -217,6 +284,35 @@ export default function AutomationsPage() {
         const flat = accRes.value.flatMap((a: any) => a?.phoneNumbers || []);
         setPhones(flat);
         if (flat[0]) setConnPhoneId((prev) => prev || flat[0].phoneNumberId);
+      }
+      if (bfRes.status === 'fulfilled' && Array.isArray(bfRes.value)) {
+        setBotFlows(bfRes.value);
+      }
+      if (qrRes.status === 'fulfilled' && Array.isArray(qrRes.value)) {
+        setQuickReplies(qrRes.value);
+      }
+
+      const memberships: any[] =
+        meRes.status === 'fulfilled' && Array.isArray(meRes.value?.memberships)
+          ? meRes.value.memberships
+          : [];
+      const activeOrgId =
+        memberships.find((m) => m.organization?.id === storedOrgId)?.organization?.id ||
+        memberships[0]?.organization?.id ||
+        storedOrgId;
+      if (activeOrgId) {
+        setOrgId(activeOrgId);
+        const orgData = await apiFetch<any>(`/organizations/${activeOrgId}`).catch(() => null);
+        if (orgData) {
+          setAssignmentMode(orgData.inboxAssignmentMode || 'MANUAL');
+          setCsatEnabled(Boolean(orgData.csatEnabled));
+          if (orgData.csatPromptText) setCsatPromptText(orgData.csatPromptText);
+          const bh = orgData.businessHoursConfig || {};
+          setBhEnabled(Boolean(bh.enabled));
+          if (bh.startHour !== undefined) setBhStartHour(Number(bh.startHour));
+          if (bh.endHour !== undefined) setBhEndHour(Number(bh.endHour));
+          if (bh.awayMessage) setBhAwayMessage(String(bh.awayMessage));
+        }
       }
     } catch (err: any) {
       setErrorMsg(err.message || 'Unable to load automation studio');
@@ -310,7 +406,7 @@ export default function AutomationsPage() {
       setResponseText('');
       setTagName('');
       setAlsoAddTag('');
-      setMessage('Automation rule created and activated on live Cloud API webhooks!');
+      setMessage('Automation rule created and activated!');
       await loadAll();
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to create automation rule');
@@ -467,6 +563,149 @@ export default function AutomationsPage() {
     }
   };
 
+  const handleCreateBotFlow = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreatingBotFlow(true);
+    setErrorMsg(null);
+    setMessage(null);
+    try {
+      const nodes = bfSteps.map((st, idx) => {
+        const nodeId = `step_${idx + 1}`;
+        const nextNodeId = idx + 1 < bfSteps.length ? `step_${idx + 2}` : undefined;
+        const buttons =
+          st.type === 'BUTTON_PROMPT'
+            ? st.buttonsCsv
+                .split(',')
+                .map((b) => b.trim())
+                .filter(Boolean)
+                .slice(0, 3)
+                .map((title, bi) => ({ id: `btn_${idx + 1}_${bi + 1}`, title: title.slice(0, 20) }))
+            : undefined;
+
+        return {
+          id: nodeId,
+          type: st.type,
+          bodyText: st.body.trim(),
+          ...(buttons ? { buttons } : {}),
+          ...(st.captureFieldKey.trim() ? { attributeKey: st.captureFieldKey.trim() } : {}),
+          ...(st.type === 'RAZORPAY_LINK'
+            ? { paymentAmountInr: Number(st.paymentAmountInr) || 500, paymentDescription: bfName.trim() }
+            : {}),
+          ...(nextNodeId ? { nextNodeId } : {}),
+        };
+      });
+
+      await apiFetch('/bot-flows', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: bfName.trim(),
+          triggerKeywords: bfKeywords
+            .split(',')
+            .map((k) => k.trim())
+            .filter(Boolean),
+          matchMode: 'CONTAINS',
+          entryNodeId: 'step_1',
+          nodes,
+          isActive: true,
+        }),
+      });
+      setShowBotFlowModal(false);
+      setBfName('');
+      setMessage('Multi-step interactive chatbot flow published!');
+      await loadAll();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to create interactive bot flow');
+    } finally {
+      setCreatingBotFlow(false);
+    }
+  };
+
+  const handleToggleBotFlow = async (flow: any) => {
+    try {
+      await apiFetch(`/bot-flows/${flow.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isActive: !flow.isActive }),
+      });
+      await loadAll();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to update bot flow');
+    }
+  };
+
+  const handleDeleteBotFlow = async (flow: any) => {
+    if (!window.confirm(`Delete interactive flow "${flow.name}"?`)) return;
+    try {
+      await apiFetch(`/bot-flows/${flow.id}`, { method: 'DELETE' });
+      await loadAll();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to delete bot flow');
+    }
+  };
+
+  const handleSaveInboxOps = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!orgId) return;
+    setSavingInboxOps(true);
+    setErrorMsg(null);
+    setMessage(null);
+    try {
+      await apiFetch(`/organizations/${orgId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          inboxAssignmentMode: assignmentMode,
+          businessHoursConfig: {
+            enabled: bhEnabled,
+            startHour: Number(bhStartHour),
+            endHour: Number(bhEndHour),
+            workDays: [1, 2, 3, 4, 5, 6],
+            awayMessage: bhAwayMessage.trim(),
+          },
+          csatEnabled,
+          csatPromptText: csatPromptText.trim(),
+        }),
+      });
+      setMessage('Inbox assignment routing, business hours & CSAT survey settings saved!');
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to save inbox routing settings');
+    } finally {
+      setSavingInboxOps(false);
+    }
+  };
+
+  const handleAddQuickReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAddingQr(true);
+    setErrorMsg(null);
+    try {
+      await apiFetch('/inbox/quick-replies', {
+        method: 'POST',
+        body: JSON.stringify({
+          shortcut: qrShortcut.trim().replace(/^\//, ''),
+          title: qrTitle.trim(),
+          body: qrBody.trim(),
+        }),
+      });
+      setQrShortcut('');
+      setQrTitle('');
+      setQrBody('');
+      setMessage('Saved /quick-reply shortcut for Shared Inbox!');
+      await loadAll();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to save quick reply');
+    } finally {
+      setAddingQr(false);
+    }
+  };
+
+  const handleDeleteQuickReply = async (id: string) => {
+    try {
+      await apiFetch(`/inbox/quick-replies/${id}`, { method: 'DELETE' });
+      await loadAll();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to delete quick reply');
+    }
+  };
+
   const totalExecutions = rules.reduce(
     (sum, r) => sum + Number(r.executionCount ?? r._count?.executions ?? 0),
     0
@@ -483,11 +722,11 @@ export default function AutomationsPage() {
               AI Chatbot, Rule Flows &amp; Store Connectors
             </h1>
             <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full border border-emerald-200">
-              Custom LLM Ready
+              AI Assistant Ready
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Combine deterministic keyword flows, Dual-Mode Custom LLM AI replies, Knowledge Base FAQs, and 1-click Store/ERP webhooks.
+            Combine instant keyword replies, AI Assistant answers, FAQ knowledge bases, and automatic store/CRM triggers.
           </p>
         </div>
 
@@ -513,6 +752,19 @@ export default function AutomationsPage() {
             </button>
           )}
 
+          {sectionTab === 'bot-flows' && (
+            <button
+              type="button"
+              onClick={() => {
+                setErrorMsg(null);
+                setShowBotFlowModal(true);
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm shadow-emerald-600/20 transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4 stroke-[2.5]" /> New Interactive Bot Flow
+            </button>
+          )}
+
           {sectionTab === 'connectors' && (
             <button
               type="button"
@@ -528,17 +780,23 @@ export default function AutomationsPage() {
         </div>
       </div>
 
-      {/* 4 Inner Navigation Tabs */}
+      {/* 6 Inner Navigation Tabs */}
       <div className="inline-flex p-1.5 rounded-2xl bg-white border border-slate-200/90 shadow-xs gap-1.5 overflow-x-auto max-w-full">
         {(
           [
             { id: 'flows', label: `Rule Flows (${rules.length})`, icon: Zap },
+            { id: 'bot-flows', label: `Interactive Bot Flows (${botFlows.length})`, icon: GitBranch },
             {
               id: 'ai-agent',
-              label: `Custom LLM AI Chatbot (${aiEnabled ? 'Active' : 'Off'})`,
+              label: `AI Chatbot (${aiEnabled ? 'Active' : 'Off'})`,
               icon: Bot,
             },
             { id: 'knowledge', label: `Knowledge Base (${snippets.length})`, icon: BookOpen },
+            {
+              id: 'inbox-ops',
+              label: `Inbox Routing & Shortcuts (${quickReplies.length})`,
+              icon: Headphones,
+            },
             { id: 'connectors', label: `Store & ERP Connectors (${connectors.length})`, icon: Plug },
           ] as const
         ).map((tab) => {
@@ -751,6 +1009,279 @@ export default function AutomationsPage() {
         </div>
       )}
 
+      {/* TAB 1B: MULTI-STEP INTERACTIVE BOT FLOWS */}
+      {sectionTab === 'bot-flows' && (
+        <div className="space-y-4">
+          {botFlows.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center space-y-3">
+              <GitBranch className="w-10 h-10 text-emerald-600 mx-auto" />
+              <h3 className="text-base font-black text-slate-900">
+                Build Multi-Step Interactive WhatsApp Flows
+              </h3>
+              <p className="text-xs text-slate-500 max-w-lg mx-auto">
+                Guide customers through reply buttons, capture answers (city, budget, plan) straight into contact attributes, send in-chat payment links, and hand off warm leads to your team.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowBotFlowModal(true)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl cursor-pointer"
+              >
+                <Plus className="w-4 h-4" /> Build First Interactive Flow
+              </button>
+            </div>
+          ) : (
+            botFlows.map((bf) => (
+              <div
+                key={bf.id}
+                className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+              >
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base font-black text-slate-900">{bf.name}</h3>
+                    <span
+                      className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                        bf.isActive
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          : 'bg-slate-100 text-slate-600 border-slate-200'
+                      }`}
+                    >
+                      {bf.isActive ? 'ACTIVE' : 'PAUSED'}
+                    </span>
+                    <span className="text-[10px] font-mono bg-sky-50 text-sky-800 border border-sky-200 px-2 py-0.5 rounded-md">
+                      Triggers: {(bf.triggerKeywords || []).join(', ') || 'Any'}
+                    </span>
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    {Array.isArray(bf.nodes) ? bf.nodes.length : 0} interactive step(s) •{' '}
+                    <strong>{bf.triggeredCount || 0}</strong> triggered •{' '}
+                    <strong>{bf.completedCount || 0}</strong> completed
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleBotFlow(bf)}
+                    className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                  >
+                    {bf.isActive ? 'Pause' : 'Activate'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteBotFlow(bf)}
+                    className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* TAB 3B: SHARED INBOX ROUTING, BUSINESS HOURS, CSAT & /QUICK-REPLIES */}
+      {sectionTab === 'inbox-ops' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start text-xs">
+          <form
+            onSubmit={handleSaveInboxOps}
+            className="lg:col-span-6 bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-xs space-y-5"
+          >
+            <div>
+              <h2 className="text-base font-black text-slate-900">
+                Agent Assignment, Business Hours &amp; CSAT
+              </h2>
+              <p className="text-slate-500 mt-0.5">
+                Automate how incoming customer chats are distributed and rated across your team
+              </p>
+            </div>
+
+            <div>
+              <label className="block font-bold uppercase text-slate-700 mb-1.5">
+                Auto-Assignment Routing Mode
+              </label>
+              <select
+                value={assignmentMode}
+                onChange={(e) => setAssignmentMode(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold"
+              >
+                <option value="MANUAL">Manual — Unassigned queue until an agent replies</option>
+                <option value="ROUND_ROBIN">Round-Robin — Rotate evenly across active agents</option>
+                <option value="LEAST_BUSY">Least-Busy — Route to agent with fewest open chats</option>
+              </select>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+              <label className="flex items-center justify-between cursor-pointer">
+                <span className="font-black text-slate-900">
+                  Out-of-Office Auto-Reply Outside Business Hours
+                </span>
+                <input
+                  type="checkbox"
+                  checked={bhEnabled}
+                  onChange={(e) => setBhEnabled(e.target.checked)}
+                  className="w-4 h-4 rounded border-slate-300 text-emerald-600"
+                />
+              </label>
+
+              {bhEnabled && (
+                <>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Open Hour (0-23)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={23}
+                        value={bhStartHour}
+                        onChange={(e) => setBhStartHour(Number(e.target.value))}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Close Hour (1-24)</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={24}
+                        value={bhEndHour}
+                        onChange={(e) => setBhEndHour(Number(e.target.value))}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Away Message</label>
+                    <textarea
+                      rows={2}
+                      value={bhAwayMessage}
+                      onChange={(e) => setBhAwayMessage(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+              <label className="flex items-center justify-between cursor-pointer">
+                <span className="font-black text-slate-900">
+                  Send 1-Tap CSAT Rating Buttons When Chat is Resolved
+                </span>
+                <input
+                  type="checkbox"
+                  checked={csatEnabled}
+                  onChange={(e) => setCsatEnabled(e.target.checked)}
+                  className="w-4 h-4 rounded border-slate-300 text-emerald-600"
+                />
+              </label>
+              {csatEnabled && (
+                <input
+                  type="text"
+                  value={csatPromptText}
+                  onChange={(e) => setCsatPromptText(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"
+                />
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingInboxOps}
+              className="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm cursor-pointer disabled:opacity-50"
+            >
+              {savingInboxOps ? 'Saving...' : 'Save Inbox Routing & CSAT'}
+            </button>
+          </form>
+
+          <div className="lg:col-span-6 space-y-4">
+            <form
+              onSubmit={handleAddQuickReply}
+              className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs space-y-3"
+            >
+              <h2 className="text-base font-black text-slate-900">
+                Canned <code>/quick-reply</code> Shortcuts
+              </h2>
+              <p className="text-slate-500">
+                Agents type <code>/</code> in Shared Inbox to insert saved answers in 1 click.
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold uppercase text-slate-700 mb-1">
+                    Slash Shortcut
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={qrShortcut}
+                    onChange={(e) => setQrShortcut(e.target.value)}
+                    placeholder="e.g. upi"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold uppercase text-slate-700 mb-1">Title</label>
+                  <input
+                    type="text"
+                    required
+                    value={qrTitle}
+                    onChange={(e) => setQrTitle(e.target.value)}
+                    placeholder="UPI Payment Info"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold uppercase text-slate-700 mb-1">
+                  Message Text
+                </label>
+                <textarea
+                  rows={2}
+                  required
+                  value={qrBody}
+                  onChange={(e) => setQrBody(e.target.value)}
+                  placeholder="You can complete your payment securely via our official UPI / Card link."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={addingQr}
+                className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer"
+              >
+                {addingQr ? 'Saving...' : 'Save /Quick-Reply Shortcut'}
+              </button>
+            </form>
+
+            <div className="space-y-2.5">
+              {quickReplies.map((q) => (
+                <div
+                  key={q.id}
+                  className="p-4 bg-white rounded-2xl border border-slate-200 flex items-start justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                        /{q.shortcut}
+                      </span>
+                      <span className="font-bold text-slate-900">{q.title}</span>
+                    </div>
+                    <p className="text-slate-600 mt-1">{q.body}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteQuickReply(q.id)}
+                    className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* TAB 2: CUSTOM LLM AI CHATBOT */}
       {sectionTab === 'ai-agent' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -805,7 +1336,7 @@ export default function AutomationsPage() {
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
                 <div>
                   <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
-                    Custom LLM Endpoint URL (HTTPS — SSRF Protected)
+                    Custom AI Endpoint URL (HTTPS required)
                   </label>
                   <input
                     type="url"
@@ -1417,7 +1948,7 @@ export default function AutomationsPage() {
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold"
                 >
                   {phones.length === 0 ? (
-                    <option value="">No connected WABA phone number</option>
+                    <option value="">No connected WhatsApp number</option>
                   ) : (
                     phones.map((p) => (
                       <option key={p.phoneNumberId} value={p.phoneNumberId}>
@@ -1465,6 +1996,228 @@ export default function AutomationsPage() {
                   className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-50"
                 >
                   {creatingConnector ? 'Creating...' : 'Create Webhook Connector'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Create Multi-Step Interactive Bot Flow */}
+      {showBotFlowModal && (
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto text-xs">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="text-base font-black text-slate-900">
+                Build Multi-Step Interactive Bot Flow
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowBotFlowModal(false)}
+                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateBotFlow} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold uppercase text-slate-700 mb-1">
+                    Flow Name <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={bfName}
+                    onChange={(e) => setBfName(e.target.value)}
+                    placeholder="e.g. Lead Qualification & Demo Flow"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold uppercase text-slate-700 mb-1">
+                    Trigger Keywords (comma-separated)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={bfKeywords}
+                    onChange={(e) => setBfKeywords(e.target.value)}
+                    placeholder="hi, hello, demo, menu"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-black uppercase text-slate-700">
+                    Conversation Steps ({bfSteps.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setBfSteps((prev) => [
+                        ...prev,
+                        {
+                          type: 'MESSAGE',
+                          body: 'Thanks for sharing!',
+                          buttonsCsv: '',
+                          captureFieldKey: '',
+                          paymentAmountInr: 999,
+                        },
+                      ])
+                    }
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-bold cursor-pointer"
+                  >
+                    + Add Step
+                  </button>
+                </div>
+
+                {bfSteps.map((st, idx) => (
+                  <div
+                    key={idx}
+                    className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-black text-slate-900">Step {idx + 1}</span>
+                      {bfSteps.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setBfSteps((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="text-rose-600 font-bold cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">Step Type</label>
+                        <select
+                          value={st.type}
+                          onChange={(e) =>
+                            setBfSteps((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, type: e.target.value as any } : item
+                              )
+                            )
+                          }
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold"
+                        >
+                          <option value="BUTTON_PROMPT">Interactive Reply Buttons (Wait for tap)</option>
+                          <option value="CAPTURE_ATTRIBUTE">Ask Question &amp; Save to Contact</option>
+                          <option value="MESSAGE">Send Text Message</option>
+                          <option value="RAZORPAY_LINK">Send In-Chat Payment Link (₹)</option>
+                          <option value="ASSIGN_AGENT">Hand Off to Live Agent</option>
+                        </select>
+                      </div>
+
+                      {(st.type === 'CAPTURE_ATTRIBUTE' || st.type === 'BUTTON_PROMPT') && (
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">
+                            Save Reply Into Contact Field
+                          </label>
+                          <input
+                            type="text"
+                            value={st.captureFieldKey}
+                            onChange={(e) =>
+                              setBfSteps((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, captureFieldKey: e.target.value } : item
+                                )
+                              )
+                            }
+                            placeholder="e.g. city or budget"
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono"
+                          />
+                        </div>
+                      )}
+
+                      {st.type === 'RAZORPAY_LINK' && (
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">
+                            Payment Amount (₹ INR)
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            value={st.paymentAmountInr}
+                            onChange={(e) =>
+                              setBfSteps((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx
+                                    ? { ...item, paymentAmountInr: Number(e.target.value) }
+                                    : item
+                                )
+                              )
+                            }
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {st.type === 'BUTTON_PROMPT' && (
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">
+                          Button Labels (up to 3, comma-separated)
+                        </label>
+                        <input
+                          type="text"
+                          value={st.buttonsCsv}
+                          onChange={(e) =>
+                            setBfSteps((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, buttonsCsv: e.target.value } : item
+                              )
+                            )
+                          }
+                          placeholder="Pricing, Book Demo, Support"
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"
+                        />
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">
+                        Prompt / Message Text
+                      </label>
+                      <input
+                        type="text"
+                        value={st.body}
+                        onChange={(e) =>
+                          setBfSteps((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, body: e.target.value } : item
+                            )
+                          )
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowBotFlowModal(false)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-700 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingBotFlow}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                >
+                  {creatingBotFlow ? 'Publishing...' : 'Publish Interactive Flow'}
                 </button>
               </div>
             </form>

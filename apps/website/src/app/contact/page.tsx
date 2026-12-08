@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { WhatsAppIcon } from '../../components/WhatsAppIcon';
-import { getApiBaseUrl } from '../../lib/api';
+import { getApiBaseUrl, resolveBotShieldPayload } from '../../lib/api';
 import {
   Mail,
   Phone,
@@ -47,9 +47,11 @@ export default function ContactPage() {
     setSubmitError(null);
 
     try {
+      const botPayload = await resolveBotShieldPayload('contact', formData.email);
       const topic = `${INQUIRY_LABELS[inquiryType]} (${formData.volume} msgs/mo)`;
       const res = await fetch(`${getApiBaseUrl()}/public/contact-inquiries`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: formData.name.trim(),
@@ -58,6 +60,7 @@ export default function ContactPage() {
           company: formData.company.trim(),
           topic,
           message: formData.message.trim(),
+          ...botPayload,
         }),
       });
 
@@ -230,13 +233,13 @@ export default function ContactPage() {
                 <span>Enterprise SLA Guarantee</span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                All client workloads run with transactional outbox guarantees, bank-grade token encryption, and dedicated Postgres row-level tenant security.
+                Every workspace runs with guaranteed zero-duplicate message delivery, bank-grade encryption, and strict per-business data isolation.
               </p>
               <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
                 <span className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400" /> 99.99% Core API Uptime
+                  <span className="w-2 h-2 rounded-full bg-emerald-400" /> 99.99% Platform Uptime
                 </span>
-                <span>Official Meta Cloud API v20.0</span>
+                <span>Official Meta WhatsApp Business</span>
               </div>
             </div>
           </div>
@@ -451,7 +454,7 @@ export default function ContactPage() {
             </div>
             <h4 className="text-sm font-black text-slate-900">How fast is onboarding?</h4>
             <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">
-              With Meta Embedded Signup, your WABA phone numbers can be approved and live in under 5 minutes without manual paperwork.
+              With Meta Embedded Signup, your WhatsApp Business numbers can be approved and live in under 5 minutes without manual paperwork.
             </p>
           </div>
 

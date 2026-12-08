@@ -19,6 +19,7 @@ import {
   Settings,
   ShieldCheck,
   PhoneCall,
+  GitBranch,
   X,
 } from 'lucide-react';
 
@@ -41,7 +42,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
   const [hasConnectedPhone, setHasConnectedPhone] = useState(false);
   const [connectedCount, setConnectedCount] = useState(0);
   const [phoneDisplay, setPhoneDisplay] = useState('No Active Number');
-  const [phoneTier, setPhoneTier] = useState('Connect Official WABA');
+  const [phoneTier, setPhoneTier] = useState('Connect WhatsApp Number');
   const [openConversations, setOpenConversations] = useState(0);
   const [activeCampaigns, setActiveCampaigns] = useState(0);
   const [planTier, setPlanTier] = useState<string>('');
@@ -50,8 +51,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
     try {
       const storedOrg = localStorage.getItem('convoza_org_name');
       if (storedOrg) setOrgName(storedOrg);
-      const token = localStorage.getItem('convoza_access_token');
-      if (!token) return;
+      const isSessionActive = localStorage.getItem('convoza_session_active') === '1';
+      if (!isSessionActive) return;
 
       Promise.allSettled([
         apiFetch<any[]>('/whatsapp/accounts'),
@@ -70,7 +71,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
           } else {
             setHasConnectedPhone(false);
             setPhoneDisplay('No Active Number');
-            setPhoneTier('Connect Official WABA');
+            setPhoneTier('Connect WhatsApp Number');
           }
         }
 
@@ -88,7 +89,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
         }
       });
     } catch {}
-  }, [pathname]);
+  }, []);
 
   const navSections: { title: string; dividerBefore?: boolean; items: NavItem[] }[] = [
     {
@@ -108,6 +109,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
           icon: Flame,
           badge: activeCampaigns > 0 ? `${activeCampaigns} Active` : undefined,
           badgeColor: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
+        },
+        {
+          name: 'Drip Sequences',
+          href: '/dashboard/sequences',
+          icon: GitBranch,
         },
         { name: 'Single Message', href: '/dashboard/messages', icon: Send },
         {
@@ -188,7 +194,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
                 <div className="flex items-center gap-1.5">
                   <span className="text-base font-extrabold tracking-tight text-white font-sans">CONVOZA</span>
                   <span className="text-[9px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded border border-emerald-500/30">
-                    Cloud API
+                    Official
                   </span>
                 </div>
                 <span className="block text-[10px] text-slate-400 font-medium tracking-wide truncate max-w-[140px]">
@@ -292,7 +298,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
           </Link>
 
           <div className="flex items-center justify-between px-1 text-[10px] text-slate-500">
-            <span>Cloud API v20.0 • Live</span>
+            <span>Official WhatsApp • Live</span>
             <span className="text-emerald-400/80 flex items-center gap-1 font-medium">
               <span
                 className={`w-1.5 h-1.5 rounded-full ${

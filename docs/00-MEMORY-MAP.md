@@ -1,42 +1,43 @@
 # Project Memory Map — CONVOZA
 
 - **Project Type:** `SAAS_APP` + `WEBSITE`
-- **Primary Stack:** NestJS 10 + Prisma + PostgreSQL + Socket.IO + Next.js 14 + Tailwind CSS
-- **Hosting Target:** Contabo Ubuntu VPS (`95.111.242.173` — **FROZEN during Meta App Review**; active dev on local branch `feat/wave2-and-seo`)
-- **Last Updated:** `2026-12-04`
+- **Primary Stack:** NestJS 10 + Prisma + PostgreSQL 16 + Redis 7.4 + Socket.IO + Next.js 14 + Tailwind CSS
+- **Hosting Target:** Contabo Ubuntu VPS (`95.111.242.173` — Meta App Review **APPROVED** on `2026-12-08` for `whatsapp_business_messaging` & `whatsapp_business_management` on App ID `4558736907726599`)
+- **Last Updated:** `2026-12-08`
 
 ## 1. Authoritative Directory Ownership
 | Directory | Owns | Strictly Forbidden Here |
 | :--- | :--- | :--- |
-| `packages/shared-types/` | Shared TS enums, DTO interfaces, Socket event contracts | Node `fs`/`crypto`, React DOM, Prisma client |
-| `packages/configuration/` | `META_CONFIG`, `AES-256-GCM` crypto, HMAC verifiers, `maskPhoneNumber`, `assertSafeExternalUrl`, `buildMetaMessagePayload` | UI components, DB queries |
+| `packages/shared-types/` | Shared TS enums (`ApiKeyScope`, `SecurityAuditAction`, `RetargetFilterType`, `InboxAssignmentMode`, `DripTriggerType`, `ChatbotFlowNode`), DTO interfaces, Socket contracts | Node `fs`/`crypto`, React DOM, Prisma client |
+| `packages/configuration/` | `META_CONFIG`, versioned `v1:` HKDF+`AES-256-GCM` crypto + legacy 3-part fallback, RFC 6238 TOTP 2FA, signed PoW challenges, DNS-resolving SSRF guard `assertSafeExternalUrlResolved`, `maskPhoneNumber`, `buildMetaMessagePayload` | UI components, DB queries |
 | `packages/validation/` | Template/phone/input validators | DB clients |
 | `packages/ui/` | Shared React brand icons & primitives | Server secrets |
-| `apps/api/` | NestJS REST v1 API, Socket.IO `/inbox` gateway, Prisma schema/seed, SpamShield, AI Agent, Calling, Connectors, Admin | Frontend JSX |
-| `workers/` | Outbox workers (`message-worker`, `campaign-worker`, `webhook-worker`) | HTTP controllers |
-| `apps/dashboard/` | Customer Multi-Tenant Workspace UI (`/dashboard/*`) | Direct DB access, unmasked raw secrets |
-| `apps/admin/` | Super Admin Control Plane UI (`/admin/*`) | Tenant-facing public routes |
-| `apps/website/` | Public Marketing Site, SEO Sitemap/Robots/JSON-LD, Free Tools (`/tools/*`), Comparisons (`/compare/*`), Integrations (`/integrations/*`) | Unindexed private app state |
+| `apps/api/` | NestJS REST v1 API, 8-Layer Security Fortress (`RedisSecurityService`, `BotShieldService`, `CsrfGuard`, `SecurityAuditService`), Socket.IO `/inbox` gateway, Prisma schema/seed, SpamShield, AI Agent, Calling, Connectors, Wave-3 Growth, Admin | Frontend JSX |
+| `workers/` | Outbox workers (`message-worker`, `campaign-worker` + `131049` retries + Drip Sequences, `webhook-worker`) | HTTP controllers |
+| `apps/dashboard/` | Customer Multi-Tenant Workspace UI (`/dashboard/*`, `HttpOnly` cookie session + `X-CSRF-Token`) | Direct DB access, `localStorage` JWTs |
+| `apps/admin/` | Super Admin Control Plane UI (`/admin/*`, `SameSite=Strict` `HttpOnly` cookie session) | Tenant-facing public routes, `localStorage` JWTs |
+| `apps/website/` | Public Marketing Site, `CookieConsentBanner`, SEO Sitemap/Robots/JSON-LD, Free Tools (`/tools/*`), Comparisons (`/compare/*`), Integrations (`/integrations/*`) | Unindexed private app state |
 
 ## 2. Critical Source-of-Truth Files
-- **Database Schema:** `apps/api/prisma/schema.prisma`
-- **Crypto, SSRF, Masking & Meta Payload Builder:** `packages/configuration/src/index.ts`
+- **Database Schema:** `apps/api/prisma/schema.prisma` (+ synced copy `infrastructure/database/schema.prisma`)
+- **Crypto, TOTP, PoW, DNS-SSRF, Masking & Meta Payload Builder:** `packages/configuration/src/index.ts`
+- **8-Layer Security Fortress:** `apps/api/src/common/security/redis-security.service.ts`, `bot-shield.service.ts`, `cookie-auth.util.ts`, `security-audit.service.ts`, `apps/api/src/common/guards/csrf.guard.ts`, `jwt-auth.guard.ts`
+- **Wave-3 Growth Engine (Drip, Retargeting, BotFlows, Routing, Quick-Replies, Razorpay Links, Segments):** `apps/api/src/modules/wave3-growth/wave3-growth.service.ts`
 - **Anti-Spam & Quality Circuit Breaker:** `apps/api/src/common/services/spam-shield.service.ts`
-- **Meta Webhooks (Messages, Statuses, Echoes, Calls, CTWA):** `apps/api/src/modules/webhooks/webhooks.service.ts`
-- **Role-Split Socket.IO Gateway:** `apps/api/src/modules/inbox/inbox.gateway.ts`
-- **Website SEO & Metadata Engine:** `apps/website/src/lib/seo.ts`
-- **Website ISO QR Encoder & Free Widget:** `apps/website/src/lib/qr-encoder.ts`, `apps/website/public/widget/convoza-whatsapp.js`
-- **Programmatic Growth Data Catalogs:** `apps/website/src/data/tools.ts` (4), `comparisons.ts` (8), `integrations.ts` (10)
-- **Automated Security & Unit Suites:** `tests/unit/security-and-validation.test.ts`, `tests/unit/wave2-security-and-modules.test.ts`
+- **Meta & Razorpay Webhooks:** `apps/api/src/modules/webhooks/webhooks.service.ts`
+- **Role-Split & Hardened Socket.IO Gateway:** `apps/api/src/modules/inbox/inbox.gateway.ts`
+- **Website SEO & Cookie Consent:** `apps/website/src/lib/seo.ts`, `apps/website/src/components/CookieConsentBanner.tsx`
+- **Automated Security & Red-Team Suites (`28/28` Green):** `tests/unit/security-and-validation.test.ts`, `tests/unit/wave2-security-and-modules.test.ts`, `tests/unit/security-fortress-redteam.test.ts`
 
 ## 3. Active Modules & Routes Index
-- **API Modules (`/api/v1/*`):** `auth`, `organizations`, `whatsapp` (+ profile, coexistence, QR/widget), `templates` (+ Meta Library, Carousel, LTO), `contacts`, `messages` (+ Interactive/Flows), `campaigns`, `inbox`, `calls` (WebRTC + Consent + SIP), `ai-agent` (Dual-Mode LLM + Knowledge Base), `connectors` (Shopify, Woo, Miracle ERP, IndiaMART, Razorpay), `analytics` (+ CTWA & CAPI), `billing`, `api-keys`, `webhooks`, `admin` (+ Live Meta `pricing_analytics` sync & Spam Shield).
-- **Dashboard Routes:** `/dashboard`, `/dashboard/inbox`, `/dashboard/campaigns`, `/dashboard/messages`, `/dashboard/templates`, `/dashboard/contacts`, `/dashboard/whatsapp`, `/dashboard/calls`, `/dashboard/analytics`, `/dashboard/automations`, `/dashboard/billing`, `/dashboard/settings`.
+- **API Modules (`/api/v1/*`):** `auth` (`HttpOnly` cookies, Refresh family theft revocation, Argon2id, TOTP 2FA, active sessions, security logs, forgot/reset password, Turnstile/PoW challenge), `organizations` (+ `requireTwoFactor`, `inboxAssignmentMode`, `businessHoursConfig`, `csatEnabled`), `whatsapp`, `templates`, `contacts` (+ `customFields` & `/contacts/segments`), `messages`, `campaigns` (+ `/campaigns/retarget` & `segmentId`), `sequences` (`/sequences`, `/sequences/:id/enroll`), `bot-flows` (`/bot-flows`), `inbox` (+ `/inbox/quick-replies` & `/inbox/payment-links`), `calls`, `ai-agent`, `connectors`, `analytics`, `billing`, `api-keys` (scoped + CIDR IP allowlist + per-key rate limits), `webhooks`, `admin`.
+- **Dashboard Routes:** `/dashboard`, `/dashboard/inbox`, `/dashboard/campaigns`, `/dashboard/sequences`, `/dashboard/messages`, `/dashboard/templates`, `/dashboard/contacts`, `/dashboard/whatsapp`, `/dashboard/calls`, `/dashboard/analytics`, `/dashboard/automations`, `/dashboard/billing`, `/dashboard/settings` (`?tab=security` for 2FA/Devices).
 - **Admin Routes:** `/admin`, `/admin/organizations`, `/admin/users`, `/admin/whatsapp`, `/admin/templates`, `/admin/billing`, `/admin/system`, `/admin/audit-logs`.
-- **Website Routes:** `/`, `/features`, `/pricing`, `/whatsapp-automation`, `/bulk-messaging`, `/shared-inbox`, `/templates`, `/api-docs`, `/about`, `/contact`, `/tools`, `/tools/[slug]`, `/compare`, `/compare/[slug]`, `/integrations`, `/integrations/[slug]`, `/sitemap.xml`, `/robots.txt`, `/llms.txt`.
+- **Website Routes:** `/`, `/features`, `/pricing`, `/whatsapp-automation`, `/bulk-messaging`, `/shared-inbox`, `/templates`, `/api-docs`, `/about`, `/contact`, `/privacy`, `/terms`, `/tools`, `/tools/[slug]`, `/compare`, `/compare/[slug]`, `/integrations`, `/integrations/[slug]`, `/sitemap.xml`, `/robots.txt`, `/llms.txt`.
 
 ## 4. Non-Negotiable Local Invariants
-1. Wallet & Meta billing calculations ALWAYS use integer `Paise` with atomic Prisma `$transaction`.
-2. `maskAgentPhones` masks phone numbers server-side in REST and via `org_<id>_masked` Socket.IO rooms—never frontend-only CSS hiding.
-3. Unverified trial orgs cap bulk dispatches at `100/day` until paid plan/GSTIN or Super Admin `isVerifiedSender = true`.
-4. All outbound user-configured URLs (Custom LLM, Voice-AI, Webhooks) pass `assertSafeExternalUrl()` SSRF validation.
+1. Zero JWTs in `localStorage`: Browser auth uses `HttpOnly`, `Secure` (prod), `SameSite=Lax`/`Strict` cookies + signed double-submit `X-CSRF-Token`.
+2. Wallet, Razorpay links & Meta billing calculations ALWAYS use integer `Paise` (`100 paise = ₹1.00`) with atomic Prisma `$transaction`.
+3. `maskAgentPhones` masks phone numbers server-side in REST and via `org_<id>_masked` Socket.IO rooms—never frontend-only CSS hiding.
+4. Unverified trial orgs cap bulk dispatches at `100/day` until paid plan/GSTIN or Super Admin `isVerifiedSender = true`.
+5. All outbound user-configured URLs pass `assertSafeExternalUrl()` / `assertSafeExternalUrlResolved()` DNS-rebinding-proof SSRF validation.

@@ -12,11 +12,11 @@ export const metadata: Metadata = buildPageMetadata({
   path: '/features',
   keywords: [
     'whatsapp business api features',
-    'official meta whatsapp cloud api v20',
+    'official meta whatsapp business platform',
     'meta embedded signup whatsapp',
     'whatsapp ctwa ad attribution',
     'whatsapp phone number masking',
-    'whatsapp business calling webrtc',
+    'whatsapp business voice calling',
   ],
 });
 

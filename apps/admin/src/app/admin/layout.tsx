@@ -15,38 +15,71 @@ export default function AdminLayout({
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [verifiedAdmin, setVerifiedAdmin] = useState<{ email: string; name: string } | null>(null);
+  const [sessionRetryError, setSessionRetryError] = useState<string | null>(null);
   const [dashboardUrl, setDashboardUrl] = useState('/dashboard');
   const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
     setDashboardUrl(getUserDashboardUrl());
 
-    if (pathname === '/admin/login') return;
-
-    const token = localStorage.getItem('convoza_admin_access_token');
-    if (!token) {
-      window.location.replace('/admin/login');
+    if (pathname === '/admin/login') {
+      setVerifiedAdmin(null);
+      setSessionRetryError(null);
       return;
     }
 
+    if (verifiedAdmin) {
+      return;
+    }
+
+    let cancelled = false;
     adminFetch('/auth/me')
       .then((me) => {
+        if (cancelled) return;
         if (!me?.isSuperAdmin) {
-          localStorage.removeItem('convoza_admin_access_token');
-          localStorage.removeItem('convoza_admin_refresh_token');
+          localStorage.removeItem('convoza_admin_session_active');
           localStorage.removeItem('convoza_admin_user');
           window.location.replace('/admin/login');
           return;
         }
+        localStorage.setItem('convoza_admin_session_active', '1');
+        setSessionRetryError(null);
         setVerifiedAdmin({ email: me.email, name: me.name });
       })
-      .catch(() => {
-        window.location.replace('/admin/login');
+      .catch((err: any) => {
+        if (cancelled) return;
+        const status = Number(err?.status || 0);
+        if (status === 401 || status === 403) {
+          window.location.replace('/admin/login');
+          return;
+        }
+        setSessionRetryError(err?.message || 'Unable to verify administrator session right now.');
       });
-  }, [pathname]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname, verifiedAdmin]);
 
   if (pathname === '/admin/login') {
     return <>{children}</>;
+  }
+
+  if (!verifiedAdmin && sessionRetryError) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center p-6 text-center gap-4">
+        <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 max-w-md">
+          {sessionRetryError}
+        </p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition-colors"
+        >
+          Retry Connection
+        </button>
+      </div>
+    );
   }
 
   if (!verifiedAdmin) {

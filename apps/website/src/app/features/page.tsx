@@ -207,8 +207,8 @@ function FeatureBox({
                 <div className="w-3 h-3 rounded-full bg-rose-500/80" />
                 <div className="w-3 h-3 rounded-full bg-amber-500/80" />
                 <div className="w-3 h-3 rounded-full bg-emerald-500/80" />
-                <span className="text-[11px] font-mono text-emerald-400/80 ml-2">
-                  convoza // {feature.category} // v20.0
+                <span className="text-[11px] font-semibold text-emerald-400/90 ml-2 capitalize">
+                  CONVOZA • {feature.category}
                 </span>
               </div>
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
@@ -275,7 +275,7 @@ function FeatureBox({
                   <div className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between text-[10.5px]">
                     <span className="text-emerald-300 flex items-center gap-1.5">
                       <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>Token-Bucket Rate Limiter Active</span>
+                      <span>Smart Anti-Ban Pacing Active</span>
                     </span>
                     <span className="text-slate-400 font-mono">0% Ban Risk</span>
                   </div>
@@ -443,26 +443,26 @@ function FeatureBox({
               )}
 
               {feature.previewType === 'security' && (
-                <div className="space-y-2.5 font-mono text-[10.5px]">
-                  <div className="p-3.5 rounded-2xl bg-slate-900 border border-slate-800 text-slate-300 space-y-1">
-                    <div><span className="text-emerald-400 font-bold">POST</span> /api/v1/messages/broadcast</div>
-                    <div className="text-slate-500">Authorization: Bearer jwt_tenant_sec</div>
-                    <div className="text-slate-500">TenantGuard: org_01a_isolated</div>
-                    <div className="text-slate-400 mt-2 font-mono text-[10px]">
-                      &#123; &quot;template&quot;: &quot;vip_promo&quot;, &quot;recipients&quot;: 10000 &#125;
+                <div className="space-y-2.5 font-sans text-[11px]">
+                  <div className="p-3.5 rounded-2xl bg-slate-900 border border-slate-800 text-slate-300 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-emerald-400 font-bold">Protected Workspace Dispatch</span>
+                      <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/30 font-semibold">Verified</span>
                     </div>
-                    <div className="pt-2 text-emerald-400 font-bold flex items-center gap-1.5 text-[10px]">
+                    <div className="text-slate-400">Workspace Access: Dedicated &amp; Isolated</div>
+                    <div className="text-slate-400">Broadcast Batch: VIP Promo • 10,000 opted-in contacts</div>
+                    <div className="pt-2 text-emerald-400 font-bold flex items-center gap-1.5 text-[10.5px]">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                      <span>HTTP 200 OK • 42ms response latency</span>
+                      <span>Verified Delivery • Instant Live Confirmation</span>
                     </div>
                   </div>
 
                   <div className="p-2.5 rounded-xl bg-emerald-950/80 border border-emerald-500/30 text-emerald-300 flex items-center justify-between">
                     <span className="flex items-center gap-1.5 font-sans">
                       <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>AES-256-GCM Token Encryption</span>
+                      <span>Protected Account Credentials</span>
                     </span>
-                    <span className="font-mono text-slate-300">SOC2 Certified</span>
+                    <span className="font-semibold text-slate-300">SOC2 Ready</span>
                   </div>
                 </div>
               )}
@@ -498,8 +498,8 @@ export default function FeaturesPage() {
       description:
         'Deliver marketing promotions, flash sale announcements, and event updates to tens of thousands of opted-in customers using official Meta-approved Cloud API templates.',
       highlights: [
-        { lead: 'PostgreSQL Outbox Queue', detail: '50 msg/sec dedicated worker throughput' },
-        { lead: 'Token-Bucket Rate Limiter', detail: 'Protects phone quality score and prevents throttling' },
+        { lead: 'High-Speed Reliable Queue', detail: '50 msg/sec dedicated broadcast delivery speed' },
+        { lead: 'Smart Anti-Ban Pacing', detail: 'Protects phone quality score and prevents throttling' },
         { lead: 'Dynamic Variable Tokens', detail: 'Personalize {{name}}, {{order_no}}, {{tracking_link}}' },
         { lead: 'Automated Opt-Out Engine', detail: 'Automatic STOP suppression honoring Meta policies' },
         { lead: 'Timezone-Smart Dispatch', detail: 'Scheduled delivery for peak customer engagement' },
@@ -514,9 +514,9 @@ export default function FeaturesPage() {
       icon: <Inbox className="w-4 h-4 text-emerald-600" />,
       title: '3-Column Collaborative Customer Care Workspace',
       description:
-        'Empower multiple customer support and sales agents to manage conversations on a single official WhatsApp number with zero conflicts and real-time Socket.IO live sync.',
+        'Empower multiple customer support and sales agents to manage conversations on a single official WhatsApp number with zero conflicts and instant live inbox sync.',
       highlights: [
-        { lead: 'Multi-Agent Live Sync', detail: 'Real-time WebSocket sync with zero collision locks' },
+        { lead: 'Multi-Agent Live Sync', detail: 'Instant real-time chat sync so agents never collide' },
         { lead: '24h Service Window Timer', detail: 'Countdown clock with automatic template fallback' },
         { lead: 'Smart Chat Routing', detail: 'Auto-distribute by department, skill, or availability' },
         { lead: 'Private Team Notes', detail: 'Internal @mentions hidden completely from customers' },
@@ -584,16 +584,16 @@ export default function FeaturesPage() {
       categoryLabel: 'Enterprise Security & APIs',
       badge: 'Bank-Grade Infrastructure',
       icon: <ShieldCheck className="w-4 h-4 text-indigo-600" />,
-      title: 'Tenant-Safe Relational Architecture & Developer REST APIs',
+      title: 'Bank-Grade Workspace Privacy & Enterprise Integrations',
       description:
-        'Engineered for maximum reliability and strict data governance. Fully compliant with official Meta Business Solution Provider policies and SOC2/ISO standards.',
+        'Built for maximum reliability and strict data privacy. Fully aligned with official Meta Business policies and enterprise security standards.',
       highlights: [
-        { lead: 'TenantGuard Data Isolation', detail: 'Strict logical schema separation across organizations' },
-        { lead: 'Hardware AES-256-GCM', detail: 'Military-grade encryption for access tokens and credentials' },
-        { lead: 'OpenAPI REST v1 Endpoints', detail: 'Interactive Swagger documentation ready at /api/docs' },
-        { lead: 'HMAC Webhook Signatures', detail: 'Cryptographically verified real-time event callbacks' },
-        { lead: 'Transactional Skip-Locked', detail: 'PostgreSQL FOR UPDATE SKIP LOCKED prevents duplicate sends' },
-        { lead: '1,000 Concurrent VUs Tested', detail: 'Formally benchmarked with sub-500ms P95 latency' },
+        { lead: 'Dedicated Workspace Isolation', detail: 'Strict per-business data separation across accounts' },
+        { lead: 'Bank-Grade Data Protection', detail: 'Strong encryption protecting account keys and credentials' },
+        { lead: 'Developer REST Integrations', detail: 'Interactive documentation ready at /api-docs' },
+        { lead: 'Verified Delivery Security', detail: 'Tamper-proof real-time message status verification' },
+        { lead: 'Zero Duplicate Sends', detail: 'Guaranteed single delivery even during peak traffic' },
+        { lead: 'Peak-Traffic Tested', detail: 'Proven high-volume reliability during major flash sales' },
       ],
       previewType: 'security',
     },
@@ -606,7 +606,7 @@ export default function FeaturesPage() {
 
   const comparisonRows = [
     {
-      feature: 'Official Meta WhatsApp Cloud API v20.0',
+      feature: 'Official Meta WhatsApp Business Platform',
       convoza: true,
       legacyBsp: true,
       scrapers: false,
@@ -631,7 +631,7 @@ export default function FeaturesPage() {
       convoza: true,
       legacyBsp: true,
       scrapers: false,
-      note: 'Real-time WebSocket sync with private internal notes'
+      note: 'Instant live sync across agents with private internal notes'
     },
     {
       feature: 'Strict 24-Hour Service Window Countdown',
@@ -641,11 +641,11 @@ export default function FeaturesPage() {
       note: 'Prevents policy violations with template fallback'
     },
     {
-      feature: 'High-Throughput Outbox (50+ msg/sec)',
+      feature: 'High-Speed Bulk Broadcasts (50+ msg/sec)',
       convoza: true,
       legacyBsp: false,
       scrapers: false,
-      note: 'PostgreSQL SKIP LOCKED transactional queues'
+      note: 'Guaranteed single delivery with zero duplicate sends'
     },
     {
       feature: 'Automated COD & Address Verification',
@@ -662,11 +662,11 @@ export default function FeaturesPage() {
       note: 'Protects proprietary customer phone numbers'
     },
     {
-      feature: 'AES-256-GCM Credential Encryption',
+      feature: 'Bank-Grade Account Security',
       convoza: true,
       legacyBsp: false,
       scrapers: false,
-      note: 'Hardware-grade cryptographic token security'
+      note: 'Strong encryption protecting every workspace credential'
     },
     {
       feature: 'Interactive OpenAPI / Swagger Documentation',
@@ -715,7 +715,7 @@ export default function FeaturesPage() {
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <span>Complete Feature Suite</span>
             <span className="text-emerald-500/50">•</span>
-            <span className="text-emerald-400 font-normal">Official Meta Cloud API v20.0</span>
+            <span className="text-emerald-400 font-normal">Official Meta WhatsApp</span>
           </div>
 
           {/* Distinctive Headline */}
@@ -757,7 +757,7 @@ export default function FeaturesPage() {
             </div>
             <div>
               <div className="text-2xl sm:text-3xl font-black text-emerald-400">50 msg/s</div>
-              <div className="text-xs sm:text-sm text-slate-400 mt-1">Outbox Worker Speed</div>
+              <div className="text-xs sm:text-sm text-slate-400 mt-1">Broadcast Delivery Speed</div>
             </div>
             <div>
               <div className="text-2xl sm:text-3xl font-black text-emerald-400">0%</div>

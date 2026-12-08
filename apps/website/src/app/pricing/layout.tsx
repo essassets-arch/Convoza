@@ -34,7 +34,7 @@ const PRICING_FAQS = [
   },
   {
     q: 'What is the difference between CONVOZA platform allowance and Meta conversation fees?',
-    a: 'CONVOZA charges a software subscription for the team workspace, outbox dispatch queue, automated flow engine, and shared inbox. Meta charges a small per-conversation fee (categorized as Marketing, Utility, Authentication, or Service) for 24-hour message windows. CONVOZA never marks up Meta fees.',
+    a: 'CONVOZA charges a software subscription for the team workspace, high-speed broadcast engine, automated flow engine, and shared inbox. Meta charges a small per-conversation fee (categorized as Marketing, Utility, Authentication, or Service) for 24-hour message windows. CONVOZA never marks up Meta fees.',
   },
   {
     q: 'What happens if my business exceeds the monthly campaign allowance?',

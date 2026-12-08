@@ -37,6 +37,23 @@ services:
     networks:
       - convoza_net
 
+  # Redis 7.4 Distributed Rate-Limit, Penalty-Box & Anti-Replay Store (Internal Only — Unexposed)
+  redis:
+    image: redis:7.4-alpine
+    container_name: convoza-redis
+    restart: always
+    mem_limit: 320m
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis_prod_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - convoza_net
+
   # NestJS Core API & Socket.IO Server
   api:
     build:
@@ -49,13 +66,20 @@ services:
       NODE_ENV: production
       PORT: 4000
       DATABASE_URL: "postgresql://${DB_USER:-convoza_user}:${DB_PASSWORD:-convoza_secure_password_2026}@postgres:5432/${DB_NAME:-convoza_db}?schema=public&connection_limit=20"
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-2}
       JWT_SECRET: ${JWT_SECRET}
       REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET}
+      CSRF_SECRET: ${CSRF_SECRET:-}
       CREDENTIALS_ENCRYPTION_KEY: ${CREDENTIALS_ENCRYPTION_KEY}
+      CREDENTIALS_ENCRYPTION_KEY_PREVIOUS: ${CREDENTIALS_ENCRYPTION_KEY_PREVIOUS:-}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      TURNSTILE_ALLOWED_HOSTNAMES: ${TURNSTILE_ALLOWED_HOSTNAMES:-convoza.emperorsmartsolutions.com,localhost}
       META_GRAPH_API_VERSION: ${META_GRAPH_API_VERSION:-v20.0}
       META_APP_ID: ${META_APP_ID:-4558736907726599}
       META_APP_SECRET: ${META_APP_SECRET:-}
-      META_CONFIG_ID: ${META_CONFIG_ID:-}
+      META_CONFIG_ID: ${META_CONFIG_ID:-1814167309810107}
       META_HOSTED_ES_URL: ${META_HOSTED_ES_URL:-}
       META_WEBHOOK_VERIFY_TOKEN: ${META_WEBHOOK_VERIFY_TOKEN:-convoza_meta_verify_token_secure_2026}
       DASHBOARD_URL: ${DASHBOARD_URL:-https://convoza.emperorsmartsolutions.com}
@@ -65,6 +89,8 @@ services:
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     networks:
       - convoza_net
@@ -163,6 +189,8 @@ services:
 
 volumes:
   postgres_prod_data:
+    driver: local
+  redis_prod_data:
     driver: local
 
 networks:

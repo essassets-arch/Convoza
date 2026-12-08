@@ -34,6 +34,11 @@ export class CreateCampaignDto {
   @IsArray()
   tagIds?: string[];
 
+  @ApiPropertyOptional({ description: 'Saved Smart Segment ID' })
+  @IsOptional()
+  @IsString()
+  segmentId?: string;
+
   @ApiPropertyOptional({
     description: 'Dynamic variable mappings (e.g. { "1": "name", "2": "customFields.code" })',
   })

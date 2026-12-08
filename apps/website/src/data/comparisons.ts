@@ -31,7 +31,7 @@ export const COMPETITOR_COMPARISONS: CompetitorComparison[] = [
     tagline: 'Switch from Wati 20% message markups & extra chatbot fees to ₹0.00 markup Cloud API.',
     seoTitle: 'Best Wati Alternative in India (2026) — ₹0 Markup | CONVOZA',
     seoDescription:
-      'Compare CONVOZA vs Wati pricing, per-message markups, AI chatbot limits, WebRTC calling, and agent seats. Save ₹1.8L+/year with 0% Meta markup.',
+      'Compare CONVOZA vs Wati pricing, per-message markups, AI chatbot limits, WhatsApp voice calling, and agent seats. Save ₹1.8L+/year with 0% Meta markup.',
     keywords: [
       'wati alternative',
       'wati vs convoza',
@@ -43,7 +43,7 @@ export const COMPETITOR_COMPARISONS: CompetitorComparison[] = [
     competitorMarkupNote: '~15%–20% per-message markup + paid AI session add-ons',
     annualSavingsEstimateInr: '₹1,85,000+/year at 50k msgs/mo',
     summaryVerdict:
-      'Wati charges both a monthly subscription and a ~20% markup on Meta conversation rates, plus separate add-on fees for AI chatbot resolutions. CONVOZA delivers Official Meta Cloud API v20.0 with ₹0.00 markup, Dual-Mode Custom LLM AI, WebRTC Voice Calling, and server-side phone masking included.',
+      'Wati charges both a monthly subscription and a ~20% markup on Meta conversation rates, plus separate add-on fees for AI chatbot resolutions. CONVOZA delivers the Official Meta WhatsApp Business Platform with ₹0.00 markup, Custom AI Assistant, Built-In Voice Calling, and automatic phone masking included.',
     painPointsSolved: [
       {
         title: 'Eliminate 20% Per-Message Markups Instantly',
@@ -56,7 +56,7 @@ export const COMPETITOR_COMPARISONS: CompetitorComparison[] = [
           'Instead of paying per AI resolution, connect your own OpenAI-compatible or Custom Webhook LLM or use CONVOZA Knowledge Base autopilot inside the 24h free window.',
       },
       {
-        title: 'Built-In WhatsApp WebRTC Voice Calling & Miracle ERP Sync',
+        title: 'Built-In WhatsApp Voice Calling & Miracle ERP Sync',
         detail:
           'Answer inbound WhatsApp voice calls in your browser and trigger automated GST invoices from Miracle ERP, Tally, Shopify, and IndiaMART.',
       },
@@ -65,19 +65,19 @@ export const COMPETITOR_COMPARISONS: CompetitorComparison[] = [
       { feature: 'Markup on Official Meta Rates', convoza: '₹0.00 (0% Markup)', competitor: '~15%–20% Markup' },
       { feature: 'Starting Plan Price (India)', convoza: '₹1,999/month', competitor: '₹2,499/month + add-ons' },
       { feature: 'Custom LLM / BYOK AI Chatbot', convoza: 'Included (OpenAI & Signed Webhook)', competitor: 'Paid per-ticket add-on' },
-      { feature: 'WhatsApp Business Voice Calling', convoza: 'Built-in WebRTC Softphone + SIP', competitor: 'Enterprise / Limited' },
-      { feature: 'Agent Phone Number Masking', convoza: 'Server-Side REST + Socket Masking', competitor: 'Higher tiers only' },
-      { feature: 'WhatsApp App Coexistence Mode', convoza: 'Supported (v20+ SMB Sync)', competitor: 'Limited availability' },
+      { feature: 'WhatsApp Business Voice Calling', convoza: 'Built-in Browser Calling + Phone Bridge', competitor: 'Enterprise / Limited' },
+      { feature: 'Agent Phone Number Masking', convoza: 'Automatic Server-Side Masking', competitor: 'Higher tiers only' },
+      { feature: 'WhatsApp App Coexistence Mode', convoza: 'Supported (Keep Your Mobile App)', competitor: 'Limited availability' },
       { feature: 'Miracle ERP & IndiaMART Native Sync', convoza: '1-Click Webhook Connectors', competitor: 'Requires paid Zapier/Make' },
     ],
     faqs: [
       {
         q: 'Can I migrate my existing Wati WhatsApp number to CONVOZA without losing my number?',
-        a: 'Yes! Disable Two-Step Verification (2FA PIN) inside Wati, launch CONVOZA Meta Embedded Signup, and migrate your existing WABA phone number in under 5 minutes with zero number change.',
+        a: 'Yes! Disable Two-Step Verification (2FA PIN) inside Wati, launch CONVOZA Meta Embedded Signup, and migrate your existing WhatsApp Business number in under 5 minutes with zero number change.',
       },
       {
         q: 'Will my approved WhatsApp message templates carry over from Wati?',
-        a: 'Approved templates stored on your WABA sync automatically in 1 click via CONVOZA Template Studio ("Sync from Meta"), plus you get instant access to Meta’s Pre-Approved Template Library.',
+        a: 'Approved templates stored on your WhatsApp Business Account sync automatically in 1 click via CONVOZA Template Studio ("Sync from Meta"), plus you get instant access to Meta’s Pre-Approved Template Library.',
       },
       {
         q: 'How much do D2C brands save switching from Wati to CONVOZA?',
@@ -91,7 +91,7 @@ export const COMPETITOR_COMPARISONS: CompetitorComparison[] = [
     tagline: 'Upgrade from basic broadcast tools to enterprise Shared Inbox, Custom LLM AI & ₹0 markup.',
     seoTitle: 'Best AiSensy Alternative in India (2026) — Zero Markup | CONVOZA',
     seoDescription:
-      'Compare CONVOZA vs AiSensy on Meta message markups, multi-agent inbox speed, Custom LLM chatbot, WebRTC voice calling, and CTWA ad attribution.',
+      'Compare CONVOZA vs AiSensy on Meta message markups, multi-agent inbox speed, Custom AI chatbot, WhatsApp voice calling, and CTWA ad attribution.',
     keywords: [
       'aisensy alternative',
       'aisensy vs convoza',
@@ -110,20 +110,20 @@ export const COMPETITOR_COMPARISONS: CompetitorComparison[] = [
           'Every CONVOZA plan includes rule-based keyword flows, Knowledge Base AI, and 1-click Store/ERP connectors out of the box.',
       },
       {
-        title: 'True 3-Column Real-Time Socket.IO Team Inbox',
+        title: 'True 3-Column Real-Time Shared Team Inbox',
         detail:
-          'Built for serious support and sales teams with internal private notes, RBAC phone masking, and sub-second WebSocket sync.',
+          'Built for serious support and sales teams with internal private notes, role-based phone masking, and instant live sync.',
       },
       {
         title: 'Anti-Spam Quality Circuit-Breaker Protects Your Number',
         detail:
-          'Automatic campaign pause if Meta downgrades quality rating or failure rates spike above 15%, protecting your WABA from bans.',
+          'Automatic campaign pause if Meta downgrades quality rating or failure rates spike above 15%, protecting your WhatsApp Business Account from bans.',
       },
     ],
     matrixRows: [
       { feature: 'Per-Message Markup Over Meta', convoza: '₹0.00 (Direct Meta / 0% Pass-Through)', competitor: 'Markup on Marketing & Utility' },
       { feature: 'Automation & AI Chatbot Flows', convoza: 'Included in All Plans', competitor: 'Paid Flow Builder Add-On' },
-      { feature: 'WhatsApp Voice Calling (WebRTC)', convoza: 'Included in Shared Inbox', competitor: 'Not Built-In' },
+      { feature: 'WhatsApp Business Voice Calling', convoza: 'Included in Shared Inbox', competitor: 'Not Built-In' },
       { feature: 'Agent Phone Masking (DPDP)', convoza: 'Server-Side Enforced', competitor: 'Enterprise Add-On' },
       { feature: 'CTWA Conversions API (CAPI)', convoza: '1-Click Purchase / Lead Dispatch', competitor: 'Limited' },
     ],
@@ -150,7 +150,7 @@ export const COMPETITOR_COMPARISONS: CompetitorComparison[] = [
     competitorMarkupNote: 'Category markups on Marketing/Utility + enterprise gating for advanced AI',
     annualSavingsEstimateInr: '₹1,45,000+/year',
     summaryVerdict:
-      'While Interakt focuses primarily on basic D2C notifications, CONVOZA powers both high-converting D2C (Shopify/WooCommerce Abandoned Cart + 1-tap COD confirmation) and Indian B2B SMEs (Miracle ERP GST invoices, IndiaMART leads, and WebRTC calling) with ₹0.00 message markup.',
+      'While Interakt focuses primarily on basic D2C notifications, CONVOZA powers both high-converting D2C (Shopify/WooCommerce Abandoned Cart + 1-tap COD confirmation) and Indian B2B SMEs (Miracle ERP GST invoices, IndiaMART leads, and WhatsApp voice calling) with ₹0.00 message markup.',
     painPointsSolved: [
       {
         title: '1-Tap Interactive COD Order Confirmation to Slash RTO',
@@ -173,7 +173,7 @@ export const COMPETITOR_COMPARISONS: CompetitorComparison[] = [
       { feature: '1-Tap COD Confirmation Tagging', convoza: 'Built-In Automated Tagging', competitor: 'Supported' },
       { feature: 'Miracle ERP & Tally GST Sync', convoza: 'Native Connector', competitor: 'Not Native' },
       { feature: 'Custom LLM Endpoint (BYOK)', convoza: 'Included', competitor: 'Locked to proprietary bot' },
-      { feature: 'In-Browser WebRTC Voice Desk', convoza: 'Included', competitor: 'Not Included' },
+      { feature: 'In-Browser WhatsApp Voice Desk', convoza: 'Included', competitor: 'Not Included' },
     ],
     faqs: [
       {
@@ -182,7 +182,7 @@ export const COMPETITOR_COMPARISONS: CompetitorComparison[] = [
       },
       {
         q: 'Can I keep using my mobile WhatsApp Business App when switching from Interakt?',
-        a: 'Yes—CONVOZA supports Meta Embedded Signup v20+ Coexistence mode so eligible numbers can keep the mobile WhatsApp Business App active while syncing via Cloud API.',
+        a: 'Yes—CONVOZA supports official Meta Coexistence mode so eligible numbers can keep the mobile WhatsApp Business App active while syncing with your CONVOZA workspace.',
       },
     ],
   },
@@ -192,13 +192,13 @@ export const COMPETITOR_COMPARISONS: CompetitorComparison[] = [
     tagline: 'Enterprise multi-agent WhatsApp CRM & Custom LLM AI without per-seat price bloat.',
     seoTitle: 'Best Gallabox Alternative (2026) — Zero Markup & Custom AI | CONVOZA',
     seoDescription:
-      'Compare CONVOZA vs Gallabox for Indian & UAE sales teams: ₹0 Meta markup, generous team seats, Custom LLM AI, and WebRTC WhatsApp voice calling.',
+      'Compare CONVOZA vs Gallabox for Indian & UAE sales teams: ₹0 Meta markup, generous team seats, Custom AI assistant, and WhatsApp Business voice calling.',
     keywords: ['gallabox alternative', 'gallabox vs convoza', 'multi agent whatsapp inbox india'],
     competitorBasePriceInr: '₹5,999+/mo (6 users) + conversation markups',
     competitorMarkupNote: 'Higher base seat bundles + per-message markup',
     annualSavingsEstimateInr: '₹1,60,000+/year',
     summaryVerdict:
-      'Gallabox requires steep multi-seat base plans and still marks up Meta conversation costs. CONVOZA starts at ₹1,999/month with ₹0.00 Meta markup, server-side agent phone masking, and WebRTC voice calling.',
+      'Gallabox requires steep multi-seat base plans and still marks up Meta conversation costs. CONVOZA starts at ₹1,999/month with ₹0.00 Meta markup, automatic agent phone masking, and WhatsApp voice calling.',
     painPointsSolved: [
       {
         title: 'Lower Base Subscription + ₹0.00 Message Markup',
@@ -206,7 +206,7 @@ export const COMPETITOR_COMPARISONS: CompetitorComparison[] = [
       },
       {
         title: 'Strict Server-Side Phone Number Masking for Sales Reps',
-        detail: 'Prevent lead leakage: AGENT and VIEWER roles see +91 •••• ••1080 across REST APIs, WebSockets, and blocked CSV exports.',
+        detail: 'Prevent lead leakage: agent and viewer roles see +91 •••• ••1080 across live chats, workspace screens, and blocked CSV exports.',
       },
       {
         title: 'Instant Pre-Approved Meta Template Library',
@@ -216,13 +216,13 @@ export const COMPETITOR_COMPARISONS: CompetitorComparison[] = [
     matrixRows: [
       { feature: 'Entry Subscription Price', convoza: '₹1,999/month', competitor: '₹5,999+/month' },
       { feature: 'Meta Message Markup', convoza: '₹0.00 (0%)', competitor: 'Markup applied' },
-      { feature: 'Server-Side Phone Masking', convoza: 'Included (REST + Socket.IO)', competitor: 'Scale/Pro plans only' },
-      { feature: 'WebRTC Voice Softphone', convoza: 'Included', competitor: 'Limited' },
+      { feature: 'Automatic Phone Masking', convoza: 'Included (Always-On Protection)', competitor: 'Scale/Pro plans only' },
+      { feature: 'In-Browser Voice Calling', convoza: 'Included', competitor: 'Limited' },
     ],
     faqs: [
       {
         q: 'How does CONVOZA protect our lead database when 15+ sales agents use the inbox?',
-        a: 'Enable "Mask Customer Phone Numbers" in Workspace Settings. Our NestJS API and Socket.IO gateway mask digits server-side (+91 •••• ••1080) and block CSV exports for AGENT and VIEWER roles.',
+        a: 'Enable "Mask Customer Phone Numbers" in Workspace Settings. CONVOZA automatically hides customer phone digits (+91 •••• ••1080) across live chats and blocks CSV exports for agent and viewer roles.',
       },
       {
         q: 'Does CONVOZA support LeadSquared, Zoho, and IndiaMART leads?',
@@ -233,7 +233,7 @@ export const COMPETITOR_COMPARISONS: CompetitorComparison[] = [
   {
     slug: 'doubletick-alternative',
     competitorName: 'DoubleTick',
-    tagline: 'Replace rigid annual lock-ins with transparent monthly/annual billing & WebRTC calling.',
+    tagline: 'Replace rigid annual lock-ins with transparent monthly/annual billing & WhatsApp voice calling.',
     seoTitle: 'Best DoubleTick Alternative (2026) — Flexible Plans & ₹0 Markup | CONVOZA',
     seoDescription:
       'Compare CONVOZA vs DoubleTick: no mandatory annual lock-in, ₹0 Meta message markup, Custom LLM AI chatbot, and desktop/mobile Shared Inbox.',
@@ -249,12 +249,12 @@ export const COMPETITOR_COMPARISONS: CompetitorComparison[] = [
         detail: 'Start monthly at ₹1,999/mo or choose annual billing only when you want extra savings.',
       },
       {
-        title: 'High-Throughput Campaign Outbox with Auto-Refund on Failure',
+        title: 'High-Speed Bulk Campaigns with Auto-Refund on Failure',
         detail: 'Failed Meta deliveries automatically refund your CONVOZA Prepaid INR Wallet down to the exact paisa.',
       },
       {
         title: 'Desktop + Mobile Responsive Inbox + Voice Calls',
-        detail: 'Give field and inside-sales reps fast mobile web access plus browser WebRTC voice calling.',
+        detail: 'Give field and inside-sales reps fast mobile web access plus in-browser WhatsApp voice calling.',
       },
     ],
     matrixRows: [
@@ -298,7 +298,7 @@ export const COMPETITOR_COMPARISONS: CompetitorComparison[] = [
       },
       {
         title: '2-Minute Self-Serve Onboarding',
-        detail: 'No weeks-long enterprise sales cycles—connect your WABA live in 120 seconds.',
+        detail: 'No weeks-long enterprise sales cycles—connect your WhatsApp Business number live in 120 seconds.',
       },
     ],
     matrixRows: [
@@ -314,7 +314,7 @@ export const COMPETITOR_COMPARISONS: CompetitorComparison[] = [
       },
       {
         q: 'Can our engineering team send Authentication OTPs via REST API?',
-        a: 'Yes! Generate a scoped cvz_live_... API key in Settings and call POST /api/v1/messages/send with sub-200ms dispatch to Meta Graph API v20.0.',
+        a: 'Yes! Generate a scoped cvz_live_... API key in Settings and call POST /api/v1/messages/send with instant delivery over the official Meta WhatsApp Business Platform.',
       },
     ],
   },
@@ -324,13 +324,13 @@ export const COMPETITOR_COMPARISONS: CompetitorComparison[] = [
     tagline: 'Enterprise WhatsApp automation, Custom LLM AI & Voice Calling at 75% lower INR cost.',
     seoTitle: 'Best Respond.io Alternative in India & UAE (2026) | CONVOZA',
     seoDescription:
-      'Compare CONVOZA vs Respond.io: save 70%–80% on USD seat & MAC pricing with flat INR plans, Custom LLM AI, WebRTC WhatsApp calling, and GST billing.',
+      'Compare CONVOZA vs Respond.io: save 70%–80% on USD seat & MAC pricing with flat INR plans, Custom AI assistant, WhatsApp voice calling, and GST billing.',
     keywords: ['respond.io alternative', 'respond io pricing india', 'respond.io vs convoza'],
     competitorBasePriceInr: '$99 – $349+/mo (₹8,400 – ₹29,500+/mo) + MAC overages',
     competitorMarkupNote: 'Monthly Active Contact (MAC) overage tiers billed in USD',
     annualSavingsEstimateInr: '₹2,10,000+/year',
     summaryVerdict:
-      'Respond.io bills in USD and penalizes fast-growing brands with Monthly Active Contact (MAC) overage charges. CONVOZA provides transparent INR GST billing, generous contact allowances, WebRTC WhatsApp Calling, and Custom LLM BYOK at a fraction of the cost.',
+      'Respond.io bills in USD and penalizes fast-growing brands with Monthly Active Contact (MAC) overage charges. CONVOZA provides transparent INR GST billing, generous contact allowances, WhatsApp Business Voice Calling, and Custom AI BYOK at a fraction of the cost.',
     painPointsSolved: [
       {
         title: 'No Punitive Monthly Active Contact (MAC) USD Overages',
@@ -370,15 +370,15 @@ export const COMPETITOR_COMPARISONS: CompetitorComparison[] = [
     seoDescription:
       'Compare CONVOZA vs SleekFlow on WhatsApp Cloud API pricing, Carousel & LTO templates, Custom LLM AI, and Shopify/ERP automation.',
     keywords: ['sleekflow alternative', 'sleekflow vs convoza', 'whatsapp omnichannel crm alternative'],
-    competitorBasePriceInr: '$149 – $399+/mo (₹12,500 – ₹33,500+/mo) + WABA hosting fee',
-    competitorMarkupNote: 'Per-number WABA hosting fees ($15/number/mo) + USD subscription',
+    competitorBasePriceInr: '$149 – $399+/mo (₹12,500 – ₹33,500+/mo) + number hosting fee',
+    competitorMarkupNote: 'Per-number WhatsApp hosting fees ($15/number/mo) + USD subscription',
     annualSavingsEstimateInr: '₹2,25,000+/year',
     summaryVerdict:
       'SleekFlow charges steep USD subscriptions plus extra monthly hosting fees for every connected WhatsApp number. CONVOZA charges ₹0 per-number hosting fee inside your plan quota and ₹0.00 Meta message markup.',
     painPointsSolved: [
       {
-        title: 'Zero $15/Month Per-Number WABA Hosting Surcharge',
-        detail: 'Connect official WABA numbers inside your plan allowance without per-number hosting taxes.',
+        title: 'Zero $15/Month Per-Number Hosting Surcharge',
+        detail: 'Connect official WhatsApp Business numbers inside your plan allowance without per-number hosting taxes.',
       },
       {
         title: 'Rich Carousel, Limited-Time Offer & Interactive Flows',
@@ -391,14 +391,14 @@ export const COMPETITOR_COMPARISONS: CompetitorComparison[] = [
     ],
     matrixRows: [
       { feature: 'Subscription Pricing', convoza: 'From ₹1,999/mo', competitor: 'From $149+/mo' },
-      { feature: 'Extra Per-Number WABA Hosting Fee', convoza: '₹0', competitor: '$15/number/month' },
+      { feature: 'Extra Per-Number Hosting Fee', convoza: '₹0', competitor: '$15/number/month' },
       { feature: 'Carousel & LTO Template Studio', convoza: 'Included', competitor: 'Pro/Premium tiers' },
       { feature: 'Custom LLM BYOK Adapter', convoza: 'Included', competitor: 'Proprietary credits' },
     ],
     faqs: [
       {
         q: 'Does CONVOZA charge an extra monthly hosting fee per WhatsApp phone number?',
-        a: 'No. Every CONVOZA plan includes WABA number slots (up to 10+ on Enterprise) with zero per-number hosting fees.',
+        a: 'No. Every CONVOZA plan includes WhatsApp Business number slots (up to 10+ on Enterprise) with zero per-number hosting fees.',
       },
       {
         q: 'Does CONVOZA support Multi-Card Carousel and Limited-Time Offer templates?',

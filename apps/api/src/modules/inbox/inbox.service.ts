@@ -510,7 +510,61 @@ export class InboxService {
     const updated = await this.prisma.conversation.update({
       where: { id: conversationId },
       data: { status: dto.status },
+      include: { contact: true },
     });
+
+    // If conversation was resolved and workspace has CSAT enabled (within active 24h window), dispatch 1-tap CSAT buttons
+    if (dto.status === ConversationStatus.RESOLVED) {
+      const org = await this.prisma.organization.findUnique({
+        where: { id: organizationId },
+        select: { csatEnabled: true, csatPromptText: true },
+      });
+      const windowOpen =
+        updated.customerWindowExpiresAt && updated.customerWindowExpiresAt > new Date();
+      if (org?.csatEnabled && windowOpen) {
+        const promptText =
+          org.csatPromptText ||
+          'Your support chat has been marked resolved. How would you rate our support today?';
+        const interactive = {
+          kind: 'REPLY_BUTTONS',
+          bodyText: promptText,
+          buttons: [
+            { id: 'csat_score_5', title: 'Great (5/5)' },
+            { id: 'csat_score_3', title: 'Okay (3/5)' },
+            { id: 'csat_score_1', title: 'Poor (1/5)' },
+          ],
+        };
+        const csatMsg = await this.prisma.message.create({
+          data: {
+            organizationId,
+            phoneNumberId: updated.phoneNumberId,
+            contactId: updated.contactId,
+            conversationId: updated.id,
+            direction: MessageDirection.OUTBOUND,
+            type: MessageType.INTERACTIVE,
+            status: MessageStatus.QUEUED,
+            body: promptText,
+            templateParameters: { interactive } as any,
+          },
+        });
+        await this.prisma.outboxEvent.create({
+          data: {
+            organizationId,
+            type: JobType.SEND_INDIVIDUAL_MESSAGE,
+            status: JobStatus.PENDING,
+            payload: {
+              messageId: csatMsg.id,
+              organizationId,
+              phoneNumberId: updated.phoneNumberId,
+              recipientPhone: updated.contact.phone,
+              type: MessageType.INTERACTIVE,
+              body: promptText,
+              interactive,
+            },
+          },
+        });
+      }
+    }
 
     this.gateway.broadcastConversationUpdate(organizationId, updated);
     return updated;

@@ -13,10 +13,12 @@
     "@convoza/shared-types": "*",
     "@convoza/ui": "*",
     "@convoza/validation": "*",
+    "@types/qrcode": "^1.5.6",
     "axios": "^1.7.2",
     "clsx": "^2.1.1",
     "lucide-react": "^0.378.0",
     "next": "^14.2.3",
+    "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "recharts": "^2.12.7",
@@ -33,4 +35,3 @@
     "typescript": "^5.4.5"
   }
 }
-

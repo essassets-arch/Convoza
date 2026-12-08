@@ -1,5 +1,35 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
+import {
+  IsArray,
+  IsEmail,
+  IsInt,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+  MinLength,
+  ValidateNested,
+} from 'class-validator';
+import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+
+export class PowSolutionDto {
+  @IsString()
+  challengeId!: string;
+
+  @IsNumber()
+  difficulty!: number;
+
+  @IsNumber()
+  expiresAtMs!: number;
+
+  @IsString()
+  signature!: string;
+
+  @IsString()
+  nonce!: string;
+}
 
 export class RegisterDto {
   @ApiProperty({ example: 'founder@emperorsmartsolutions.com' })
@@ -25,6 +55,17 @@ export class RegisterDto {
   @IsOptional()
   @IsString()
   phone?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  cfTurnstileResponse?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PowSolutionDto)
+  powSolution?: PowSolutionDto;
 }
 
 export class LoginDto {
@@ -40,6 +81,48 @@ export class LoginDto {
   @IsOptional()
   @IsString()
   twoFactorCode?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  cfTurnstileResponse?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PowSolutionDto)
+  powSolution?: PowSolutionDto;
+}
+
+export class VerifyTwoFactorLoginDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  mfaChallengeToken!: string;
+
+  @ApiProperty({ example: '123456' })
+  @IsString()
+  @IsNotEmpty()
+  code!: string;
+}
+
+export class EnableTwoFactorDto {
+  @ApiProperty({ example: '123456' })
+  @IsString()
+  @IsNotEmpty()
+  code!: string;
+}
+
+export class DisableTwoFactorDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  currentPassword!: string;
+
+  @ApiProperty({ example: '123456' })
+  @IsString()
+  @IsNotEmpty()
+  code!: string;
 }
 
 export class RefreshTokenDto {
@@ -81,15 +164,60 @@ export class ForgotPasswordDto {
   @ApiProperty()
   @IsEmail()
   email!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  cfTurnstileResponse?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PowSolutionDto)
+  powSolution?: PowSolutionDto;
 }
 
 export class ResetPasswordDto {
   @ApiProperty()
   @IsString()
+  @IsNotEmpty()
   token!: string;
 
   @ApiProperty()
   @IsString()
   @MinLength(8)
   newPassword!: string;
+}
+
+export class CreateScopedApiKeyDto {
+  @ApiProperty({ example: 'Production ERP Integration' })
+  @IsString()
+  @IsNotEmpty()
+  name!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  scopes?: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  allowedIps?: string[];
+
+  @ApiPropertyOptional({ example: 120 })
+  @IsOptional()
+  @IsInt()
+  @Min(10)
+  @Max(5000)
+  rateLimitPerMin?: number;
+
+  @ApiPropertyOptional({ example: 90 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(730)
+  expiresInDays?: number;
 }

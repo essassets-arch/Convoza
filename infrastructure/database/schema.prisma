@@ -1,3 +1,1359 @@
-// Convoza Infrastructure Database Schema (mirror of apps/api/prisma/schema.prisma)
-// Refer to apps/api/prisma/schema.prisma for active migrations.
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ==========================================
+// 1. Authentication & Multi-Tenancy
+// ==========================================
+
+enum UserRole {
+  SUPER_ADMIN
+  ORG_OWNER
+  ORG_ADMIN
+  MANAGER
+  AGENT
+  VIEWER
+}
+
+model User {
+  id                     String       @id @default(uuid())
+  email                  String       @unique
+  passwordHash           String
+  name                   String
+  phone                  String?
+  avatarUrl              String?
+  isSuperAdmin           Boolean      @default(false)
+  twoFactorEnabled       Boolean      @default(false)
+  twoFactorSecret        String?
+  twoFactorRecoveryHashes String[]    @default([])
+  failedLoginCount       Int          @default(0)
+  lockedUntil            DateTime?
+  passwordChangedAt      DateTime?
+  isActive               Boolean      @default(true)
+  emailVerified          Boolean      @default(false)
+  emailVerifyToken       String?
+  resetToken             String?
+  resetTokenExp          DateTime?
+  lastLoginAt            DateTime?
+  lastLoginIp            String?
+  createdAt              DateTime     @default(now())
+  updatedAt              DateTime     @updatedAt
+
+  memberships            Membership[]
+  sessions               Session[]
+  assignedConversations  Conversation[] @relation("AssignedAgent")
+  internalNotes          InternalNote[]
+  auditLogs              AuditLog[]
+
+  @@map("users")
+}
+
+model Session {
+  id                String    @id @default(uuid())
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshToken      String    @unique
+  familyId          String    @default(uuid())
+  previousTokenHash String?
+  revokedAt         DateTime?
+  revokeReason      String?
+  deviceLabel       String?
+  lastActiveAt      DateTime  @default(now())
+  userAgent         String?
+  ipAddress         String?
+  expiresAt         DateTime
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([previousTokenHash])
+  @@map("sessions")
+}
+
+enum BillingMode {
+  DIRECT_META
+  PREPAID_WALLET
+}
+
+model Organization {
+  id                  String              @id @default(uuid())
+  name                String
+  slug                String              @unique
+  logoUrl             String?
+  supportEmail        String?
+  timezone            String              @default("Asia/Kolkata")
+  gstin               String?
+  billingAddress      String?
+  billingMode         BillingMode         @default(DIRECT_META)
+  walletBalancePaise  Int                 @default(0)
+  rateMarketingPaise  Int?
+  rateUtilityPaise    Int?
+  rateAuthPaise       Int?
+  rateServicePaise    Int?
+  isVerifiedSender    Boolean             @default(false)
+  maskAgentPhones     Boolean             @default(false)
+  requireTwoFactor    Boolean             @default(false)
+  inboxAssignmentMode String              @default("MANUAL")
+  lastAssignedIdx     Int                 @default(0)
+  businessHoursConfig Json?
+  csatEnabled         Boolean             @default(false)
+  csatPromptText      String?
+  dailyUnverifiedCap  Int                 @default(100)
+  metaPixelId         String?
+  encryptedMetaCapiToken String?
+  isSuspended         Boolean             @default(false)
+  suspensionReason    String?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  memberships         Membership[]
+  invitations         Invitation[]
+  subscription        Subscription?
+  usageRecords        UsageRecord[]
+  invoices            Invoice[]
+  payments            Payment[]
+  walletTransactions  WalletTransaction[]
+  whatsAppAccounts    WhatsAppAccount[]
+  phoneNumbers        PhoneNumber[]
+  contacts            Contact[]
+  contactLists        ContactList[]
+  tags                Tag[]
+  templates           Template[]
+  campaigns           Campaign[]
+  messages            Message[]
+  conversations       Conversation[]
+  automations         AutomationRule[]
+  apiKeys             ApiKey[]
+  outboundWebhooks    OutboundWebhook[]
+  auditLogs           AuditLog[]
+  outboxEvents        OutboxEvent[]
+  aiAgentConfig       AiAgentConfig?
+  knowledgeSnippets   KnowledgeSnippet[]
+  calls               WhatsAppCall[]
+  qrCodeLinks         QrCodeLink[]
+  connectors          IntegrationConnector[]
+  metaCostSnapshots   MetaCostSnapshot[]
+  spamIncidentLogs    SpamIncidentLog[]
+  dripSequences       DripSequence[]
+  chatbotFlows        ChatbotFlow[]
+  quickReplies        QuickReplySnippet[]
+  chatPaymentLinks    ChatPaymentLink[]
+  savedSegments       SavedSegment[]
+
+  @@map("organizations")
+}
+
+model Membership {
+  id             String       @id @default(uuid())
+  organizationId String
+  userId         String
+  role           UserRole     @default(AGENT)
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([organizationId])
+  @@index([userId])
+  @@map("memberships")
+}
+
+model Invitation {
+  id             String       @id @default(uuid())
+  organizationId String
+  email          String
+  role           UserRole     @default(AGENT)
+  token          String       @unique
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  createdAt      DateTime     @default(now())
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([email])
+  @@map("invitations")
+}
+
+// ==========================================
+// 2. Subscriptions & Billing
+// ==========================================
+
+enum BillingPlanTier {
+  STARTER
+  GROWTH
+  ENTERPRISE
+}
+
+enum BillingInterval {
+  MONTHLY
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  TRIALING
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+
+model Plan {
+  id                   String          @id @default(uuid())
+  tier                 BillingPlanTier @unique
+  name                 String
+  description          String
+  priceMonthly         Int             // In cents/paise
+  priceYearly          Int             // In cents/paise
+  maxWhatsAppAccounts  Int             @default(1)
+  maxUsers             Int             @default(5)
+  contactAllowance     Int             @default(1000)
+  campaignMonthlyLimit Int             @default(5000)
+  hasApiAccess         Boolean         @default(false)
+  hasSharedInbox       Boolean         @default(true)
+  hasAutomations       Boolean         @default(false)
+  hasAdvancedAnalytics Boolean         @default(false)
+  storageMbAllowance   Int             @default(1000)
+  isActive             Boolean         @default(true)
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  subscriptions        Subscription[]
+
+  @@map("plans")
+}
+
+model Subscription {
+  id                     String             @id @default(uuid())
+  organizationId         String             @unique
+  planId                 String
+  status                 SubscriptionStatus @default(ACTIVE)
+  interval               BillingInterval    @default(MONTHLY)
+  currentPeriodStart     DateTime           @default(now())
+  currentPeriodEnd       DateTime
+  cancelAtPeriodEnd      Boolean            @default(false)
+  razorpaySubscriptionId String?
+  razorpayCustomerId     String?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  organization           Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan                   Plan               @relation(fields: [planId], references: [id])
+
+  @@map("subscriptions")
+}
+
+model Payment {
+  id             String       @id @default(uuid())
+  organizationId String
+  amount         Int
+  currency       String       @default("INR")
+  status         String       // SUCCESS, PENDING, FAILED
+  provider       String       @default("RAZORPAY")
+  transactionId  String       @unique
+  razorpayOrderId String?
+  razorpayPaymentId String?
+  rawPayload     Json?
+  createdAt      DateTime     @default(now())
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("payments")
+}
+
+model Invoice {
+  id             String       @id @default(uuid())
+  organizationId String
+  amount         Int
+  subtotal       Int?
+  taxAmount      Int?
+  gstin          String?
+  description    String?
+  currency       String       @default("INR")
+  status         String       // PAID, PENDING, VOID
+  invoiceNumber  String       @unique
+  invoicePdfUrl  String?
+  paidAt         DateTime?
+  createdAt      DateTime     @default(now())
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("invoices")
+}
+
+model WalletTransaction {
+  id                String       @id @default(uuid())
+  organizationId    String
+  type              String       // CREDIT_TOPUP, CREDIT_ADMIN, CREDIT_REFUND, DEBIT_MESSAGE, DEBIT_ADMIN
+  amountPaise       Int
+  balanceAfterPaise Int
+  description       String
+  referenceId       String?
+  createdAt         DateTime     @default(now())
+
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+  @@map("wallet_transactions")
+}
+
+model UsageRecord {
+  id             String       @id @default(uuid())
+  organizationId String
+  metric         String       // MESSAGES_SENT, CONTACTS_STORED, CAMPAIGNS_RUN
+  count          Int          @default(0)
+  periodMonth    Int
+  periodYear     Int
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, metric, periodMonth, periodYear])
+  @@index([organizationId])
+  @@map("usage_records")
+}
+
+// ==========================================
+// 3. WhatsApp Integration
+// ==========================================
+
+enum WhatsAppAccountStatus {
+  CONNECTED
+  PENDING_VERIFICATION
+  DISCONNECTED
+  RESTRICTED
+}
+
+enum OnboardingType {
+  EMBEDDED_SIGNUP
+  MANUAL
+}
+
+enum QualityRating {
+  GREEN
+  YELLOW
+  RED
+  UNKNOWN
+}
+
+enum MessagingTier {
+  TIER_50
+  TIER_250
+  TIER_1K
+  TIER_10K
+  TIER_100K
+  TIER_UNLIMITED
+}
+
+model WhatsAppAccount {
+  id                 String                @id @default(uuid())
+  organizationId     String
+  wabaId             String
+  name               String
+  onboardingType     OnboardingType        @default(MANUAL)
+  status             WhatsAppAccountStatus @default(CONNECTED)
+  webhookSubscribed  Boolean               @default(true)
+  webhookSubscribedAt DateTime?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  organization       Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  credentials        IntegrationCredential?
+  phoneNumbers       PhoneNumber[]
+  templates          Template[]
+
+  @@unique([organizationId, wabaId])
+  @@index([organizationId])
+  @@map("whatsapp_accounts")
+}
+
+model IntegrationCredential {
+  id                 String          @id @default(uuid())
+  whatsappAccountId  String          @unique
+  encryptedToken     String          // AES-256-GCM encrypted access token
+  tokenExpiresAt     DateTime?
+  metaAppId          String?
+  systemUserId       String?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  whatsappAccount    WhatsAppAccount @relation(fields: [whatsappAccountId], references: [id], onDelete: Cascade)
+
+  @@map("integration_credentials")
+}
+
+model PhoneNumber {
+  id                  String          @id @default(uuid())
+  organizationId      String
+  whatsappAccountId   String
+  phoneNumberId       String          @unique
+  displayPhoneNumber  String
+  verifiedName        String
+  qualityRating       QualityRating   @default(GREEN)
+  messagingLimitTier  MessagingTier   @default(TIER_1K)
+  codeVerificationStatus  String       @default("VERIFIED")
+  isCoexistence           Boolean      @default(false)
+  businessProfile         Json?
+  callingEnabled          Boolean      @default(false)
+  sipConfig               Json?
+  offHoursVoiceWebhookUrl String?
+  missedCallAutoReply     String?
+  isDefault               Boolean      @default(false)
+  lastSyncedAt            DateTime?
+  createdAt               DateTime     @default(now())
+  updatedAt               DateTime     @updatedAt
+
+  organization        Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  whatsappAccount     WhatsAppAccount @relation(fields: [whatsappAccountId], references: [id], onDelete: Cascade)
+  messages            Message[]
+  conversations       Conversation[]
+  campaigns           Campaign[]
+  calls               WhatsAppCall[]
+  qrCodeLinks         QrCodeLink[]
+  connectors          IntegrationConnector[]
+
+  @@index([organizationId])
+  @@index([phoneNumberId])
+  @@map("phone_numbers")
+}
+
+// ==========================================
+// 4. Contacts & Lists
+// ==========================================
+
+enum ConsentStatus {
+  OPTED_IN
+  OPTED_OUT
+  PENDING
+}
+
+enum ConsentSource {
+  IMPORT
+  WEBSITE_FORM
+  WHATSAPP_INBOUND
+  API
+  CHECKOUT
+}
+
+model Contact {
+  id               String              @id @default(uuid())
+  organizationId   String
+  phone            String              // E.164 format
+  name             String?
+  email            String?
+  customFields     Json?               @default("{}")
+  consentStatus    ConsentStatus       @default(OPTED_IN)
+  consentSource    ConsentSource       @default(IMPORT)
+  consentTimestamp DateTime            @default(now())
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  organization     Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  tags             ContactTag[]
+  listMemberships  ContactListMember[]
+  consentRecords   ConsentRecord[]
+  messages         Message[]
+  conversations    Conversation[]
+  campaignRecipients CampaignRecipient[]
+  calls            WhatsAppCall[]
+  dripEnrollments  DripEnrollment[]
+  flowSessions     ChatbotFlowSession[]
+  chatPaymentLinks ChatPaymentLink[]
+
+  @@unique([organizationId, phone])
+  @@index([organizationId])
+  @@index([phone])
+  @@map("contacts")
+}
+
+model Tag {
+  id             String       @id @default(uuid())
+  organizationId String
+  name           String
+  color          String?      @default("#10B981")
+  createdAt      DateTime     @default(now())
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contacts       ContactTag[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@map("tags")
+}
+
+model ContactTag {
+  contactId String
+  tagId     String
+
+  contact   Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([contactId, tagId])
+  @@map("contact_tags")
+}
+
+model ContactList {
+  id             String              @id @default(uuid())
+  organizationId String
+  name           String
+  description    String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  members        ContactListMember[]
+
+  @@index([organizationId])
+  @@map("contact_lists")
+}
+
+model ContactListMember {
+  contactListId String
+  contactId     String
+  addedAt       DateTime    @default(now())
+
+  contactList   ContactList @relation(fields: [contactListId], references: [id], onDelete: Cascade)
+  contact       Contact     @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@id([contactListId, contactId])
+  @@map("contact_list_members")
+}
+
+model ConsentRecord {
+  id             String        @id @default(uuid())
+  contactId      String
+  status         ConsentStatus
+  source         ConsentSource
+  ipAddress      String?
+  userAgent      String?
+  notes          String?
+  recordedAt     DateTime      @default(now())
+
+  contact        Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([contactId])
+  @@map("consent_records")
+}
+
+// ==========================================
+// 5. WhatsApp Templates
+// ==========================================
+
+enum TemplateCategory {
+  MARKETING
+  UTILITY
+  AUTHENTICATION
+}
+
+enum TemplateStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  PAUSED
+  DISABLED
+}
+
+model Template {
+  id                String           @id @default(uuid())
+  organizationId    String
+  whatsappAccountId String
+  name              String
+  language          String           @default("en_US")
+  category          TemplateCategory @default(MARKETING)
+  status            TemplateStatus   @default(DRAFT)
+  metaTemplateId    String?
+  rejectionReason   String?
+  components        Json             // Header, Body, Footer, Buttons
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  organization      Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  whatsappAccount   WhatsAppAccount  @relation(fields: [whatsappAccountId], references: [id], onDelete: Cascade)
+  campaigns         Campaign[]
+
+  @@unique([organizationId, name, language])
+  @@index([organizationId])
+  @@map("templates")
+}
+
+// ==========================================
+// 6. Messaging & Shared Inbox
+// ==========================================
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  VIDEO
+  DOCUMENT
+  AUDIO
+  TEMPLATE
+  INTERACTIVE
+}
+
+enum MessageStatus {
+  QUEUED
+  SENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum ConversationStatus {
+  OPEN
+  RESOLVED
+  SNOOZED
+}
+
+model Conversation {
+  id                     String             @id @default(uuid())
+  organizationId         String
+  phoneNumberId          String
+  contactId              String
+  status                 ConversationStatus @default(OPEN)
+  assignedToUserId       String?
+  unreadCount            Int                @default(0)
+  lastMessageAt           DateTime?          @default(now())
+  lastMessagePreview      String?
+  customerWindowExpiresAt DateTime?
+  aiBotPaused             Boolean            @default(false)
+  aiPausedReason          String?
+  ctwaClid                String?
+  adSourceId              String?
+  adHeadline              String?
+  adSourceUrl             String?
+  callPermissionStatus    String             @default("NONE")
+  callPermissionExpiresAt DateTime?
+  csatScore               Int?
+  csatFeedback            String?
+  firstResponseAt         DateTime?
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
+
+  organization           Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  phoneNumber            PhoneNumber        @relation(fields: [phoneNumberId], references: [phoneNumberId], onDelete: Cascade)
+  contact                Contact            @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  assignedAgent          User?              @relation("AssignedAgent", fields: [assignedToUserId], references: [id])
+  messages               Message[]
+  notes                  InternalNote[]
+  calls                  WhatsAppCall[]
+
+  @@unique([organizationId, phoneNumberId, contactId])
+  @@index([organizationId])
+  @@index([assignedToUserId])
+  @@index([status])
+  @@map("conversations")
+}
+
+model InternalNote {
+  id             String       @id @default(uuid())
+  conversationId String
+  userId         String
+  content        String
+  createdAt      DateTime     @default(now())
+
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@map("internal_notes")
+}
+
+model Message {
+  id                 String           @id @default(uuid())
+  organizationId     String
+  phoneNumberId      String
+  contactId          String
+  conversationId     String
+  direction          MessageDirection
+  type               MessageType      @default(TEXT)
+  status             MessageStatus    @default(QUEUED)
+  wamid              String?          @unique // Meta WhatsApp message id
+  body               String?
+  mediaUrl           String?
+  mediaType          String?
+  templateId         String?
+  templateParameters Json?
+  billingCategory    String?          // MARKETING, UTILITY, AUTHENTICATION, SERVICE
+  isBillable         Boolean          @default(false)
+  metaCostPaise      Int              @default(0)
+  chargedPaise       Int              @default(0)
+  walletRefunded     Boolean          @default(false)
+  errorMessage       String?
+  errorCode          String?
+  idempotencyKey     String?          @unique
+  sentAt             DateTime?
+  deliveredAt        DateTime?
+  readAt             DateTime?
+  createdAt          DateTime         @default(now())
+
+  organization       Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  phoneNumber        PhoneNumber      @relation(fields: [phoneNumberId], references: [phoneNumberId], onDelete: Cascade)
+  contact            Contact          @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  conversation       Conversation     @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  statusEvents       MessageStatusEvent[]
+
+  @@index([organizationId])
+  @@index([conversationId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("messages")
+}
+
+model MessageStatusEvent {
+  id         String        @id @default(uuid())
+  messageId  String
+  status     MessageStatus
+  timestamp  DateTime      @default(now())
+  rawPayload Json?
+
+  message    Message       @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+  @@map("message_status_events")
+}
+
+// ==========================================
+// 7. Campaigns & Bulk Messaging
+// ==========================================
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  PROCESSING
+  PAUSED
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+model Campaign {
+  id               String              @id @default(uuid())
+  organizationId   String
+  phoneNumberId    String
+  templateId       String
+  name             String
+  status           CampaignStatus      @default(DRAFT)
+  scheduledAt      DateTime?
+  startedAt        DateTime?
+  completedAt      DateTime?
+  totalRecipients  Int                 @default(0)
+  queuedCount      Int                 @default(0)
+  sentCount        Int                 @default(0)
+  deliveredCount   Int                 @default(0)
+  readCount        Int                 @default(0)
+  failedCount      Int                 @default(0)
+  repliedCount     Int                 @default(0)
+  parentCampaignId String?
+  retargetFilter   String?
+  autoRetryThrottle Boolean            @default(true)
+  variableMapping  Json?               @default("{}")
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  organization     Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  phoneNumber      PhoneNumber         @relation(fields: [phoneNumberId], references: [phoneNumberId], onDelete: Cascade)
+  template         Template            @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  recipients       CampaignRecipient[]
+
+  @@index([organizationId])
+  @@index([status])
+  @@map("campaigns")
+}
+
+enum CampaignRecipientStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  EXCLUDED_NO_CONSENT
+  EXCLUDED_OPT_OUT
+}
+
+model CampaignRecipient {
+  id             String                  @id @default(uuid())
+  campaignId     String
+  contactId      String
+  status         CampaignRecipientStatus @default(QUEUED)
+  messageId      String?
+  errorMessage   String?
+  clickedAt      DateTime?
+  repliedAt      DateTime?
+  retryCount     Int                     @default(0)
+  nextRetryAt    DateTime?
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  campaign       Campaign                @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  contact        Contact                 @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, contactId])
+  @@index([campaignId])
+  @@map("campaign_recipients")
+}
+
+// ==========================================
+// 8. Automation Rules
+// ==========================================
+
+enum AutomationTrigger {
+  INCOMING_MESSAGE
+  KEYWORD_DETECTED
+  NEW_CONTACT
+  CAMPAIGN_REPLY
+  CONVERSATION_ASSIGNED
+}
+
+model AutomationRule {
+  id             String             @id @default(uuid())
+  organizationId String
+  name           String
+  description    String?
+  trigger        AutomationTrigger
+  conditions     Json               // List of conditions
+  actions        Json               // List of actions to execute
+  isActive       Boolean            @default(true)
+  executionCount Int                @default(0)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  executions     AutomationExecution[]
+
+  @@index([organizationId])
+  @@map("automation_rules")
+}
+
+model AutomationExecution {
+  id               String         @id @default(uuid())
+  automationRuleId String
+  contactId        String?
+  status           String         // SUCCESS, FAILED
+  error            String?
+  executedAt       DateTime       @default(now())
+
+  automationRule   AutomationRule @relation(fields: [automationRuleId], references: [id], onDelete: Cascade)
+
+  @@index([automationRuleId])
+  @@map("automation_executions")
+}
+
+// ==========================================
+// 9. Developer APIs & Outbound Webhooks
+// ==========================================
+
+model ApiKey {
+  id              String       @id @default(uuid())
+  organizationId  String
+  name            String
+  keyPrefix       String
+  hashedSecret    String
+  scopes          String[]     @default(["messages:send", "contacts:read", "templates:read"])
+  allowedIps      String[]     @default([])
+  rateLimitPerMin Int          @default(120)
+  lastUsedAt      DateTime?
+  lastUsedIp      String?
+  expiresAt       DateTime?
+  isActive        Boolean      @default(true)
+  createdAt       DateTime     @default(now())
+
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([hashedSecret])
+  @@map("api_keys")
+}
+
+model OutboundWebhook {
+  id             String                    @id @default(uuid())
+  organizationId String
+  targetUrl      String
+  secret         String
+  events         String[]                  // e.g., ["message.received", "message.delivered"]
+  isActive       Boolean                   @default(true)
+  createdAt      DateTime                  @default(now())
+
+  organization   Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  deliveries     OutboundWebhookDelivery[]
+
+  @@index([organizationId])
+  @@map("outbound_webhooks")
+}
+
+model OutboundWebhookDelivery {
+  id                String          @id @default(uuid())
+  outboundWebhookId String
+  event             String
+  statusCode        Int
+  responseBody      String?
+  attempt           Int             @default(1)
+  deliveredAt       DateTime        @default(now())
+
+  outboundWebhook   OutboundWebhook @relation(fields: [outboundWebhookId], references: [id], onDelete: Cascade)
+
+  @@index([outboundWebhookId])
+  @@map("outbound_webhook_deliveries")
+}
+
+// ==========================================
+// 10. PostgreSQL-Backed Transactional Outbox / Job Queue
+// ==========================================
+
+enum JobType {
+  SEND_INDIVIDUAL_MESSAGE
+  PROCESS_CAMPAIGN_BATCH
+  PROCESS_WEBHOOK_EVENT
+  SYNC_TEMPLATES
+  RECONCILE_STATUS
+  PROCESS_DRIP_SEQUENCES
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  DEAD_LETTER
+}
+
+model OutboxEvent {
+  id             String       @id @default(uuid())
+  organizationId String
+  type           JobType
+  payload        Json
+  status         JobStatus    @default(PENDING)
+  attempts       Int          @default(0)
+  maxAttempts    Int          @default(5)
+  lastError      String?
+  idempotencyKey String?      @unique
+  scheduledFor   DateTime     @default(now())
+  lockedAt       DateTime?
+  lockedBy       String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([status, scheduledFor])
+  @@index([status, type, scheduledFor])
+  @@index([organizationId])
+  @@map("outbox_events")
+}
+
+// ==========================================
+// 11. System, Audit Logs & Public Inquiries
+// ==========================================
+
+model ContactInquiry {
+  id        String   @id @default(uuid())
+  name      String
+  email     String
+  phone     String?
+  company   String?
+  topic     String?
+  message   String
+  status    String   @default("NEW") // NEW, IN_PROGRESS, RESOLVED
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("contact_inquiries")
+}
+
+model AuditLog {
+  id             String        @id @default(uuid())
+  organizationId String?
+  userId         String?
+  action         String
+  resource       String
+  resourceId     String?
+  ipAddress      String?
+  metadata       Json?
+  createdAt      DateTime      @default(now())
+
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([action])
+  @@map("audit_logs")
+}
+
+model SystemSetting {
+  key         String   @id
+  value       String
+  description String?
+  updatedAt   DateTime @updatedAt
+
+  @@map("system_settings")
+}
+
+// ==========================================
+// 12. Wave-2: AI Agent, Voice Calling, Connectors, Cost Sync & Anti-Spam
+// ==========================================
+
+enum AiProviderMode {
+  PLATFORM_DEFAULT
+  OPENAI_COMPATIBLE
+  CUSTOM_WEBHOOK
+}
+
+model AiAgentConfig {
+  id                     String         @id @default(uuid())
+  organizationId         String         @unique
+  isEnabled              Boolean        @default(false)
+  providerMode           AiProviderMode @default(PLATFORM_DEFAULT)
+  endpointUrl            String?
+  encryptedApiKey        String?
+  encryptedWebhookSecret String?
+  modelName              String         @default("convoza-llm-v1")
+  systemPrompt           String         @default("You are a helpful, concise WhatsApp business assistant. Answer accurately using the provided knowledge base. If unsure or the user asks for a human, escalate politely.")
+  temperature            Float          @default(0.3)
+  handoffKeywords        String[]       @default(["human", "agent", "support person", "call me", "manager"])
+  handoffMessage         String         @default("Connecting you with a specialist on our team right away.")
+  replyIn24hWindowOnly   Boolean        @default(true)
+  transcribeVoiceNotes   Boolean        @default(false)
+  totalRepliesCount      Int            @default(0)
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
+
+  organization           Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("ai_agent_configs")
+}
+
+model KnowledgeSnippet {
+  id             String       @id @default(uuid())
+  organizationId String
+  title          String
+  content        String
+  category       String       @default("FAQ")
+  sourceUrl      String?
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, isActive])
+  @@map("knowledge_snippets")
+}
+
+enum CallDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum CallStatus {
+  RINGING
+  IN_PROGRESS
+  COMPLETED
+  MISSED
+  REJECTED
+  FAILED
+}
+
+model WhatsAppCall {
+  id                String        @id @default(uuid())
+  organizationId    String
+  phoneNumberId     String
+  contactId         String
+  conversationId    String?
+  metaCallId        String        @unique
+  direction         CallDirection @default(INBOUND)
+  status            CallStatus    @default(RINGING)
+  answeredByUserId  String?
+  durationSeconds   Int           @default(0)
+  sdpOffer          String?
+  sdpAnswer         String?
+  transcriptSummary String?
+  startedAt         DateTime      @default(now())
+  answeredAt        DateTime?
+  endedAt           DateTime?
+
+  organization      Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  phoneNumber       PhoneNumber   @relation(fields: [phoneNumberId], references: [phoneNumberId], onDelete: Cascade)
+  contact           Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  conversation      Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, startedAt])
+  @@index([contactId])
+  @@map("whatsapp_calls")
+}
+
+model QrCodeLink {
+  id               String       @id @default(uuid())
+  organizationId   String
+  phoneNumberId    String
+  metaQrCodeId     String?
+  code             String
+  prefilledMessage String
+  deepLinkUrl      String
+  qrImageUrl       String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  phoneNumber      PhoneNumber  @relation(fields: [phoneNumberId], references: [phoneNumberId], onDelete: Cascade)
+
+  @@index([organizationId, phoneNumberId])
+  @@map("qr_code_links")
+}
+
+enum ConnectorProvider {
+  SHOPIFY
+  WOOCOMMERCE
+  MIRACLE_ERP
+  INDIAMART
+  RAZORPAY
+  CUSTOM_WEBHOOK
+}
+
+model IntegrationConnector {
+  id               String            @id @default(uuid())
+  organizationId   String
+  phoneNumberId    String
+  provider         ConnectorProvider
+  name             String
+  webhookToken     String            @unique
+  encryptedSecret  String?
+  templateId       String?
+  config           Json              @default("{}")
+  isActive         Boolean           @default(true)
+  eventsCount      Int               @default(0)
+  lastTriggeredAt  DateTime?
+  lastError        String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  phoneNumber      PhoneNumber       @relation(fields: [phoneNumberId], references: [phoneNumberId], onDelete: Cascade)
+
+  @@index([organizationId, provider])
+  @@map("integration_connectors")
+}
+
+model MetaCostSnapshot {
+  id                String       @id @default(uuid())
+  organizationId    String
+  whatsappAccountId String
+  wabaId            String
+  periodDate        DateTime
+  category          String
+  countryCode       String       @default("IN")
+  volume            Int          @default(0)
+  metaCostPaise     Int          @default(0)
+  gstPaise          Int          @default(0)
+  totalWithGstPaise Int          @default(0)
+  currency          String       @default("INR")
+  syncedAt          DateTime     @default(now())
+
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([wabaId, periodDate, category, countryCode])
+  @@index([organizationId, periodDate])
+  @@map("meta_cost_snapshots")
+}
+
+model SpamIncidentLog {
+  id             String       @id @default(uuid())
+  organizationId String
+  userId         String?
+  source         String       // TEMPLATE, CAMPAIGN, MESSAGE, QUALITY_CIRCUIT_BREAKER
+  matchedRule    String
+  blockedExcerpt String
+  actionTaken    String
+  createdAt      DateTime     @default(now())
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+  @@index([createdAt])
+  @@map("spam_incident_logs")
+}
+
+// ==========================================
+// 13. Wave-3: Drip Sequences, Multi-Step Bot Flows, Quick Replies, Chat Payments & Segments
+// ==========================================
+
+model DripSequence {
+  id               String           @id @default(uuid())
+  organizationId   String
+  phoneNumberId    String
+  name             String
+  description      String?
+  triggerType      String           @default("NEW_CONTACT") // NEW_CONTACT, TAG_ADDED, CTWA_LEAD, KEYWORD, MANUAL_ENROLL
+  triggerValue     String?
+  stopOnReply      Boolean          @default(true)
+  isActive         Boolean          @default(true)
+  enrolledCount    Int              @default(0)
+  completedCount   Int              @default(0)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  steps            DripStep[]
+  enrollments      DripEnrollment[]
+
+  @@index([organizationId, isActive])
+  @@map("drip_sequences")
+}
+
+model DripStep {
+  id               String       @id @default(uuid())
+  dripSequenceId   String
+  stepOrder        Int
+  delayMinutes     Int          @default(60)
+  templateId       String?
+  messageBody      String?
+  variableMapping  Json?        @default("{}")
+  createdAt        DateTime     @default(now())
+
+  dripSequence     DripSequence @relation(fields: [dripSequenceId], references: [id], onDelete: Cascade)
+
+  @@unique([dripSequenceId, stepOrder])
+  @@index([dripSequenceId])
+  @@map("drip_steps")
+}
+
+model DripEnrollment {
+  id               String       @id @default(uuid())
+  dripSequenceId   String
+  organizationId   String
+  contactId        String
+  currentStepOrder Int          @default(0)
+  status           String       @default("ACTIVE") // ACTIVE, COMPLETED, STOPPED_ON_REPLY, PAUSED, FAILED
+  nextStepAt       DateTime     @default(now())
+  completedAt      DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  dripSequence     DripSequence @relation(fields: [dripSequenceId], references: [id], onDelete: Cascade)
+  contact          Contact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@unique([dripSequenceId, contactId])
+  @@index([status, nextStepAt])
+  @@index([organizationId, contactId])
+  @@map("drip_enrollments")
+}
+
+model ChatbotFlow {
+  id               String               @id @default(uuid())
+  organizationId   String
+  name             String
+  description      String?
+  triggerKeywords  String[]             @default([])
+  matchMode        String               @default("CONTAINS") // EXACT, CONTAINS, ANY_INBOUND
+  entryNodeId      String
+  nodes            Json                 @default("[]")
+  isActive         Boolean              @default(true)
+  triggeredCount   Int                  @default(0)
+  completedCount   Int                  @default(0)
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  organization     Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sessions         ChatbotFlowSession[]
+
+  @@index([organizationId, isActive])
+  @@map("chatbot_flows")
+}
+
+model ChatbotFlowSession {
+  id               String      @id @default(uuid())
+  chatbotFlowId    String
+  organizationId   String
+  contactId        String
+  phoneNumberId    String
+  currentNodeId    String
+  capturedVars     Json        @default("{}")
+  status           String      @default("ACTIVE") // ACTIVE, COMPLETED, HANDED_OFF, EXPIRED
+  expiresAt        DateTime
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  chatbotFlow      ChatbotFlow @relation(fields: [chatbotFlowId], references: [id], onDelete: Cascade)
+  contact          Contact     @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, contactId, status])
+  @@map("chatbot_flow_sessions")
+}
+
+model QuickReplySnippet {
+  id               String       @id @default(uuid())
+  organizationId   String
+  shortcut         String       // e.g. "pricing" -> triggered by /pricing
+  title            String
+  body             String
+  mediaUrl         String?
+  usageCount       Int          @default(0)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, shortcut])
+  @@index([organizationId])
+  @@map("quick_reply_snippets")
+}
+
+model ChatPaymentLink {
+  id               String       @id @default(uuid())
+  organizationId   String
+  conversationId   String?
+  contactId        String
+  phoneNumberId    String
+  amountPaise      Int
+  currency         String       @default("INR")
+  description      String
+  referenceCode    String       @unique
+  razorpayLinkId   String?
+  shortUrl         String
+  status           String       @default("CREATED") // CREATED, PAID, EXPIRED, CANCELLED
+  isSandbox        Boolean      @default(false)
+  paidAt           DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contact          Contact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status])
+  @@index([contactId])
+  @@map("chat_payment_links")
+}
+
+model SavedSegment {
+  id               String       @id @default(uuid())
+  organizationId   String
+  name             String
+  description      String?
+  filters          Json         @default("{}")
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("saved_segments")
+}
 

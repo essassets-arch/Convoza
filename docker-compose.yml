@@ -23,6 +23,24 @@ services:
       - convoza_network
 
   # ==========================================
+  # 1B. Redis Security & Distributed Rate-Limit Store (Internal Only)
+  # ==========================================
+  redis:
+    image: redis:7.4-alpine
+    container_name: convoza_redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - convoza_network
+
+  # ==========================================
   # 2. NestJS Backend REST API
   # ==========================================
   api:
@@ -35,6 +53,7 @@ services:
       NODE_ENV: development
       PORT: 4000
       DATABASE_URL: "postgresql://convoza_user:convoza_secure_password_2026@postgres:5432/convoza_db?schema=public&connection_limit=25"
+      REDIS_URL: "redis://redis:6379"
       JWT_SECRET: super-secret-convoza-jwt-access-token-key-2026
       CREDENTIALS_ENCRYPTION_KEY: convoza-super-secret-master-key-32b
       META_WEBHOOK_VERIFY_TOKEN: convoza_meta_verify_token_secure_2026
@@ -42,6 +61,8 @@ services:
       - "4000:4000"
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     networks:
       - convoza_network
@@ -161,8 +182,9 @@ services:
 volumes:
   postgres_data:
     driver: local
+  redis_data:
+    driver: local
 
 networks:
   convoza_network:
     driver: bridge
-

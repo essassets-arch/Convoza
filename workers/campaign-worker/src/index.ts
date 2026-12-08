@@ -336,6 +336,168 @@ async function runPeriodicMaintenance() {
       }),
     ]);
   }
+
+  // 3. Re-queue due Meta 131049 throttled recipients (+24h smart retry)
+  const dueRetries = await prisma.campaignRecipient.findMany({
+    where: {
+      status: 'FAILED',
+      nextRetryAt: { lte: new Date() },
+      retryCount: { lt: 2 },
+      contact: { consentStatus: 'OPTED_IN' },
+      campaign: { organization: { isSuspended: false } },
+    },
+    take: 25,
+  });
+
+  for (const rec of dueRetries) {
+    await prisma.$transaction([
+      prisma.campaignRecipient.update({
+        where: { id: rec.id },
+        data: {
+          status: 'QUEUED',
+          retryCount: { increment: 1 },
+          nextRetryAt: null,
+        },
+      }),
+      prisma.campaign.update({
+        where: { id: rec.campaignId },
+        data: { status: 'PROCESSING' },
+      }),
+      prisma.outboxEvent.create({
+        data: {
+          organizationId: (
+            await prisma.campaign.findUnique({
+              where: { id: rec.campaignId },
+              select: { organizationId: true },
+            })
+          )!.organizationId,
+          type: 'PROCESS_CAMPAIGN_BATCH',
+          payload: { campaignId: rec.campaignId },
+          status: 'PENDING',
+        },
+      }),
+    ]);
+  }
+
+  // 4. Advance due Wave-3 Drip Sequence Enrollments
+  const dueEnrollments = await prisma.dripEnrollment.findMany({
+    where: {
+      status: 'ACTIVE',
+      nextStepAt: { lte: new Date() },
+      contact: { consentStatus: 'OPTED_IN' },
+      dripSequence: { isActive: true, organization: { isSuspended: false } },
+    },
+    include: {
+      contact: true,
+      dripSequence: {
+        include: {
+          steps: { orderBy: { stepOrder: 'asc' } },
+        },
+      },
+    },
+    take: 25,
+  });
+
+  for (const enr of dueEnrollments) {
+    const steps = enr.dripSequence.steps || [];
+    const currentStep =
+      steps.find((s) => s.stepOrder === enr.currentStepOrder) ||
+      steps[enr.currentStepOrder - 1];
+
+    if (!currentStep) {
+      await prisma.dripEnrollment.update({
+        where: { id: enr.id },
+        data: { status: 'COMPLETED', completedAt: new Date() },
+      });
+      continue;
+    }
+
+    const conv = await prisma.conversation.upsert({
+      where: {
+        organizationId_phoneNumberId_contactId: {
+          organizationId: enr.organizationId,
+          phoneNumberId: enr.dripSequence.phoneNumberId,
+          contactId: enr.contactId,
+        },
+      },
+      create: {
+        organizationId: enr.organizationId,
+        phoneNumberId: enr.dripSequence.phoneNumberId,
+        contactId: enr.contactId,
+        lastMessageAt: new Date(),
+        lastMessagePreview: `Drip: ${enr.dripSequence.name}`,
+      },
+      update: {
+        lastMessageAt: new Date(),
+        lastMessagePreview: `Drip: ${enr.dripSequence.name}`,
+      },
+    });
+
+    const isTemplateStep = Boolean(currentStep.templateId);
+    const msgType = isTemplateStep ? 'TEMPLATE' : 'TEXT';
+    const bodyText = (currentStep.messageBody || `Follow-up from ${enr.dripSequence.name}`).replace(
+      /\{\{\s*name\s*\}\}/gi,
+      enr.contact.name || 'there'
+    );
+
+    await prisma.$transaction(async (tx) => {
+      const msg = await tx.message.create({
+        data: {
+          organizationId: enr.organizationId,
+          phoneNumberId: enr.dripSequence.phoneNumberId,
+          contactId: enr.contactId,
+          conversationId: conv.id,
+          direction: 'OUTBOUND',
+          type: msgType as any,
+          status: 'QUEUED',
+          body: bodyText,
+          templateId: currentStep.templateId || null,
+          templateParameters: currentStep.variableMapping || {},
+        },
+      });
+
+      await tx.outboxEvent.create({
+        data: {
+          organizationId: enr.organizationId,
+          type: 'SEND_INDIVIDUAL_MESSAGE',
+          status: 'PENDING',
+          payload: {
+            messageId: msg.id,
+            organizationId: enr.organizationId,
+            phoneNumberId: enr.dripSequence.phoneNumberId,
+            recipientPhone: enr.contact.phone,
+            type: msgType,
+            body: bodyText,
+            templateId: currentStep.templateId || undefined,
+            templateParameters: currentStep.variableMapping || {},
+          },
+        },
+      });
+
+      const nextStep = steps.find((s) => s.stepOrder > currentStep.stepOrder);
+      if (nextStep) {
+        await tx.dripEnrollment.update({
+          where: { id: enr.id },
+          data: {
+            currentStepOrder: nextStep.stepOrder,
+            nextStepAt: new Date(Date.now() + nextStep.delayMinutes * 60_000),
+          },
+        });
+      } else {
+        await tx.dripEnrollment.update({
+          where: { id: enr.id },
+          data: {
+            status: 'COMPLETED',
+            completedAt: new Date(),
+          },
+        });
+        await tx.dripSequence.update({
+          where: { id: enr.dripSequenceId },
+          data: { completedCount: { increment: 1 } },
+        });
+      }
+    });
+  }
 }
 
 async function runCampaignWorker() {

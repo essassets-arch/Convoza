@@ -74,12 +74,6 @@ export default function BillingPage() {
       const storedOrg = typeof window !== 'undefined' ? localStorage.getItem('convoza_org_name') : null;
       if (storedOrg) setOrgName(storedOrg);
 
-      const token = typeof window !== 'undefined' ? localStorage.getItem('convoza_access_token') : null;
-      if (!token) {
-        setLoading(false);
-        return;
-      }
-
       const [plansRes, subRes, usageRes, walletRes, invRes] = await Promise.allSettled([
         apiFetch<any[]>('/billing/plans'),
         apiFetch<any>('/billing/subscription'),
@@ -141,7 +135,7 @@ export default function BillingPage() {
         key: order.keyId,
         amount: order.amountPaise,
         currency: order.currency || 'INR',
-        name: 'CONVOZA Cloud API',
+        name: 'CONVOZA WhatsApp Business',
         description: `Prepaid Messaging Wallet Credit (₹${order.creditInr})`,
         order_id: order.orderId,
         handler: async (response: any) => {
@@ -197,7 +191,7 @@ export default function BillingPage() {
         key: order.keyId,
         amount: order.amountPaise,
         currency: order.currency || 'INR',
-        name: 'CONVOZA Cloud API',
+        name: 'CONVOZA WhatsApp Business',
         description: `${plan.name} (${interval}) Subscription`,
         order_id: order.orderId,
         handler: async (response: any) => {
@@ -262,7 +256,7 @@ export default function BillingPage() {
       barClass: 'from-teal-500 to-sky-500',
     },
     {
-      label: 'Connected WABA Phone Numbers',
+      label: 'Connected WhatsApp Numbers',
       used: Number(usage?.phoneNumbers?.used ?? 0),
       limit: Number(usage?.phoneNumbers?.limit ?? 1),
       pct: Number(usage?.phoneNumbers?.percentage ?? 0),
@@ -310,10 +304,9 @@ export default function BillingPage() {
         <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-start gap-3 text-amber-900 text-xs no-print">
           <AlertCircle className="w-5 h-5 shrink-0 text-amber-600 mt-0.5" />
           <div>
-            <div className="font-bold">Razorpay Payment Gateway Keys Not Configured Yet</div>
+            <div className="font-bold">Online Payment Checkout Is Being Activated</div>
             <p className="text-amber-800 mt-0.5">
-              To enable live self-serve wallet top-ups and plan upgrades, add <code>RAZORPAY_KEY_ID</code> and{' '}
-              <code>RAZORPAY_KEY_SECRET</code> in <strong>Super Admin → Billing &amp; Rate Cards</strong>.
+              Self-serve online wallet top-ups and plan upgrades are currently being activated for your workspace. Please contact our support team to add credits or upgrade your plan.
             </p>
           </div>
         </div>
@@ -352,7 +345,7 @@ export default function BillingPage() {
                   <span className="text-[11px] font-semibold text-slate-600">
                     Mode:{' '}
                     <strong className="text-emerald-700">
-                      {billingMode === 'PREPAID_WALLET' ? 'PREPAID_WALLET (Managed)' : 'DIRECT_META (Card on WABA)'}
+                      {billingMode === 'PREPAID_WALLET' ? 'Prepaid Wallet (Managed)' : 'Direct Meta Billing'}
                     </strong>
                   </span>
                 </div>
@@ -656,7 +649,7 @@ export default function BillingPage() {
                     <li className="flex items-center gap-2">
                       <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                       <span>
-                        <strong>{plan.maxWhatsAppAccounts}</strong> Official WABA Account(s)
+                        <strong>{plan.maxWhatsAppAccounts}</strong> Connected WhatsApp Account(s)
                       </span>
                     </li>
                     <li className="flex items-center gap-2">
@@ -778,7 +771,7 @@ export default function BillingPage() {
                   Tax Invoice / Payment Receipt
                 </div>
                 <h3 className="text-xl font-black text-slate-900 mt-0.5">CONVOZA — Emperor Smart Solutions</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Official WhatsApp Business Cloud API Platform</p>
+                <p className="text-xs text-slate-500 mt-0.5">Official WhatsApp Business Platform</p>
               </div>
               <button
                 type="button"

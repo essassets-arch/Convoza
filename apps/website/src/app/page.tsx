@@ -321,12 +321,12 @@ export default function HomePage() {
     },
     {
       q: 'Can multiple agents manage the same WhatsApp number simultaneously?',
-      a: 'Yes! Our Shared Team Inbox is built for multi-agent support teams with role-based access control, ticket assignment, 24-hour countdown timers, internal private notes, and real-time Socket.IO live sync across all team members.',
+      a: 'Yes! Our Shared Team Inbox is built for multi-agent support teams with team permissions, ticket assignment, 24-hour countdown timers, internal private notes, and instant live sync across all team members.',
       category: 'Collaboration',
     },
     {
       q: 'How fast can CONVOZA send bulk campaign broadcasts?',
-      a: 'Our PostgreSQL-backed transactional worker engine is architected with token-bucket rate limiting to process up to 50 messages per second per phone number (scalable to 250+ msg/s on Enterprise) with automatic retry and live delivery status tracking.',
+      a: 'Our high-speed reliable delivery engine uses smart anti-ban pacing to process up to 50 messages per second per phone number (scalable to 250+ msg/s on Enterprise) with automatic retry and live delivery status tracking.',
       category: 'Performance',
     },
     {
@@ -648,7 +648,7 @@ export default function HomePage() {
               <div className="h-8 w-px bg-slate-200" />
               <div className="text-left">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-sm font-bold text-slate-900 tracking-tight">Built on Official Meta WhatsApp Cloud API v20.0</span>
+                  <span className="text-sm font-bold text-slate-900 tracking-tight">Built on Official Meta WhatsApp Business Platform</span>
                   <CheckCircle2 className="w-4 h-4 text-[#0064E0] fill-[#0064E0] text-white" />
                 </div>
                 <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
@@ -959,7 +959,7 @@ export default function HomePage() {
                       </div>
                       <span>Convoza Verified Store</span>
                       <span className="text-[9.5px] bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded font-semibold">
-                        Cloud API v20.0
+                        Official WhatsApp
                       </span>
                     </div>
                     <span className="text-emerald-700 font-bold flex items-center gap-1 text-[10px]">
@@ -1129,7 +1129,7 @@ export default function HomePage() {
                     <CheckCircle2 className="w-5 h-5" />
                   </div>
                   <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-black uppercase tracking-wider">
-                    🛡️ Cloud API v20.0
+                    🛡️ Official Meta WhatsApp
                   </span>
                 </div>
                 <div className="text-3xl sm:text-4xl font-black text-slate-900 font-sans tracking-tight">
@@ -1169,7 +1169,7 @@ export default function HomePage() {
               <WhatsAppIcon className="w-3.5 h-3.5 fill-[#25D366]" />
               <span className="uppercase tracking-[0.18em] text-[10.5px] font-bold">Enterprise Platform Architecture</span>
               <span className="text-emerald-300">•</span>
-              <span className="text-emerald-700 font-medium">Official Meta Cloud API v20.0</span>
+              <span className="text-emerald-700 font-medium">Official Meta WhatsApp</span>
             </div>
 
             <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-slate-900 tracking-tight leading-[1.15]">
@@ -1178,7 +1178,7 @@ export default function HomePage() {
             </h2>
 
             <p className="mt-4 text-base sm:text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
-              Engineered with strict multi-tenancy, transactional outbox reliability, real-time Socket.IO streaming, and official Meta Cloud APIs.
+              Isolated business workspaces, guaranteed delivery, instant live inbox sync, and the official Meta WhatsApp Business Platform.
             </p>
 
             {/* Platform Credibility Badges & Replay Trigger */}
@@ -1197,7 +1197,7 @@ export default function HomePage() {
                 <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" /> &lt;120ms Bot Latency
               </span>
               <span className="flex items-center gap-1.5 bg-white px-3.5 py-1.5 rounded-full border border-slate-200 shadow-2xs">
-                <Lock className="w-3.5 h-3.5 text-blue-600" /> AES-256-GCM Encrypted
+                <Lock className="w-3.5 h-3.5 text-blue-600" /> Bank-Grade Security
               </span>
             </div>
           </div>
@@ -1235,10 +1235,10 @@ export default function HomePage() {
                   <div className="flex items-center justify-between pb-2 border-b border-slate-200/70">
                     <div className="flex items-center gap-1.5 font-semibold text-slate-800">
                       <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                      <span>WABA Verified Status</span>
+                      <span>Verified Business Number</span>
                     </div>
                     <span className="text-[9.5px] bg-blue-50 text-[#0064E0] font-bold px-1.5 py-0.5 rounded border border-blue-200">
-                      Meta Cloud API v21.0
+                      Official Meta WhatsApp
                     </span>
                   </div>
                   <div className="mt-2.5 flex items-center justify-between text-[11px]">
@@ -1291,7 +1291,7 @@ export default function HomePage() {
                   High-Throughput Bulk Campaigns
                 </h3>
                 <p className="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  Broadcast personalized messages to thousands of customers with dynamic CSV variables, anti-ban token buckets, and opt-out suppression.
+                  Broadcast personalized messages to thousands of customers with dynamic CSV variables, smart anti-ban pacing, and opt-out suppression.
                 </p>
 
                 {/* Micro-UI Preview Widget */}
@@ -1346,7 +1346,7 @@ export default function HomePage() {
                     <Inbox className="w-6 h-6" />
                   </div>
                   <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200/80">
-                    Real-Time Socket.IO
+                    Instant Live Sync
                   </span>
                 </div>
 
@@ -1518,10 +1518,10 @@ export default function HomePage() {
                 </div>
 
                 <h3 className="mt-5 text-xl font-bold text-slate-900 group-hover:text-emerald-950 transition-colors">
-                  AES-256 Encrypted Security
+                  Bank-Grade Security
                 </h3>
                 <p className="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  Bank-grade token encryption, HMAC timing-safe webhook verification, refresh token rotation, and strict multi-tenant row-level database isolation.
+                  Bank-grade credential encryption, verified incoming message security, automatic session protection, and strict per-business workspace isolation.
                 </p>
 
                 {/* Micro-UI Preview Widget */}
@@ -1529,15 +1529,15 @@ export default function HomePage() {
                   <div className="grid grid-cols-2 gap-2 text-[10.5px]">
                     <div className="flex items-center gap-1.5 p-1.5 rounded-lg bg-white border border-slate-200/80 shadow-2xs">
                       <Lock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span className="font-bold text-slate-700">AES-256-GCM</span>
+                      <span className="font-bold text-slate-700">Bank-Grade Vault</span>
                     </div>
                     <div className="flex items-center gap-1.5 p-1.5 rounded-lg bg-white border border-slate-200/80 shadow-2xs">
                       <ShieldCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                      <span className="font-bold text-slate-700">HMAC-SHA256</span>
+                      <span className="font-bold text-slate-700">Verified Delivery</span>
                     </div>
                     <div className="flex items-center gap-1.5 p-1.5 rounded-lg bg-white border border-slate-200/80 shadow-2xs">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span className="font-bold text-slate-700">Multi-Tenant</span>
+                      <span className="font-bold text-slate-700">Isolated Spaces</span>
                     </div>
                     <div className="flex items-center gap-1.5 p-1.5 rounded-lg bg-white border border-slate-200/80 shadow-2xs">
                       <CheckCircle2 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
@@ -1585,7 +1585,7 @@ export default function HomePage() {
           </h2>
 
           <p className="mt-4 text-base sm:text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
-            Zero message markup or hidden fees. Connect your official WhatsApp numbers with full isolation, high-speed outbox queues, and automated campaigns.
+            Zero message markup or hidden fees. Connect your official WhatsApp numbers with isolated business workspaces, high-speed broadcast delivery, and automated campaigns.
           </p>
 
           {/* Premium Segmented Billing Switcher */}
@@ -1700,7 +1700,7 @@ export default function HomePage() {
                   <div className="w-5 h-5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
                     <Check className="w-3 h-3 stroke-[3]" />
                   </div>
-                  <span>Standard Outbox Worker & Anti-Ban Rate Limit</span>
+                  <span>High-Speed Safe Broadcast Delivery &amp; Anti-Ban Pacing</span>
                 </div>
                 <div className="flex items-start gap-3">
                   <div className="w-5 h-5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
@@ -1809,7 +1809,7 @@ export default function HomePage() {
                   <div className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-xs shadow-emerald-500/30 mt-0.5">
                     <Check className="w-3 h-3 stroke-[3]" />
                   </div>
-                  <span><strong className="text-slate-900 font-bold">Priority Worker Dispatch</strong> (50 msg/sec)</span>
+                  <span><strong className="text-slate-900 font-bold">Priority Broadcast Speed</strong> (50 msg/sec)</span>
                 </div>
                 <div className="flex items-start gap-3">
                   <div className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-xs shadow-emerald-500/30 mt-0.5">
@@ -1917,7 +1917,7 @@ export default function HomePage() {
                   <div className="w-5 h-5 rounded-full bg-emerald-400/15 border border-emerald-400/40 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
                     <Check className="w-3 h-3 stroke-[3]" />
                   </div>
-                  <span><strong className="text-white font-bold">Dedicated Worker Cluster</strong> (250+ msg/sec outbox)</span>
+                  <span><strong className="text-white font-bold">Dedicated High-Volume Speed</strong> (250+ msg/sec)</span>
                 </div>
                 <div className="flex items-start gap-3">
                   <div className="w-5 h-5 rounded-full bg-emerald-400/15 border border-emerald-400/40 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">

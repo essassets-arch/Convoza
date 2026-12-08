@@ -321,9 +321,9 @@ export default function WhatsAppAutomationPage() {
             {/* Canvas Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-8 border-b border-emerald-900/60 gap-4">
               <div>
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950 border border-emerald-500/30 text-emerald-300 text-xs font-mono mb-2">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950 border border-emerald-500/30 text-emerald-300 text-xs font-semibold mb-2">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>active_journey_runtime // v20.0</span>
+                  <span>Live Customer Journey</span>
                 </div>
                 <h3 className="text-2xl sm:text-3xl font-black text-white">{current.title}</h3>
                 <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-2xl">{current.desc}</p>
@@ -455,24 +455,42 @@ export default function WhatsAppAutomationPage() {
               <div>
                 <div className="text-xs font-mono font-bold text-[#128C7E] uppercase tracking-wider mb-2">01 // Reliability</div>
                 <h3 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                  PostgreSQL Transactional Triggers &amp; Skip-Locked Queues
+                  Reliable Instant Trigger Delivery
                 </h3>
                 <p className="mt-4 text-sm sm:text-base text-slate-600 leading-relaxed">
-                  Never lose a customer event during peak flash sales. Our backend queues events inside transactional PostgreSQL rows, using <code className="text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded font-mono text-xs">FOR UPDATE SKIP LOCKED</code> to process parallel dispatches without collisions.
+                  Never lose a customer message or send duplicates during peak flash sales. Every order alert, inquiry, and reminder is safely queued and delivered exactly once — even when thousands of customers message at the same second.
                 </p>
                 <div className="mt-6 flex flex-wrap gap-3">
-                  <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">Sub-200ms Latency</span>
-                  <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">Zero Duplicate Dispatches</span>
-                  <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">Exponential Backoff</span>
+                  <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">Instant Sub-Second Replies</span>
+                  <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">Zero Duplicate Sends</span>
+                  <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">Automatic Smart Retry</span>
                 </div>
               </div>
-              <div className="p-6 rounded-3xl bg-slate-900 text-white font-mono text-xs shadow-xl border border-slate-800 space-y-2">
-                <div className="text-slate-500">// Transactional Worker Pipeline</div>
-                <div className="text-emerald-400">BEGIN TRANSACTION;</div>
-                <div className="text-slate-300">SELECT id, event_payload FROM outbound_events</div>
-                <div className="text-slate-300">WHERE status = &apos;PENDING&apos;</div>
-                <div className="text-amber-400">FOR UPDATE SKIP LOCKED LIMIT 100;</div>
-                <div className="text-emerald-400">COMMIT; // Dispatched to Meta Cloud API v20.0</div>
+              <div className="p-6 rounded-3xl bg-slate-900 text-white text-xs shadow-xl border border-slate-800 space-y-3">
+                <div className="flex items-center justify-between pb-2.5 border-b border-slate-800">
+                  <span className="text-slate-400 font-semibold">Live Delivery Timeline</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold">
+                    Zero Duplicates
+                  </span>
+                </div>
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10">
+                    <span className="text-emerald-400 font-semibold">✓ Order confirmed</span>
+                    <span className="text-slate-400 text-[11px]">Trigger received</span>
+                  </div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10">
+                    <span className="text-slate-200 font-medium">→ Instant WhatsApp template queued</span>
+                    <span className="text-slate-400 text-[11px]">0.1s</span>
+                  </div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/5 border border-white/10">
+                    <span className="text-amber-300 font-medium">→ Guaranteed single delivery</span>
+                    <span className="text-slate-400 text-[11px]">Duplicate-proof</span>
+                  </div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-emerald-950/70 border border-emerald-500/40">
+                    <span className="text-emerald-300 font-bold">✓ Verified delivered on Official WhatsApp</span>
+                    <span className="text-emerald-400 font-semibold text-[11px]">Delivered</span>
+                  </div>
+                </div>
               </div>
             </div>
           </ScrollReveal>

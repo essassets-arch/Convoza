@@ -94,6 +94,7 @@ export default function VoiceCallsPage() {
   const [savingRouting, setSavingRouting] = useState(false);
 
   const [callingEnabled, setCallingEnabled] = useState(false);
+  const [showAdvancedVoice, setShowAdvancedVoice] = useState(false);
   const [sipEnabled, setSipEnabled] = useState(false);
   const [sipUri, setSipUri] = useState('');
   const [sipTransport, setSipTransport] = useState<'TLS' | 'TCP' | 'UDP'>('TLS');
@@ -284,7 +285,7 @@ export default function VoiceCallsPage() {
 
       setBanner({
         type: 'success',
-        text: `Saved WhatsApp Calling & SIP routing rules for ${target.displayPhoneNumber}!`,
+        text: `Saved WhatsApp call settings for ${target.displayPhoneNumber}!`,
       });
       setShowRoutingDrawer(false);
     } catch (err: any) {
@@ -322,14 +323,14 @@ export default function VoiceCallsPage() {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-black tracking-tight text-slate-900">
-              WhatsApp Voice Calls &amp; SIP Desk
+              WhatsApp Voice Calls
             </h1>
             <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full border border-emerald-200">
-              Cloud Voice API
+              Official Voice Calling
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Monitor inbound &amp; outbound WebRTC WhatsApp Business calls, missed-call auto-replies, and SIP trunk routing.
+            Answer free incoming customer calls, place approved callbacks, and automate missed-call WhatsApp replies.
           </p>
         </div>
 
@@ -349,7 +350,7 @@ export default function VoiceCallsPage() {
             className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm shadow-emerald-600/20 transition-all cursor-pointer"
           >
             <Sliders className="w-4 h-4" />
-            <span>Call &amp; SIP Routing</span>
+            <span>Call Settings &amp; Auto-Reply</span>
           </button>
         </div>
       </div>
@@ -488,7 +489,7 @@ export default function VoiceCallsPage() {
             {formatDuration(kpiAvgDur)}
           </div>
           <span className="text-[11px] text-slate-500 mt-1.5 block">
-            Mean WebRTC talk duration
+            Average call talk duration
           </span>
         </button>
       </div>
@@ -749,10 +750,10 @@ export default function VoiceCallsPage() {
                 </div>
                 <div>
                   <h2 className="text-base font-black text-slate-900">
-                    Call &amp; SIP Trunk Routing
+                    Call Routing &amp; Auto-Reply
                   </h2>
                   <p className="text-[11px] text-slate-500">
-                    Configure Meta Voice API, PBX SIP forwarding &amp; missed-call auto-reply
+                    Configure WhatsApp voice calling, missed-call auto-replies, and optional phone system forwarding
                   </p>
                 </div>
               </div>
@@ -779,7 +780,7 @@ export default function VoiceCallsPage() {
                     No Connected WhatsApp Number
                   </div>
                   <p className="text-xs text-slate-500">
-                    Connect an official Meta WABA phone number first before enabling voice calling.
+                    Connect a WhatsApp Business number first before enabling voice calling.
                   </p>
                   <Link
                     href="/dashboard/whatsapp"
@@ -823,7 +824,7 @@ export default function VoiceCallsPage() {
                         Enable WhatsApp Voice Calling
                       </div>
                       <p className="text-[11px] text-slate-500 mt-0.5">
-                        Allow inbound customer voice calls and WebRTC Softphone ringing in Shared Inbox.
+                        Allow inbound customer voice calls and live browser call ringing in Shared Inbox.
                       </p>
                     </div>
                     <input
@@ -836,88 +837,102 @@ export default function VoiceCallsPage() {
                     />
                   </div>
 
-                  {/* SIP Trunk Forwarding */}
-                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="text-xs font-black text-slate-900">
-                          SIP Trunk / PBX Bridge (Asterisk, FreeSWITCH, LiveKit)
-                        </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                          Optionally bridge Meta Cloud Voice signaling to your SIP URI.
-                        </p>
-                      </div>
-                      <input
-                        id="sip-enabled-toggle"
-                        type="checkbox"
-                        checked={sipEnabled}
-                        onChange={(e) => setSipEnabled(e.target.checked)}
-                        className="w-5 h-5 accent-emerald-600 rounded cursor-pointer"
-                        aria-label="Enable SIP Trunk Routing"
-                      />
-                    </div>
+                  {/* Collapsible Advanced Phone System Forwarding */}
+                  <div className="rounded-2xl border border-slate-200 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setShowAdvancedVoice((prev) => !prev)}
+                      className="w-full px-4 py-3 bg-slate-50 hover:bg-slate-100/80 flex items-center justify-between text-xs font-bold text-slate-700 cursor-pointer"
+                    >
+                      <span>Advanced Phone System Forwarding (Optional)</span>
+                      <span className="text-[11px] text-slate-400">
+                        {showAdvancedVoice ? 'Hide' : 'Configure'}
+                      </span>
+                    </button>
 
-                    {sipEnabled && (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-200/80">
-                        <div className="sm:col-span-2">
-                          <label
-                            htmlFor="sip-uri-input"
-                            className="block text-[11px] font-bold uppercase text-slate-600 mb-1"
-                          >
-                            SIP Destination URI
-                          </label>
+                    {showAdvancedVoice && (
+                      <div className="p-4 space-y-4 border-t border-slate-200 bg-white">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <div className="text-xs font-black text-slate-900">
+                              Office Phone System / PBX Forwarding
+                            </div>
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              Optionally forward WhatsApp voice calls to your office PBX or voice server.
+                            </p>
+                          </div>
                           <input
-                            id="sip-uri-input"
-                            type="text"
-                            value={sipUri}
-                            onChange={(e) => setSipUri(e.target.value)}
-                            placeholder="sip:whatsapp@pbx.company.com:5061"
-                            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono"
+                            id="sip-enabled-toggle"
+                            type="checkbox"
+                            checked={sipEnabled}
+                            onChange={(e) => setSipEnabled(e.target.checked)}
+                            className="w-5 h-5 accent-emerald-600 rounded cursor-pointer"
+                            aria-label="Enable Phone System Forwarding"
                           />
                         </div>
+
+                        {sipEnabled && (
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-200/80">
+                            <div className="sm:col-span-2">
+                              <label
+                                htmlFor="sip-uri-input"
+                                className="block text-[11px] font-bold uppercase text-slate-600 mb-1"
+                              >
+                                Forwarding Address
+                              </label>
+                              <input
+                                id="sip-uri-input"
+                                type="text"
+                                value={sipUri}
+                                onChange={(e) => setSipUri(e.target.value)}
+                                placeholder="sip:whatsapp@pbx.company.com:5061"
+                                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono"
+                              />
+                            </div>
+                            <div>
+                              <label
+                                htmlFor="sip-transport-select"
+                                className="block text-[11px] font-bold uppercase text-slate-600 mb-1"
+                              >
+                                Protocol
+                              </label>
+                              <select
+                                id="sip-transport-select"
+                                value={sipTransport}
+                                onChange={(e) =>
+                                  setSipTransport(e.target.value as 'TLS' | 'TCP' | 'UDP')
+                                }
+                                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold"
+                              >
+                                <option value="TLS">TLS (Recommended)</option>
+                                <option value="TCP">TCP</option>
+                                <option value="UDP">UDP</option>
+                              </select>
+                            </div>
+                          </div>
+                        )}
+
                         <div>
                           <label
-                            htmlFor="sip-transport-select"
-                            className="block text-[11px] font-bold uppercase text-slate-600 mb-1"
+                            htmlFor="off-hours-voice-url"
+                            className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1.5"
                           >
-                            Transport
+                            After-Hours AI Voice Agent URL (Optional)
                           </label>
-                          <select
-                            id="sip-transport-select"
-                            value={sipTransport}
-                            onChange={(e) =>
-                              setSipTransport(e.target.value as 'TLS' | 'TCP' | 'UDP')
-                            }
-                            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold"
-                          >
-                            <option value="TLS">TLS (Recommended)</option>
-                            <option value="TCP">TCP</option>
-                            <option value="UDP">UDP</option>
-                          </select>
+                          <input
+                            id="off-hours-voice-url"
+                            type="url"
+                            value={offHoursVoiceWebhookUrl}
+                            onChange={(e) => setOffHoursVoiceWebhookUrl(e.target.value)}
+                            placeholder="https://voice-agent.company.com/convoza-call"
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono"
+                          />
+                          <span className="text-[10px] text-slate-400 mt-1 block">
+                            Secured HTTPS destination required.
+                          </span>
                         </div>
                       </div>
                     )}
-                  </div>
-
-                  {/* Off-Hours Voice Webhook URL */}
-                  <div>
-                    <label
-                      htmlFor="off-hours-voice-url"
-                      className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1.5"
-                    >
-                      Off-Hours / AI Voice Agent Webhook URL (Optional)
-                    </label>
-                    <input
-                      id="off-hours-voice-url"
-                      type="url"
-                      value={offHoursVoiceWebhookUrl}
-                      onChange={(e) => setOffHoursVoiceWebhookUrl(e.target.value)}
-                      placeholder="https://voice-agent.company.com/webhooks/convoza-call"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono"
-                    />
-                    <span className="text-[10px] text-slate-400 mt-1 block">
-                      Protected by Convoza SSRF external URL validation.
-                    </span>
                   </div>
 
                   {/* Missed Call Auto-Reply */}

@@ -3,7 +3,12 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { WhatsAppIcon } from '../../components/WhatsAppIcon';
-import { getApiBaseUrl, buildDashboardRedirectUrl } from '../../lib/api';
+import {
+  getApiBaseUrl,
+  buildDashboardRedirectUrl,
+  persistWorkspaceSessionUiState,
+  resolveBotShieldPayload,
+} from '../../lib/api';
 import {
   ArrowRight,
   AlertCircle,
@@ -60,8 +65,10 @@ export default function RegisterPage() {
     setError(null);
 
     try {
+      const botPayload = await resolveBotShieldPayload('register', email);
       const res = await fetch(`${getApiBaseUrl()}/auth/register`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: name.trim(),
@@ -69,29 +76,26 @@ export default function RegisterPage() {
           email: email.toLowerCase().trim(),
           phone: phone ? phone.trim() : undefined,
           password,
+          ...botPayload,
         }),
       });
 
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
 
       if (!res.ok || !json.success) {
         throw new Error(json.error?.message || 'Registration failed. Please verify your details.');
       }
 
-      // Store tokens and user info
-      localStorage.setItem('convoza_access_token', json.data.tokens.accessToken);
-      localStorage.setItem('convoza_refresh_token', json.data.tokens.refreshToken);
-      localStorage.setItem('convoza_user', JSON.stringify(json.data.user));
-      localStorage.setItem('convoza_org_id', json.data.organization.id);
-      localStorage.setItem('convoza_org_name', json.data.organization.name);
-
-      // Redirect to Dashboard
-      window.location.href = buildDashboardRedirectUrl({
-        accessToken: json.data.tokens.accessToken,
-        refreshToken: json.data.tokens.refreshToken,
+      persistWorkspaceSessionUiState({
         user: json.data.user,
-        orgId: json.data.organization.id,
-        orgName: json.data.organization.name,
+        orgId: json.data.organization?.id,
+        orgName: json.data.organization?.name,
+        csrfToken: json.data.csrfToken,
+      });
+
+      window.location.href = buildDashboardRedirectUrl({
+        orgId: json.data.organization?.id,
+        orgName: json.data.organization?.name,
       });
     } catch (err: any) {
       setError(err.message || 'Network error connecting to API');
@@ -116,11 +120,11 @@ export default function RegisterPage() {
             
             <div>
               {/* Official Cloud API Pill */}
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-xs font-semibold mb-5 shadow-2xs">
-                <WhatsAppIcon className="w-3.5 h-3.5 fill-emerald-600" />
-                <span className="uppercase tracking-[0.16em] text-[10.5px] font-bold">Official WhatsApp Cloud API</span>
+              <div className="inline-flex flex-wrap max-w-full items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-xs font-semibold mb-5 shadow-2xs">
+                <WhatsAppIcon className="w-3.5 h-3.5 fill-emerald-600 shrink-0" />
+                <span className="uppercase tracking-wider sm:tracking-[0.16em] text-[10px] sm:text-[10.5px] font-bold">Official WhatsApp Cloud</span>
                 <span className="text-emerald-300">•</span>
-                <span className="text-emerald-700 font-medium">14-Day Free Trial</span>
+                <span className="text-emerald-700 font-medium text-[11px] sm:text-xs">14-Day Free Trial</span>
               </div>
 
               <h1 className="text-3xl sm:text-4xl lg:text-[2.6rem] font-black text-slate-900 tracking-tight leading-[1.16]">
@@ -442,7 +446,7 @@ export default function RegisterPage() {
             {/* Bottom Security Guarantee */}
             <div className="mt-5 flex items-center justify-center gap-2 text-[11px] text-slate-400 font-medium text-center">
               <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>Built on Official Meta WhatsApp Cloud API v20.0 • AES-256 Token Encryption • SOC2 Ready</span>
+              <span>Official Meta WhatsApp Business Platform • Encrypted Credential Vault • Enterprise Security</span>
             </div>
 
           </div>

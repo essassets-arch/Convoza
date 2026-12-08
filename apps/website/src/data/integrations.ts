@@ -65,7 +65,7 @@ export const INTEGRATION_GUIDES: IntegrationGuide[] = [
     faqs: [
       {
         q: 'Why should Miracle ERP users switch from unofficial WhatsApp Web plugins to CONVOZA?',
-        a: 'Unofficial browser-scraping bots violate Meta terms and get your business phone number permanently banned. CONVOZA uses Official Meta WhatsApp Cloud API v20.0 with verified Utility PDF templates (~₹0.115/invoice) and zero ban risk.',
+        a: 'Unofficial browser-scraping bots violate Meta terms and get your business phone number permanently banned. CONVOZA uses the Official Meta WhatsApp Business Platform with verified Utility PDF templates (~₹0.115/invoice) and zero ban risk.',
       },
       {
         q: 'How do I connect Miracle ERP to CONVOZA?',
@@ -115,7 +115,7 @@ export const INTEGRATION_GUIDES: IntegrationGuide[] = [
       },
       {
         q: 'Can we hide IndiaMART buyer phone numbers from junior sales agents?',
-        a: 'Yes! Turn on Agent Phone Masking in CONVOZA Settings so sales agents can chat and call via WebRTC without exporting or viewing full buyer phone numbers.',
+        a: 'Yes! Turn on Agent Phone Masking in CONVOZA Settings so sales agents can chat and place browser voice calls without exporting or viewing full buyer phone numbers.',
       },
     ],
   },
@@ -157,7 +157,7 @@ export const INTEGRATION_GUIDES: IntegrationGuide[] = [
     faqs: [
       {
         q: 'How does CONVOZA verify Shopify webhook security?',
-        a: 'CONVOZA validates Shopify’s X-Shopify-Hmac-Sha256 header against your raw request body using timing-safe SHA-256 HMAC verification.',
+        a: 'CONVOZA cryptographically verifies every incoming Shopify order event against your store signing secret to ensure only authentic requests trigger messages.',
       },
       {
         q: 'What happens when a customer taps "Confirm Order" on WhatsApp?',
@@ -314,7 +314,7 @@ export const INTEGRATION_GUIDES: IntegrationGuide[] = [
     badge: 'EdTech, Healthcare & BFSI',
     seoTitle: 'LeadSquared WhatsApp API Integration — Zero Markup | CONVOZA',
     seoDescription:
-      'Connect LeadSquared Lapps & Automation Webhooks to CONVOZA Official WhatsApp Cloud API for counseling reminders, KYC updates, and WebRTC calling.',
+      'Connect LeadSquared Lapps & Automation Webhooks to CONVOZA Official WhatsApp Business Platform for counseling reminders, KYC updates, and WhatsApp voice calling.',
     keywords: ['leadsquared whatsapp integration', 'leadsquared whatsapp cloud api'],
     heroSummary:
       'Designed for high-velocity EdTech, hospital, real estate, and lending teams on LeadSquared: dispatch counseling alerts, collect documents on WhatsApp, and mask student/patient phone numbers from counselors.',
@@ -335,7 +335,7 @@ export const INTEGRATION_GUIDES: IntegrationGuide[] = [
     faqs: [
       {
         q: 'Does CONVOZA support phone number masking for LeadSquared tele-counselors?',
-        a: 'Yes! Counselor seats assigned the AGENT role in CONVOZA see masked phone numbers (+91 •••• ••5678) across chat and WebRTC voice calls.',
+        a: 'Yes! Counselor seats assigned the AGENT role in CONVOZA see masked phone numbers (+91 •••• ••5678) across chat and WhatsApp voice calls.',
       },
     ],
   },
@@ -399,7 +399,7 @@ export const INTEGRATION_GUIDES: IntegrationGuide[] = [
     faqs: [
       {
         q: 'Will my WhatsApp number get banned sending from Google Sheets via CONVOZA?',
-        a: 'CONVOZA dispatches exclusively through Meta’s Official Graph API v20.0 using approved templates and built-in Anti-Spam quality guards—never unofficial browser automation.',
+        a: 'CONVOZA dispatches exclusively through the Official Meta WhatsApp Business Platform using approved templates and built-in Anti-Spam quality guards—never unofficial browser automation.',
       },
     ],
   },

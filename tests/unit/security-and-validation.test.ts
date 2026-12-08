@@ -19,7 +19,8 @@ describe('CONVOZA Security & Cryptography Unit Tests', () => {
 
     expect(cipherText).toBeDefined();
     expect(cipherText).not.toEqual(rawSecret);
-    expect(cipherText.split(':').length).toBe(3); // iv:authTag:encrypted
+    expect(cipherText.startsWith('v1:')).toBe(true);
+    expect(cipherText.split(':').length).toBeGreaterThanOrEqual(4);
 
     const plainText = decryptSecret(cipherText);
     expect(plainText).toEqual(rawSecret);

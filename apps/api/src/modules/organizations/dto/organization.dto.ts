@@ -1,4 +1,12 @@
-import { IsNotEmpty, IsString, IsEmail, IsEnum, IsOptional, IsBoolean } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsString,
+  IsEmail,
+  IsEnum,
+  IsOptional,
+  IsBoolean,
+  IsObject,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UserRole } from '@convoza/shared-types';
 
@@ -54,6 +62,31 @@ export class UpdateOrganizationDto {
   @IsOptional()
   @IsString()
   metaCapiToken?: string;
+
+  @ApiPropertyOptional({ description: 'Require two-step authenticator verification for all workspace members' })
+  @IsOptional()
+  @IsBoolean()
+  requireTwoFactor?: boolean;
+
+  @ApiPropertyOptional({ description: 'Shared Inbox assignment mode: MANUAL, ROUND_ROBIN, LEAST_BUSY' })
+  @IsOptional()
+  @IsString()
+  inboxAssignmentMode?: string;
+
+  @ApiPropertyOptional({ description: 'Business hours & out-of-office auto-reply schedule' })
+  @IsOptional()
+  @IsObject()
+  businessHoursConfig?: Record<string, any>;
+
+  @ApiPropertyOptional({ description: 'Send CSAT rating prompt on ticket resolution' })
+  @IsOptional()
+  @IsBoolean()
+  csatEnabled?: boolean;
+
+  @ApiPropertyOptional({ description: 'Custom CSAT rating question text' })
+  @IsOptional()
+  @IsString()
+  csatPromptText?: string;
 }
 
 export class InviteMemberDto {

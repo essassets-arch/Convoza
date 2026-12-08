@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from './prisma/prisma.module';
+import { SecurityModule } from './common/security/security.module';
 import { SpamShieldModule } from './common/services/spam-shield.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
@@ -13,6 +14,7 @@ import { AutomationsModule } from './modules/automations/automations.module';
 import { AiAgentModule } from './modules/ai-agent/ai-agent.module';
 import { CallsModule } from './modules/calls/calls.module';
 import { ConnectorsModule } from './modules/connectors/connectors.module';
+import { Wave3GrowthModule } from './modules/wave3-growth/wave3-growth.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { WebhooksModule } from './modules/webhooks/webhooks.module';
@@ -23,6 +25,7 @@ import { HealthController } from './health.controller';
 @Module({
   imports: [
     PrismaModule,
+    SecurityModule,
     SpamShieldModule,
     AuthModule,
     OrganizationsModule,
@@ -36,6 +39,7 @@ import { HealthController } from './health.controller';
     AiAgentModule,
     CallsModule,
     ConnectorsModule,
+    Wave3GrowthModule,
     AnalyticsModule,
     BillingModule,
     WebhooksModule,

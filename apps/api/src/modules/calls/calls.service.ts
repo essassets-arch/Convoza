@@ -150,6 +150,52 @@ export class CallsService {
     };
   }
 
+  private async syncMetaCallingSettings(
+    phoneNumberId: string,
+    encryptedToken: string | undefined,
+    enabled: boolean
+  ): Promise<{ synced: boolean; error?: string }> {
+    const decryptedToken = encryptedToken ? decryptSecret(encryptedToken) : '';
+    const hasLiveToken =
+      Boolean(decryptedToken) &&
+      !decryptedToken.includes('placeholder') &&
+      !decryptedToken.includes('MetaPermanentToken');
+
+    if (!hasLiveToken) {
+      return { synced: false };
+    }
+
+    try {
+      await axios.post(
+        `${META_CONFIG.GRAPH_API_BASE}/${phoneNumberId}/settings`,
+        {
+          calling: enabled
+            ? {
+                status: 'ENABLED',
+                call_icon_visibility: 'DEFAULT',
+                callback_permission_status: 'ENABLED',
+              }
+            : { status: 'DISABLED' },
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${decryptedToken}`,
+            'Content-Type': 'application/json',
+          },
+          timeout: 10000,
+        }
+      );
+      return { synced: true };
+    } catch (err: any) {
+      const msg =
+        err.response?.data?.error?.error_user_msg ||
+        err.response?.data?.error?.message ||
+        err.message;
+      this.logger.warn(`Meta Calling settings sync failed for ${phoneNumberId}: ${msg}`);
+      return { synced: false, error: msg };
+    }
+  }
+
   async updateRoutingConfig(
     organizationId: string,
     phoneId: string,
@@ -159,6 +205,9 @@ export class CallsService {
       where: {
         organizationId,
         OR: [{ id: phoneId }, { phoneNumberId: phoneId }],
+      },
+      include: {
+        whatsappAccount: { include: { credentials: true } },
       },
     });
     if (!phone) {
@@ -176,6 +225,19 @@ export class CallsService {
         }
       } else {
         safeVoiceUrl = null;
+      }
+    }
+
+    if (dto.callingEnabled !== undefined) {
+      const syncResult = await this.syncMetaCallingSettings(
+        phone.phoneNumberId,
+        phone.whatsappAccount?.credentials?.encryptedToken,
+        dto.callingEnabled
+      );
+      if (syncResult.error) {
+        throw new BadRequestException(
+          `Could not update Calling API status on Meta: ${syncResult.error}`
+        );
       }
     }
 
@@ -232,25 +294,56 @@ export class CallsService {
           bodyText,
         },
       });
+      const sendPermissionRequest = () =>
+        axios.post(`${META_CONFIG.GRAPH_API_BASE}/${conv.phoneNumberId}/messages`, payload, {
+          headers: {
+            Authorization: `Bearer ${decryptedToken}`,
+            'Content-Type': 'application/json',
+          },
+          timeout: 10000,
+        });
+
       try {
-        const res = await axios.post(
-          `${META_CONFIG.GRAPH_API_BASE}/${conv.phoneNumberId}/messages`,
-          payload,
-          {
-            headers: {
-              Authorization: `Bearer ${decryptedToken}`,
-              'Content-Type': 'application/json',
-            },
-            timeout: 10000,
-          }
-        );
+        const res = await sendPermissionRequest();
         liveWamid = res.data?.messages?.[0]?.id;
       } catch (err: any) {
-        const msg =
-          err.response?.data?.error?.error_user_msg ||
-          err.response?.data?.error?.message ||
-          err.message;
-        throw new BadRequestException(`Meta Calling permission request failed: ${msg}`);
+        const metaCode = err.response?.data?.error?.code;
+        if (metaCode === 130000) {
+          // Auto-enable Meta Calling API on this phone number and retry once
+          const syncRes = await this.syncMetaCallingSettings(
+            conv.phoneNumberId,
+            encryptedToken,
+            true
+          );
+          if (syncRes.synced) {
+            await this.prisma.phoneNumber
+              .update({
+                where: { id: conv.phoneNumber.id },
+                data: { callingEnabled: true },
+              })
+              .catch(() => {});
+            try {
+              const retryRes = await sendPermissionRequest();
+              liveWamid = retryRes.data?.messages?.[0]?.id;
+            } catch (retryErr: any) {
+              const retryMsg =
+                retryErr.response?.data?.error?.error_user_msg ||
+                retryErr.response?.data?.error?.message ||
+                retryErr.message;
+              throw new BadRequestException(`Meta Calling permission request failed: ${retryMsg}`);
+            }
+          } else {
+            throw new BadRequestException(
+              `Meta Calling permission request failed: ${syncRes.error || 'Could not enable Calling API on Meta for this phone number.'}`
+            );
+          }
+        } else {
+          const msg =
+            err.response?.data?.error?.error_user_msg ||
+            err.response?.data?.error?.message ||
+            err.message;
+          throw new BadRequestException(`Meta Calling permission request failed: ${msg}`);
+        }
       }
     }
 

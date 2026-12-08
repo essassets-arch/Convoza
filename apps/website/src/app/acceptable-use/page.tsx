@@ -90,7 +90,7 @@ export default function AcceptableUsePolicyPage() {
               Effective Date: <strong>November 17, 2026</strong>
             </span>
             <span>•</span>
-            <span>Standard: <strong>Meta Business Messaging Policy v21.0</strong></span>
+            <span>Standard: <strong>Official Meta Business Messaging Policy</strong></span>
             <span>•</span>
             <span className="flex items-center gap-1 text-emerald-700 font-semibold">
               <ShieldCheck className="w-4 h-4 text-emerald-600" /> Anti-Ban Rate Limiting Enforced
@@ -172,7 +172,7 @@ export default function AcceptableUsePolicyPage() {
                   5. Phone Number Quality & Anti-Ban System
                 </a>
                 <a href="#aup-6" className="block hover:text-emerald-700 hover:translate-x-1 transition-all">
-                  6. Broadcast Rate Limiting & Outbox Workers
+                  6. Broadcast Pacing &amp; Delivery Limits
                 </a>
                 <a href="#aup-7" className="block hover:text-emerald-700 hover:translate-x-1 transition-all">
                   7. Violations, Suspension & Appeals
@@ -342,11 +342,11 @@ export default function AcceptableUsePolicyPage() {
                   6
                 </span>
                 <h2 className="text-lg font-black text-slate-900 tracking-tight">
-                  Broadcast Rate Limiting & Outbox Workers
+                  Broadcast Pacing &amp; Delivery Limits
                 </h2>
               </div>
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                CONVOZA's transactional outbox worker queue enforces maximum throughput limits (default up to 50 messages/second, or custom enterprise dedicated clusters up to 250+ msg/sec) aligned with your Meta WABA tier tier-1 (1K/day), tier-2 (10K/day), tier-3 (100K/day), or unlimited messaging limits.
+                CONVOZA&apos;s automated broadcast delivery system enforces safe sending limits (default up to 50 messages/second, or dedicated enterprise high-volume delivery up to 250+ msg/sec) aligned with your WhatsApp Business Account messaging tier — Tier 1 (1K/day), Tier 2 (10K/day), Tier 3 (100K/day), or unlimited messaging limits.
               </p>
             </section>
 

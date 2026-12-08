@@ -128,6 +128,15 @@ export class OrganizationsService {
         ...(dto.gstin !== undefined && { gstin: dto.gstin?.trim() || null }),
         ...(dto.billingAddress !== undefined && { billingAddress: dto.billingAddress?.trim() || null }),
         ...(dto.maskAgentPhones !== undefined && { maskAgentPhones: dto.maskAgentPhones }),
+        ...(dto.requireTwoFactor !== undefined && { requireTwoFactor: dto.requireTwoFactor }),
+        ...(dto.inboxAssignmentMode && { inboxAssignmentMode: dto.inboxAssignmentMode }),
+        ...(dto.businessHoursConfig !== undefined && {
+          businessHoursConfig: dto.businessHoursConfig as any,
+        }),
+        ...(dto.csatEnabled !== undefined && { csatEnabled: dto.csatEnabled }),
+        ...(dto.csatPromptText !== undefined && {
+          csatPromptText: dto.csatPromptText?.trim() || null,
+        }),
         ...(dto.metaPixelId !== undefined && { metaPixelId: dto.metaPixelId?.trim() || null }),
         ...(dto.metaCapiToken !== undefined && {
           encryptedMetaCapiToken: dto.metaCapiToken?.trim()

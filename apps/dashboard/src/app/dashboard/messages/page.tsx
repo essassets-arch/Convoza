@@ -82,7 +82,7 @@ export default function IndividualMessagePage() {
     '1': '482913',
     '2': 'ORD-4912',
   });
-  const [freeText, setFreeText] = useState('Hello! Confirming your inquiry via CONVOZA Official WhatsApp Cloud API.');
+  const [freeText, setFreeText] = useState('Hello! Confirming your inquiry via CONVOZA Official WhatsApp Business.');
   const [interactiveKind, setInteractiveKind] = useState<'REPLY_BUTTONS' | 'LIST_MENU'>('REPLY_BUTTONS');
   const [interactiveBtn1, setInteractiveBtn1] = useState('Confirm Order');
   const [interactiveBtn2, setInteractiveBtn2] = useState('Talk to Specialist');
@@ -215,15 +215,15 @@ export default function IndividualMessagePage() {
       setResult({
         success: true,
         message: msg.wamid
-          ? `Dispatched live via Meta Cloud API v20.0! wamid: ${msg.wamid}`
-          : `Message queued in outbox (Status: ${msg.status}). Connect live WABA token under WhatsApp Numbers for instant Cloud API delivery.`,
+          ? 'Message sent live on WhatsApp!'
+          : `Message queued (${msg.status}). Connect a WhatsApp number under WhatsApp Numbers for instant delivery.`,
         wamid: msg.wamid,
         status: msg.status,
       });
     } catch (err: any) {
       setResult({
         success: false,
-        message: err.message || 'Failed to dispatch message via Meta Cloud API',
+        message: err.message || 'Failed to send WhatsApp message',
       });
     } finally {
       setIsSending(false);
@@ -237,7 +237,7 @@ export default function IndividualMessagePage() {
         <div className="flex items-center gap-2">
           <h1 className="text-2xl font-black tracking-tight text-slate-900">Direct Message Composer</h1>
           <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full border border-emerald-200">
-            Official Cloud API v20.0
+            Official WhatsApp Business
           </span>
         </div>
         <p className="text-xs sm:text-sm text-slate-500 mt-1">
@@ -251,7 +251,7 @@ export default function IndividualMessagePage() {
           {loadingAssets ? (
             <div className="py-10 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
               <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
-              <span>Loading connected WABA numbers and approved templates...</span>
+              <span>Loading connected WhatsApp numbers and approved templates...</span>
             </div>
           ) : (
             <form onSubmit={handleSend} className="space-y-5">
@@ -281,7 +281,7 @@ export default function IndividualMessagePage() {
                   <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
                     No WhatsApp phone number connected yet.{' '}
                     <Link href="/dashboard/whatsapp" className="font-bold underline">
-                      Connect your Meta WABA first →
+                      Connect your WhatsApp number first →
                     </Link>
                   </div>
                 )}
@@ -535,7 +535,7 @@ export default function IndividualMessagePage() {
                 className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 {isSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                <span>Dispatch Message via Meta Cloud API</span>
+                <span>Send WhatsApp Message</span>
               </button>
             </form>
           )}

@@ -5,6 +5,7 @@ import { InboxGateway } from '../inbox/inbox.gateway';
 import { AutomationsService } from '../automations/automations.service';
 import { BillingService } from '../billing/billing.service';
 import { AiAgentService } from '../ai-agent/ai-agent.service';
+import { Wave3GrowthService } from '../wave3-growth/wave3-growth.service';
 import { SpamShieldService } from '../../common/services/spam-shield.service';
 import {
   decryptSecret,
@@ -33,12 +34,25 @@ export class WebhooksService {
     private readonly automationsService: AutomationsService,
     private readonly billingService: BillingService,
     private readonly aiAgentService: AiAgentService,
+    private readonly wave3Growth: Wave3GrowthService,
     private readonly spamShield: SpamShieldService
   ) {}
 
   async processRazorpayWebhook(payload: any) {
-    const event = payload?.event || '';
+    const event = String(payload?.event || '');
     this.logger.log(`Razorpay webhook received: ${event}`);
+
+    if (event === 'payment_link.paid' || event === 'payment.captured') {
+      const plEntity = payload?.payload?.payment_link?.entity;
+      const payEntity = payload?.payload?.payment?.entity;
+      const referenceCode = plEntity?.reference_id || payEntity?.notes?.referenceCode;
+      const razorpayLinkId = plEntity?.id || payEntity?.payment_link_id;
+      await this.wave3Growth.reconcilePaidPaymentLink({
+        referenceCode,
+        razorpayLinkId,
+      });
+    }
+
     return { received: true };
   }
 
@@ -168,6 +182,28 @@ export class WebhooksService {
       data: updateData,
     });
 
+    // Sync CampaignRecipient status for 1-click Smart Retargeting (DELIVERED_NOT_READ, READ_NOT_REPLIED) & 131049 Auto-Retry
+    if (newStatus === MessageStatus.DELIVERED || newStatus === MessageStatus.READ) {
+      const campRec = await this.prisma.campaignRecipient.findFirst({
+        where: { messageId: message.id },
+      });
+      if (campRec) {
+        await this.prisma.campaignRecipient.update({
+          where: { id: campRec.id },
+          data: { status: newStatus as any },
+        });
+        await this.prisma.campaign
+          .update({
+            where: { id: campRec.campaignId },
+            data:
+              newStatus === MessageStatus.DELIVERED
+                ? { deliveredCount: { increment: 1 } }
+                : { readCount: { increment: 1 } },
+          })
+          .catch(() => {});
+      }
+    }
+
     // Auto-refund tenant prepaid wallet if Meta reports FAILED + check active campaign failure spike (>15% on >=25 sent)
     if (newStatus === MessageStatus.FAILED) {
       await this.billingService.refundFailedMessageIfCharged(message.id);
@@ -186,6 +222,20 @@ export class WebhooksService {
             organizationId: camp.organizationId,
             phoneNumberId: camp.phoneNumberId,
             reason: `campaign_failure_spike:${Math.round((camp.failedCount / totalAttempted) * 100)}%_on_campaign_${camp.id}`,
+          });
+        }
+
+        // Schedule automatic +24h smart retry for Meta 131049 frequency-cap throttled recipients
+        if (
+          updateData.errorCode === '131049' &&
+          campRecipient.campaign.autoRetryThrottle &&
+          campRecipient.retryCount < 2
+        ) {
+          await this.prisma.campaignRecipient.update({
+            where: { id: campRecipient.id },
+            data: {
+              nextRetryAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            },
           });
         }
       }
@@ -303,6 +353,20 @@ export class WebhooksService {
           '[Interactive Reply]';
       }
       msgType = MessageType.INTERACTIVE;
+    } else if (messageObj.type === 'order' && messageObj.order) {
+      const parsedOrder = this.wave3Growth.parseWhatsAppOrderCart(messageObj.order);
+      body = parsedOrder.summaryText;
+      msgType = MessageType.INTERACTIVE;
+      const cartTag = await this.prisma.tag.upsert({
+        where: { organizationId_name: { organizationId: orgId, name: 'Cart-Order' } },
+        create: { organizationId: orgId, name: 'Cart-Order', color: '#8B5CF6' },
+        update: {},
+      });
+      await this.prisma.contactTag.upsert({
+        where: { contactId_tagId: { contactId: contact.id, tagId: cartTag.id } },
+        create: { contactId: contact.id, tagId: cartTag.id },
+        update: {},
+      });
     } else if (['image', 'video', 'document', 'audio'].includes(messageObj.type)) {
       body = messageObj[messageObj.type]?.caption || `[${messageObj.type.toUpperCase()}]`;
       msgType = messageObj.type.toUpperCase() as MessageType;
@@ -432,6 +496,84 @@ export class WebhooksService {
       },
     });
 
+    // Wave-3 Hooks: Stop active Drips on reply, update Campaign reply/click attribution, record CSAT, Auto-Assign & Out-of-Office
+    this.wave3Growth
+      .stopActiveDripsOnCustomerReply(orgId, contact.id)
+      .catch((err) => this.logger.warn(`Stop drip on reply warning: ${err.message}`));
+
+    this.prisma.campaignRecipient
+      .findFirst({
+        where: { contactId: contact.id, campaign: { organizationId: orgId } },
+        orderBy: { createdAt: 'desc' },
+      })
+      .then(async (rec) => {
+        if (rec && !rec.repliedAt) {
+          await this.prisma.campaignRecipient.update({
+            where: { id: rec.id },
+            data: {
+              repliedAt: new Date(),
+              ...(interactiveReplyId ? { clickedAt: new Date() } : {}),
+            },
+          });
+          await this.prisma.campaign.update({
+            where: { id: rec.campaignId },
+            data: { repliedCount: { increment: 1 } },
+          });
+        }
+      })
+      .catch(() => {});
+
+    if (interactiveReplyId.startsWith('csat_score_')) {
+      await this.wave3Growth.recordCsatButtonReply(orgId, conversation.id, interactiveReplyId);
+    }
+
+    if (!conversation.assignedToUserId) {
+      this.wave3Growth
+        .autoAssignConversation(orgId, conversation.id)
+        .catch((err) => this.logger.warn(`Auto-assign warning: ${err.message}`));
+    }
+
+    if (!isOptOut) {
+      this.wave3Growth
+        .checkAndSendOutOfOffice({
+          organizationId: orgId,
+          conversationId: conversation.id,
+          contactId: contact.id,
+          contactPhone: contact.phone,
+          phoneNumberId,
+        })
+        .catch(() => {});
+    }
+
+    if (isNewContact) {
+      this.wave3Growth
+        .autoEnrollByTrigger({
+          organizationId: orgId,
+          triggerType: 'NEW_CONTACT',
+          contactId: contact.id,
+        })
+        .catch(() => {});
+    }
+    if (ctwaFields.ctwaClid) {
+      this.wave3Growth
+        .autoEnrollByTrigger({
+          organizationId: orgId,
+          triggerType: 'CTWA_LEAD',
+          contactId: contact.id,
+        })
+        .catch(() => {});
+    }
+    if (body.trim()) {
+      this.wave3Growth
+        .autoEnrollByTrigger({
+          organizationId: orgId,
+          triggerType: 'KEYWORD',
+          contactId: contact.id,
+          triggerValue: body,
+        })
+        .catch(() => {});
+    }
+
     const autoCtx = {
       contactId: contact.id,
       contactPhone: contact.phone,
@@ -454,19 +596,31 @@ export class WebhooksService {
       .evaluateRules(orgId, AutomationTrigger.KEYWORD_DETECTED, autoCtx)
       .catch((err) => this.logger.error(`KEYWORD_DETECTED automation failed: ${err.message}`));
 
-    // Trigger Custom LLM AI Chatbot asynchronously on inbound customer text (unless opted out)
-    if (messageObj.type === 'text' && !isOptOut && body.trim()) {
-      this.aiAgentService
-        .handleInboundAutoReply({
+    // Run Multi-Step Interactive Chatbot Flow FIRST; fall back to Custom LLM AI Agent only if no flow matched
+    if (!isOptOut && !interactiveReplyId.startsWith('csat_score_') && (body.trim() || interactiveReplyId)) {
+      this.wave3Growth
+        .handleInboundBotFlow({
           organizationId: orgId,
           conversationId: conversation.id,
-          contactId: contact.id,
-          contactName: contact.name,
-          contactPhone: contact.phone,
+          contact,
           phoneNumberId,
           inboundText: body,
+          interactiveReplyId,
         })
-        .catch((err) => this.logger.error(`AI Agent auto-reply failed: ${err.message}`));
+        .then((handledByFlow) => {
+          if (!handledByFlow && messageObj.type === 'text' && body.trim()) {
+            return this.aiAgentService.handleInboundAutoReply({
+              organizationId: orgId,
+              conversationId: conversation.id,
+              contactId: contact.id,
+              contactName: contact.name,
+              contactPhone: contact.phone,
+              phoneNumberId,
+              inboundText: body,
+            });
+          }
+        })
+        .catch((err) => this.logger.error(`Inbound BotFlow/AI pipeline failed: ${err.message}`));
     }
   }
 

@@ -34,7 +34,7 @@ export default function AboutPage() {
             </div>
             <h3 className="text-lg font-bold text-slate-900">Global Scalability</h3>
             <p className="mt-2 text-sm text-slate-600">
-              Architected with PostgreSQL transactional outboxes, horizontal API replicas, and sub-500ms response targets to handle massive broadcast spikes.
+              Built on high-availability cloud infrastructure designed to handle peak campaign spikes smoothly with fast, reliable message delivery.
             </p>
           </div>
 

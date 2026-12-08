@@ -4,7 +4,7 @@ import { buildPageMetadata, buildBreadcrumbJsonLd } from '../../lib/seo';
 export const metadata: Metadata = buildPageMetadata({
   title: 'Privacy Policy & Data Protection | CONVOZA',
   description:
-    'Read how CONVOZA by Emperor Smart Solutions protects customer data with AES-256-GCM encryption, tenant isolation, phone masking, and GDPR/DPDP compliance.',
+    'Read how CONVOZA by Emperor Smart Solutions protects customer data with strong encryption at rest, workspace isolation, phone masking, and GDPR/DPDP compliance.',
   path: '/privacy',
 });
 

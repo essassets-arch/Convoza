@@ -17,6 +17,7 @@ import {
   encryptSecret,
   decryptSecret,
   assertSafeExternalUrl,
+  assertSafeExternalUrlResolved,
   signConvozaPayload,
   META_CONFIG,
   buildMetaMessagePayload,
@@ -327,13 +328,15 @@ export class AiAgentService {
         ? signConvozaPayload(rawJson, conn.webhookSecret)
         : '';
 
-      const res = await axios.post(conn.endpointUrl, rawJson, {
+      const { url: safeWebhookUrl } = await assertSafeExternalUrlResolved(conn.endpointUrl);
+      const res = await axios.post(safeWebhookUrl, rawJson, {
         headers: {
           'Content-Type': 'application/json',
           ...(conn.apiKey ? { Authorization: `Bearer ${conn.apiKey}` } : {}),
           ...(signature ? { 'X-Convoza-AI-Signature': signature } : {}),
         },
         timeout: 15000,
+        maxRedirects: 0,
       });
 
       const replyText = String(
@@ -355,9 +358,10 @@ export class AiAgentService {
 
     // Mode 2: OpenAI-Compatible /v1/chat/completions Adapter
     if (conn.endpointUrl) {
-      const url = conn.endpointUrl.endsWith('/chat/completions')
+      const rawCompletionsUrl = conn.endpointUrl.endsWith('/chat/completions')
         ? conn.endpointUrl
         : `${conn.endpointUrl.replace(/\/$/, '')}/chat/completions`;
+      const { url } = await assertSafeExternalUrlResolved(rawCompletionsUrl);
 
       const messages = [
         {
@@ -381,6 +385,7 @@ export class AiAgentService {
             ...(conn.apiKey ? { Authorization: `Bearer ${conn.apiKey}` } : {}),
           },
           timeout: 15000,
+          maxRedirects: 0,
         }
       );
 

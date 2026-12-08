@@ -118,7 +118,12 @@ export class CampaignsService {
     }
 
     // 3. Resolve eligible audience
-    const audience = await this.resolveAudience(organizationId, dto.contactListId, dto.tagIds);
+    const audience = await this.resolveAudience(
+      organizationId,
+      dto.contactListId,
+      dto.tagIds,
+      dto.segmentId
+    );
 
     // 3b. Anti-Spam Shield & Unverified Trial Cap Check
     await this.spamShield.assertCleanContent({
@@ -357,11 +362,45 @@ export class CampaignsService {
     };
   }
 
-  private async resolveAudience(organizationId: string, listId?: string, tagIds?: string[]) {
+  private async resolveAudience(
+    organizationId: string,
+    listId?: string,
+    tagIds?: string[],
+    segmentId?: string
+  ) {
     const where: any = {
       organizationId,
       consentStatus: ConsentStatus.OPTED_IN,
     };
+
+    let customFieldFilter: { key: string; value: string } | null = null;
+
+    if (segmentId) {
+      const seg = await this.prisma.savedSegment.findFirst({
+        where: { id: segmentId, organizationId },
+      });
+      if (seg && seg.filters && typeof seg.filters === 'object') {
+        const f = seg.filters as any;
+        if (Array.isArray(f.tagIds) && f.tagIds.length > 0) {
+          where.tags = { some: { tagId: { in: f.tagIds } } };
+        }
+        if (f.activeWithinDays) {
+          const cutoff = new Date(Date.now() - Number(f.activeWithinDays) * 86400_000);
+          where.conversations = { some: { lastMessageAt: { gte: cutoff } } };
+        }
+        if (f.ctwaOnly) {
+          where.conversations = {
+            some: { ...(where.conversations?.some || {}), ctwaClid: { not: null } },
+          };
+        }
+        if (f.customFieldKey) {
+          customFieldFilter = {
+            key: String(f.customFieldKey).trim(),
+            value: String(f.customFieldValue || '').trim().toLowerCase(),
+          };
+        }
+      }
+    }
 
     if (listId) {
       where.listMemberships = { some: { contactListId: listId } };
@@ -371,10 +410,21 @@ export class CampaignsService {
       where.tags = { some: { tagId: { in: tagIds } } };
     }
 
-    const eligible = await this.prisma.contact.findMany({
+    let eligible = await this.prisma.contact.findMany({
       where,
       select: { id: true, phone: true, name: true, customFields: true },
     });
+
+    if (customFieldFilter) {
+      eligible = eligible.filter((c) => {
+        const cf = (c.customFields as Record<string, any>) || {};
+        if (!(customFieldFilter!.key in cf)) return false;
+        if (!customFieldFilter!.value) return Boolean(cf[customFieldFilter!.key]);
+        return String(cf[customFieldFilter!.key] ?? '')
+          .toLowerCase()
+          .includes(customFieldFilter!.value);
+      });
+    }
 
     return { eligible };
   }

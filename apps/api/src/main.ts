@@ -1,23 +1,37 @@
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe, Logger, HttpStatus } from '@nestjs/common';
+import { ValidationPipe, Logger } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { NestExpressApplication } from '@nestjs/platform-express';
 const helmet = require('helmet');
 const compression = require('compression');
+const cookieParser = require('cookie-parser');
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
+import { RedisSecurityService } from './common/security/redis-security.service';
+import {
+  ADMIN_ACCESS_COOKIE,
+  WORKSPACE_ACCESS_COOKIE,
+} from './common/security/cookie-auth.util';
 import { APP_CONFIG } from '@convoza/configuration';
 
 async function bootstrap() {
   const logger = new Logger('CONVOZA-Bootstrap');
+  const isProd = process.env.NODE_ENV === 'production';
 
-  if (process.env.NODE_ENV === 'production') {
-    if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 16) {
-      throw new Error('FATAL: JWT_SECRET must be set to a strong secret in production.');
+  if (isProd) {
+    if (
+      !process.env.JWT_SECRET ||
+      process.env.JWT_SECRET.length < 24 ||
+      process.env.JWT_SECRET.includes('dev-only')
+    ) {
+      throw new Error('FATAL: JWT_SECRET must be a strong >=24-char secret in production.');
     }
-    if (!process.env.CREDENTIALS_ENCRYPTION_KEY || process.env.CREDENTIALS_ENCRYPTION_KEY.length < 16) {
-      throw new Error('FATAL: CREDENTIALS_ENCRYPTION_KEY must be set in production.');
+    if (
+      !process.env.CREDENTIALS_ENCRYPTION_KEY ||
+      process.env.CREDENTIALS_ENCRYPTION_KEY.length < 24
+    ) {
+      throw new Error('FATAL: CREDENTIALS_ENCRYPTION_KEY must be >=24 chars in production.');
     }
   }
 
@@ -25,58 +39,72 @@ async function bootstrap() {
     rawBody: true,
   });
 
-  // Trust reverse proxy (Host Nginx + Docker Nginx) for real client IPs
-  app.set('trust proxy', 2);
+  // Exact verified reverse proxy hop count (Host Nginx + Docker Nginx = 2 hops; ignores spoofed leftmost XFF!)
+  const trustProxyHops = Number(process.env.TRUST_PROXY_HOPS || 2);
+  app.set('trust proxy', trustProxyHops);
 
-  // Security Headers
+  // Parse HttpOnly session & signed CSRF cookies
+  app.use(cookieParser());
+
+  // Production Security Headers (HSTS, NoSniff, Frameguard, Referrer-Policy)
   app.use(
     helmet({
       crossOriginResourcePolicy: false,
+      hsts: isProd
+        ? {
+            maxAge: 31536000,
+            includeSubDomains: true,
+            preload: true,
+          }
+        : false,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     })
   );
 
-  // Sliding-window in-memory IP Rate Limiter (Brute-force & DDoS guard; webhooks exempt)
-  const ipBuckets = new Map<string, { count: number; resetAt: number }>();
-  setInterval(() => {
-    const now = Date.now();
-    for (const [k, v] of ipBuckets.entries()) {
-      if (v.resetAt <= now) ipBuckets.delete(k);
-    }
-  }, 60_000).unref();
-
-  app.use((req: any, res: any, next: any) => {
-    const path = req.originalUrl || req.url || '';
-    if (path.startsWith('/api/v1/webhooks') || path.startsWith('/api/v1/health')) {
-      return next();
-    }
-    const forwarded = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim();
-    const clientIp = forwarded || req.headers['x-real-ip'] || req.ip || 'unknown';
-    const isAuthOrPublic =
+  // Distributed Redis Public-Endpoint Flood Shield (governs anonymous/unauthenticated traffic;
+  // authenticated requests are governed per-user by JwtAuthGuard's weighted token bucket,
+  // and forged/invalid tokens are charged to this IP bucket inside JwtAuthGuard on 401 failure)
+  const redisSecurity = app.get(RedisSecurityService);
+  app.use(async (req: any, res: any, next: any) => {
+    const path = String(req.originalUrl || req.url || '').split('?')[0];
+    if (
+      path.startsWith('/api/v1/webhooks') ||
+      path.startsWith('/api/v1/health') ||
       path.startsWith('/api/v1/auth/login') ||
       path.startsWith('/api/v1/auth/register') ||
-      path.startsWith('/api/v1/public/');
-
-    const bucketKey = `${isAuthOrPublic ? 'strict' : 'std'}:${clientIp}`;
-    const maxReq = isAuthOrPublic ? 20 : 300;
-    const windowMs = 60_000;
-    const now = Date.now();
-
-    const entry = ipBuckets.get(bucketKey);
-    if (!entry || entry.resetAt <= now) {
-      ipBuckets.set(bucketKey, { count: 1, resetAt: now + windowMs });
+      path.startsWith('/api/v1/auth/forgot-password') ||
+      path.startsWith('/api/v1/auth/reset-password') ||
+      path.startsWith('/api/v1/auth/2fa/verify-login') ||
+      path.startsWith('/api/v1/auth/bot-challenge')
+    ) {
       return next();
     }
-    entry.count += 1;
-    if (entry.count > maxReq) {
-      return res.status(HttpStatus.TOO_MANY_REQUESTS).json({
+
+    const hasAuthCredential = Boolean(
+      req.cookies?.[WORKSPACE_ACCESS_COOKIE] ||
+        req.cookies?.[ADMIN_ACCESS_COOKIE] ||
+        req.headers?.['authorization'] ||
+        req.headers?.['x-api-key']
+    );
+    if (hasAuthCredential) {
+      return next();
+    }
+
+    try {
+      const clientIp = redisSecurity.getTrustedClientIp(req);
+      await redisSecurity.consumePublicEndpointLimit(clientIp, res);
+      return next();
+    } catch (err: any) {
+      const status = typeof err?.getStatus === 'function' ? err.getStatus() : 429;
+      const resp = typeof err?.getResponse === 'function' ? err.getResponse() : {};
+      return res.status(status).json({
         success: false,
         error: {
-          code: 'TOO_MANY_REQUESTS',
-          message: 'Rate limit exceeded. Please wait a minute before retrying.',
+          code: resp?.code || 'TOO_MANY_REQUESTS',
+          message: resp?.message || 'Too many requests. Please wait before retrying.',
         },
       });
     }
-    return next();
   });
 
   // Compression for high performance responses
@@ -93,24 +121,32 @@ async function bootstrap() {
 
   app.enableCors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin) || process.env.NODE_ENV !== 'production') {
+      if (!origin || allowedOrigins.includes(origin) || !isProd) {
         return callback(null, true);
       }
       return callback(new Error('Origin not allowed by CONVOZA CORS policy'), false);
     },
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-CSRF-Token',
+      'X-Organization-Id',
+      'X-Api-Key',
+      'X-Auth-Surface',
+    ],
     credentials: true,
   });
 
   // Global API Prefix
   app.setGlobalPrefix('api/v1');
 
-  // Global Validation Pipe (explicit conversion only — preserves nested JSON objects/arrays intact)
+  // Strict Mass-Assignment Guard (whitelist + forbidNonWhitelisted rejects injected fields like isSuperAdmin)
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
       transform: true,
-      forbidNonWhitelisted: false,
+      forbidNonWhitelisted: true,
     })
   );
 
@@ -118,32 +154,33 @@ async function bootstrap() {
   app.useGlobalFilters(new AllExceptionsFilter());
   app.useGlobalInterceptors(new TransformInterceptor());
 
-  // OpenAPI / Swagger Documentation
-  const config = new DocumentBuilder()
-    .setTitle('CONVOZA API — Emperor Smart Solutions')
-    .setDescription(
-      'Official WhatsApp Business Cloud API v20.0 SaaS REST Engine by Emperor Smart Solutions.'
-    )
-    .setVersion('2.0.0')
-    .addBearerAuth()
-    .addApiKey({ type: 'apiKey', name: 'x-api-key', in: 'header' }, 'ApiKeyAuth')
-    .build();
+  // Disable public Swagger OpenAPI schema exploration in production unless explicitly enabled
+  if (!isProd || process.env.ENABLE_PUBLIC_SWAGGER === 'true') {
+    const config = new DocumentBuilder()
+      .setTitle('CONVOZA API — Emperor Smart Solutions')
+      .setDescription(
+        'Official WhatsApp Business Cloud API v20.0 SaaS REST Engine by Emperor Smart Solutions.'
+      )
+      .setVersion('3.0.0')
+      .addBearerAuth()
+      .addApiKey({ type: 'apiKey', name: 'x-api-key', in: 'header' }, 'ApiKeyAuth')
+      .build();
 
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api/docs', app, document, {
-    customSiteTitle: 'CONVOZA API Documentation',
-    swaggerOptions: {
-      persistAuthorization: true,
-    },
-  });
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('api/docs', app, document, {
+      customSiteTitle: 'CONVOZA API Documentation',
+      swaggerOptions: {
+        persistAuthorization: true,
+      },
+    });
+  }
 
   const port = process.env.PORT || APP_CONFIG.DEFAULT_PORT;
   await app.listen(port, '0.0.0.0');
 
   logger.log(`=======================================================`);
   logger.log(` CONVOZA Backend API Server running on port ${port}`);
-  logger.log(` REST Endpoints Prefix: http://localhost:${port}/api/v1`);
-  logger.log(` Swagger Documentation: http://localhost:${port}/api/docs`);
+  logger.log(` Security Fortress Level-5 Active (Prod=${isProd})`);
   logger.log(`=======================================================`);
 }
 

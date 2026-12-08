@@ -25,7 +25,7 @@ const BULK_FAQS = [
   },
   {
     q: 'How fast can we dispatch 100,000+ broadcast messages?',
-    a: 'Our standard outbox worker throughput is 50 messages per second per phone number. For high-volume enterprise brands, multi-number load balancing can scale beyond 250+ messages per second.',
+    a: 'Our high-speed delivery engine sends up to 50 messages per second per phone number. For high-volume enterprise brands, multi-number load balancing can scale beyond 250+ messages per second.',
   },
   {
     q: 'Do you charge a per-message commission or platform markup on conversation costs?',
@@ -33,7 +33,7 @@ const BULK_FAQS = [
   },
   {
     q: 'How does automatic opt-out suppression work?',
-    a: 'When a customer replies with "STOP" or taps your template opt-out button, our webhook listener immediately flags their contact as OPTED_OUT. They are instantly suppressed from all future campaigns.',
+    a: 'When a customer replies with "STOP" or taps your template opt-out button, CONVOZA immediately marks their contact as opted out and automatically suppresses them from all future campaigns.',
   },
 ];
 

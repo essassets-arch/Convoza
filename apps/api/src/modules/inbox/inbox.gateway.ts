@@ -10,14 +10,32 @@ import { Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../prisma/prisma.service';
 import { maskPhoneNumber, shouldMaskPhoneForRole } from '@convoza/configuration';
+import {
+  ADMIN_ACCESS_COOKIE,
+  WORKSPACE_ACCESS_COOKIE,
+  parseCookieHeader,
+} from '../../common/security/cookie-auth.util';
+
+const resolvedSocketOrigins = (
+  process.env.ALLOWED_ORIGINS ||
+  process.env.CORS_ORIGINS ||
+  'https://convoza.emperorsmartsolutions.com,http://localhost:3000,http://localhost:3001,http://localhost:3002,http://localhost:4000'
+)
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
 
 @WebSocketGateway({
   cors: {
-    origin: process.env.CORS_ORIGINS
-      ? process.env.CORS_ORIGINS.split(',').map((s) => s.trim())
-      : true,
+    origin: (origin: string | undefined, cb: (err: Error | null, allow?: boolean) => void) => {
+      if (!origin || resolvedSocketOrigins.includes(origin) || process.env.NODE_ENV !== 'production') {
+        return cb(null, true);
+      }
+      return cb(new Error('WebSocket origin blocked by CONVOZA security policy'), false);
+    },
     credentials: true,
   },
+  maxHttpBufferSize: 32 * 1024, // 32 KB max frame payload guard
   namespace: '/inbox',
 })
 export class InboxGateway implements OnGatewayConnection, OnGatewayDisconnect {
@@ -25,36 +43,87 @@ export class InboxGateway implements OnGatewayConnection, OnGatewayDisconnect {
   server!: Server;
 
   private readonly logger = new Logger(InboxGateway.name);
-  private readonly socketBuckets = new Map<string, { count: number; resetAt: number }>();
+  private readonly socketBuckets = new Map<
+    string,
+    { count: number; resetAt: number; strikes: number }
+  >();
+  private readonly userSockets = new Map<string, Set<string>>();
 
   constructor(
     private readonly jwtService: JwtService,
     private readonly prisma: PrismaService
   ) {}
 
-  private allowSocketEvent(socketId: string): boolean {
+  private getJwtSecret(): string {
+    if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('FATAL: JWT_SECRET must be set in production');
+    }
+    return 'dev-only-convoza-jwt-secret-not-for-prod';
+  }
+
+  private allowSocketEvent(client: Socket): boolean {
     const now = Date.now();
-    const cur = this.socketBuckets.get(socketId);
+    const cur = this.socketBuckets.get(client.id);
     if (!cur || now >= cur.resetAt) {
-      this.socketBuckets.set(socketId, { count: 1, resetAt: now + 10_000 });
+      this.socketBuckets.set(client.id, {
+        count: 1,
+        resetAt: now + 10_000,
+        strikes: cur?.strikes || 0,
+      });
       return true;
     }
     cur.count += 1;
-    return cur.count <= 30;
+    if (cur.count > 25) {
+      cur.strikes += 1;
+      client.emit('error', {
+        code: 'RATE_LIMITED',
+        message: 'Too many real-time events. Please slow down.',
+      });
+      if (cur.strikes >= 5) {
+        this.logger.warn(`Disconnecting abusive socket ${client.id} after 5 rate-limit strikes`);
+        client.disconnect(true);
+      }
+      return false;
+    }
+    return true;
   }
 
   async handleConnection(client: Socket) {
     try {
-      const authHeader = client.handshake.headers.authorization || client.handshake.auth?.token;
-      if (!authHeader) {
-        client.disconnect();
+      const cookies = parseCookieHeader(client.handshake.headers.cookie);
+      const rawAuth =
+        client.handshake.headers.authorization ||
+        client.handshake.auth?.token ||
+        cookies[WORKSPACE_ACCESS_COOKIE] ||
+        cookies[ADMIN_ACCESS_COOKIE] ||
+        '';
+
+      if (!rawAuth) {
+        client.disconnect(true);
         return;
       }
 
-      const token = authHeader.replace(/^Bearer\s+/i, '');
-      const payload = this.jwtService.verify(token, {
-        secret: process.env.JWT_SECRET || 'super-secret-convoza-jwt-access-token-key-2026',
+      const token = String(rawAuth).replace(/^Bearer\s+/i, '');
+      const payload: any = this.jwtService.verify(token, {
+        secret: this.getJwtSecret(),
       });
+
+      if (payload.purpose) {
+        client.disconnect(true);
+        return;
+      }
+
+      if (payload.sid) {
+        const session = await this.prisma.session.findUnique({
+          where: { id: payload.sid },
+          select: { id: true, revokedAt: true, expiresAt: true },
+        });
+        if (!session || session.revokedAt || session.expiresAt < new Date()) {
+          client.disconnect(true);
+          return;
+        }
+      }
 
       const user = await this.prisma.user.findUnique({
         where: { id: payload.sub },
@@ -67,9 +136,24 @@ export class InboxGateway implements OnGatewayConnection, OnGatewayDisconnect {
       });
 
       if (!user || !user.isActive) {
-        client.disconnect();
+        client.disconnect(true);
         return;
       }
+
+      // Enforce max 6 concurrent sockets per userId (evict oldest if exceeded)
+      let activeSet = this.userSockets.get(user.id);
+      if (!activeSet) {
+        activeSet = new Set();
+        this.userSockets.set(user.id, activeSet);
+      }
+      if (activeSet.size >= 6) {
+        const oldestSocketId = activeSet.values().next().value;
+        if (oldestSocketId) {
+          (this.server as any)?.sockets?.get?.(oldestSocketId)?.disconnect?.(true);
+          activeSet.delete(oldestSocketId);
+        }
+      }
+      activeSet.add(client.id);
 
       (client as any).user = user;
 
@@ -86,18 +170,26 @@ export class InboxGateway implements OnGatewayConnection, OnGatewayDisconnect {
       this.logger.log(`WebSocket client connected: user=${user.email}, socket=${client.id}`);
     } catch (err: any) {
       this.logger.warn(`WebSocket connection rejected: ${err.message}`);
-      client.disconnect();
+      client.disconnect(true);
     }
   }
 
   handleDisconnect(client: Socket) {
     this.socketBuckets.delete(client.id);
+    const user = (client as any).user;
+    if (user?.id) {
+      const set = this.userSockets.get(user.id);
+      if (set) {
+        set.delete(client.id);
+        if (set.size === 0) this.userSockets.delete(user.id);
+      }
+    }
     this.logger.log(`WebSocket client disconnected: socket=${client.id}`);
   }
 
   @SubscribeMessage('agent:typing')
   handleAgentTyping(client: Socket, data: { organizationId: string; conversationId: string }) {
-    if (!this.allowSocketEvent(client.id)) return;
+    if (!this.allowSocketEvent(client)) return;
     const user = (client as any).user;
     if (!user || !data?.organizationId || !data?.conversationId) return;
     const isMember = user.memberships?.some(

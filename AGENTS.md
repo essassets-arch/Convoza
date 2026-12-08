@@ -5,7 +5,7 @@
 - **Stack:** Turborepo / npm workspaces • NestJS 10 + Prisma + PostgreSQL + Socket.IO (`apps/api`) • Background Workers (`workers/*`) • Next.js 14 App Router + Tailwind (`apps/dashboard`, `apps/admin`, `apps/website`)
 
 ## 1. Non-Negotiable Safety & Security Rules
-1. **Production Freeze Gate:** While Meta App Review is active on App ID `4558736907726599`, NEVER deploy or mutate `95.111.242.173` unless explicitly instructed by the user after Meta approval.
+1. **Production Deployment Safety Gate:** Always capture a timestamped PostgreSQL `pg_dump` + source snapshot in `/root/backups/` (`chmod 600`) on Contabo VPS `95.111.242.173` before deploying updates to `https://convoza.emperorsmartsolutions.com` (Meta App ID `4558736907726599` is officially Approved & Published Live as `CONVOZA`).
 2. **Tenant Isolation (`TenantGuard`):** Every tenant query MUST scope by `organizationId` resolved from verified JWT membership or `x-api-key` (`cvz_live_...`). Never trust client-supplied `organizationId`.
 3. **Server-Side Phone Masking:** When `organization.maskAgentPhones === true`, `AGENT` and `VIEWER` roles MUST receive masked phone numbers (`+91 •••• ••1080`) in both REST responses and Socket.IO broadcasts (`org_<id>_masked` room).
 4. **SSRF & Secret Encryption:** Every third-party webhook, Custom LLM URL, or Voice-AI URL MUST pass `assertSafeExternalUrl()` before HTTP dispatch. All tokens, API keys, and webhook secrets MUST be encrypted at rest via `encryptSecret()` (`AES-256-GCM`).

@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   X,
   RefreshCw,
+  Filter,
 } from 'lucide-react';
 import { WhatsAppIcon } from '@convoza/ui';
 import { apiFetch } from '../../../lib/api';
@@ -26,6 +27,7 @@ interface ContactRow {
   email?: string | null;
   consentStatus: 'OPTED_IN' | 'OPTED_OUT' | 'PENDING';
   consentSource?: string;
+  customFields?: Record<string, any> | null;
   tags: Array<{ id: string; name: string; color?: string }>;
   createdAt: string;
 }
@@ -127,6 +129,7 @@ export default function ContactsPage() {
     listsCount: 0,
   });
   const [tags, setTags] = useState<Array<{ id: string; name: string; _count?: { contacts: number } }>>([]);
+  const [segments, setSegments] = useState<any[]>([]);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [consentFilter, setConsentFilter] = useState<'ALL' | 'OPTED_IN' | 'OPTED_OUT'>('ALL');
@@ -134,13 +137,24 @@ export default function ContactsPage() {
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
+  const [showSegmentModal, setShowSegmentModal] = useState(false);
 
   // Add Contact State
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('+91');
   const [newEmail, setNewEmail] = useState('');
   const [newTags, setNewTags] = useState('');
+  const [newCustomAttrs, setNewCustomAttrs] = useState('');
   const [isSavingContact, setIsSavingContact] = useState(false);
+
+  // Smart Segment Builder State
+  const [segName, setSegName] = useState('');
+  const [segFieldKey, setSegFieldKey] = useState('');
+  const [segFieldVal, setSegFieldVal] = useState('');
+  const [segActiveDays, setSegActiveDays] = useState('');
+  const [segCtwaOnly, setSegCtwaOnly] = useState(false);
+  const [segPreviewCount, setSegPreviewCount] = useState<number | null>(null);
+  const [savingSegment, setSavingSegment] = useState(false);
 
   // CSV Import State
   const [csvContent, setCsvContent] = useState('phone,name,email,tags\n');
@@ -156,25 +170,21 @@ export default function ContactsPage() {
   const loadContactsAndMeta = useCallback(async () => {
     setLoading(true);
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('convoza_access_token') : null;
-      if (!token) {
-        setLoading(false);
-        return;
-      }
-
       const params = new URLSearchParams({ page: '1', limit: '100' });
       if (searchTerm.trim()) params.set('search', searchTerm.trim());
       if (consentFilter !== 'ALL') params.set('consentStatus', consentFilter);
       if (selectedTagId) params.set('tagId', selectedTagId);
 
-      const [listRes, totalRes, optedInRes, optedOutRes, tagsRes, listsRes] = await Promise.allSettled([
-        apiFetch<{ items: ContactRow[]; meta: { total: number } }>(`/contacts?${params.toString()}`),
-        apiFetch<{ meta: { total: number } }>('/contacts?limit=1'),
-        apiFetch<{ meta: { total: number } }>('/contacts?limit=1&consentStatus=OPTED_IN'),
-        apiFetch<{ meta: { total: number } }>('/contacts?limit=1&consentStatus=OPTED_OUT'),
-        apiFetch<any[]>('/contacts/tags'),
-        apiFetch<any[]>('/contacts/lists'),
-      ]);
+      const [listRes, totalRes, optedInRes, optedOutRes, tagsRes, listsRes, segsRes] =
+        await Promise.allSettled([
+          apiFetch<{ items: ContactRow[]; meta: { total: number } }>(`/contacts?${params.toString()}`),
+          apiFetch<{ meta: { total: number } }>('/contacts?limit=1'),
+          apiFetch<{ meta: { total: number } }>('/contacts?limit=1&consentStatus=OPTED_IN'),
+          apiFetch<{ meta: { total: number } }>('/contacts?limit=1&consentStatus=OPTED_OUT'),
+          apiFetch<any[]>('/contacts/tags'),
+          apiFetch<any[]>('/contacts/lists'),
+          apiFetch<any[]>('/contacts/segments'),
+        ]);
 
       if (listRes.status === 'fulfilled') {
         const items = Array.isArray(listRes.value)
@@ -188,6 +198,9 @@ export default function ContactsPage() {
       const tagsArr = tagsRes.status === 'fulfilled' && Array.isArray(tagsRes.value) ? tagsRes.value : [];
       const listsArr = listsRes.status === 'fulfilled' && Array.isArray(listsRes.value) ? listsRes.value : [];
       setTags(tagsArr);
+      if (segsRes.status === 'fulfilled' && Array.isArray(segsRes.value)) {
+        setSegments(segsRes.value);
+      }
 
       setStats({
         total: Number(totalRes.status === 'fulfilled' ? totalRes.value?.meta?.total ?? 0 : 0),
@@ -220,6 +233,18 @@ export default function ContactsPage() {
         .map((t) => t.trim())
         .filter(Boolean);
 
+      const customFields: Record<string, string> = {};
+      newCustomAttrs
+        .split(',')
+        .map((pair) => pair.trim())
+        .filter(Boolean)
+        .forEach((pair) => {
+          const [k, ...rest] = pair.split('=');
+          if (k?.trim() && rest.join('=').trim()) {
+            customFields[k.trim()] = rest.join('=').trim();
+          }
+        });
+
       await apiFetch('/contacts', {
         method: 'POST',
         body: JSON.stringify({
@@ -229,6 +254,7 @@ export default function ContactsPage() {
           consentStatus: 'OPTED_IN',
           consentSource: 'IMPORT',
           tags: parsedTags.length > 0 ? parsedTags : undefined,
+          customFields: Object.keys(customFields).length > 0 ? customFields : undefined,
         }),
       });
 
@@ -237,6 +263,7 @@ export default function ContactsPage() {
       setNewPhone('+91');
       setNewEmail('');
       setNewTags('');
+      setNewCustomAttrs('');
       setMessage('Contact saved with E.164 normalization and Meta opt-in consent audit record!');
       await loadContactsAndMeta();
     } catch (err: any) {
@@ -333,6 +360,66 @@ export default function ContactsPage() {
     }
   };
 
+  const buildSegmentFilters = () => {
+    const f: Record<string, any> = { consentStatus: 'OPTED_IN' };
+    if (segFieldKey.trim()) f.customFieldKey = segFieldKey.trim();
+    if (segFieldVal.trim()) f.customFieldValue = segFieldVal.trim();
+    if (Number(segActiveDays) > 0) f.activeWithinDays = Number(segActiveDays);
+    if (segCtwaOnly) f.ctwaOnly = true;
+    return f;
+  };
+
+  const handlePreviewSegment = async () => {
+    setErrorMsg(null);
+    try {
+      const res = await apiFetch<{ totalMatching: number }>('/contacts/segments/preview', {
+        method: 'POST',
+        body: JSON.stringify(buildSegmentFilters()),
+      });
+      setSegPreviewCount(Number(res?.totalMatching ?? 0));
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Could not preview segment');
+    }
+  };
+
+  const handleSaveSegment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingSegment(true);
+    setErrorMsg(null);
+    try {
+      await apiFetch('/contacts/segments', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: segName.trim(),
+          filters: buildSegmentFilters(),
+        }),
+      });
+      setShowSegmentModal(false);
+      setSegName('');
+      setSegFieldKey('');
+      setSegFieldVal('');
+      setSegActiveDays('');
+      setSegCtwaOnly(false);
+      setSegPreviewCount(null);
+      setMessage('Smart audience segment saved for 1-click Broadcasts and Drip Sequences!');
+      await loadContactsAndMeta();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Could not save segment');
+    } finally {
+      setSavingSegment(false);
+    }
+  };
+
+  const handleDeleteSegment = async (id: string, name: string) => {
+    if (!window.confirm(`Delete saved segment "${name}"?`)) return;
+    try {
+      await apiFetch(`/contacts/segments/${id}`, { method: 'DELETE' });
+      await loadContactsAndMeta();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Could not delete segment');
+    }
+  };
+
   const optInRate = stats.total > 0 ? Math.round((stats.optedIn / stats.total) * 1000) / 10 : 0;
 
   return (
@@ -367,6 +454,17 @@ export default function ContactsPage() {
           >
             {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
             <span>Export CSV</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setErrorMsg(null);
+              setSegPreviewCount(null);
+              setShowSegmentModal(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
+          >
+            <Filter className="w-4 h-4 text-emerald-600" /> Smart Segment
           </button>
           <button
             type="button"
@@ -435,6 +533,34 @@ export default function ContactsPage() {
           <div className="text-[11px] text-slate-500 font-medium mt-1">Auto-excluded from broadcasts</div>
         </div>
       </div>
+
+      {/* Saved Smart Segments Bar */}
+      {segments.length > 0 && (
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-black uppercase tracking-wider text-[10px] text-slate-400 mr-1">
+            Saved Smart Segments:
+          </span>
+          {segments.map((seg) => (
+            <div
+              key={seg.id}
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold"
+            >
+              <span>{seg.name}</span>
+              <span className="text-[10px] bg-white px-1.5 py-0.5 rounded-md border border-emerald-200">
+                {seg.lastCount ?? 0}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleDeleteSegment(seg.id, seg.name)}
+                className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                title="Remove segment"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Search & Consent / Tag Filter Toolbar */}
       <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs flex flex-col lg:flex-row items-center justify-between gap-4">
@@ -580,15 +706,28 @@ export default function ContactsPage() {
                       </td>
                       <td className="py-4 px-6">
                         <div className="flex flex-wrap gap-1">
-                          {(contact.tags || []).length > 0 ? (
-                            contact.tags.map((t) => (
-                              <span
-                                key={t.id || t.name}
-                                className="bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded-md text-[10px] font-semibold"
-                              >
-                                {t.name}
-                              </span>
-                            ))
+                          {(contact.tags || []).length > 0 ||
+                          (contact.customFields && Object.keys(contact.customFields).length > 0) ? (
+                            <>
+                              {(contact.tags || []).map((t) => (
+                                <span
+                                  key={t.id || t.name}
+                                  className="bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded-md text-[10px] font-semibold"
+                                >
+                                  {t.name}
+                                </span>
+                              ))}
+                              {Object.entries(contact.customFields || {})
+                                .slice(0, 3)
+                                .map(([k, v]) => (
+                                  <span
+                                    key={k}
+                                    className="bg-sky-50 text-sky-800 border border-sky-200 px-2 py-0.5 rounded-md text-[10px] font-mono"
+                                  >
+                                    {k}: {String(v)}
+                                  </span>
+                                ))}
+                            </>
                           ) : (
                             <span className="text-slate-400">—</span>
                           )}
@@ -696,6 +835,19 @@ export default function ContactsPage() {
                   onChange={(e) => setNewTags(e.target.value)}
                   placeholder="VIP, Lead, Enterprise"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1">
+                  Custom Attributes (key=value, comma separated)
+                </label>
+                <input
+                  type="text"
+                  value={newCustomAttrs}
+                  onChange={(e) => setNewCustomAttrs(e.target.value)}
+                  placeholder="city=Mumbai, plan=Gold, industry=Retail"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs"
                 />
               </div>
 
@@ -817,6 +969,129 @@ export default function ContactsPage() {
                 >
                   {isImporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                   <span>Import Contacts</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Smart Audience Segment Builder */}
+      {showSegmentModal && (
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-slate-200 space-y-4 text-xs">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="text-base font-black text-slate-900">
+                Create Smart Audience Segment
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowSegmentModal(false)}
+                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveSegment} className="space-y-3.5">
+              <div>
+                <label className="block font-bold uppercase text-slate-700 mb-1">
+                  Segment Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={segName}
+                  onChange={(e) => setSegName(e.target.value)}
+                  placeholder="e.g. Mumbai Gold Leads (Last 30 Days)"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold uppercase text-slate-700 mb-1">
+                    Attribute Key
+                  </label>
+                  <input
+                    type="text"
+                    value={segFieldKey}
+                    onChange={(e) => setSegFieldKey(e.target.value)}
+                    placeholder="e.g. city"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold uppercase text-slate-700 mb-1">
+                    Attribute Value
+                  </label>
+                  <input
+                    type="text"
+                    value={segFieldVal}
+                    onChange={(e) => setSegFieldVal(e.target.value)}
+                    placeholder="e.g. Mumbai"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold uppercase text-slate-700 mb-1">
+                  Active Within Last N Days (Optional)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={segActiveDays}
+                  onChange={(e) => setSegActiveDays(e.target.value)}
+                  placeholder="e.g. 30"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-mono"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={segCtwaOnly}
+                  onChange={(e) => setSegCtwaOnly(e.target.checked)}
+                  className="w-4 h-4 rounded border-slate-300 text-emerald-600"
+                />
+                <span className="font-semibold text-slate-800">
+                  Only contacts acquired from Click-to-WhatsApp Ads
+                </span>
+              </label>
+
+              <div className="flex items-center justify-between pt-1">
+                <button
+                  type="button"
+                  onClick={handlePreviewSegment}
+                  className="text-emerald-700 font-bold hover:underline cursor-pointer"
+                >
+                  Preview Matching Count
+                </button>
+                {segPreviewCount !== null && (
+                  <span className="font-black text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+                    {segPreviewCount} matching opted-in contacts
+                  </span>
+                )}
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSegmentModal(false)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingSegment}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  {savingSegment && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Save Segment</span>
                 </button>
               </div>
             </form>

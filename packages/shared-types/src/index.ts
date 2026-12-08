@@ -490,7 +490,8 @@ export enum JobType {
   PROCESS_CAMPAIGN_BATCH = 'PROCESS_CAMPAIGN_BATCH',
   PROCESS_WEBHOOK_EVENT = 'PROCESS_WEBHOOK_EVENT',
   SYNC_TEMPLATES = 'SYNC_TEMPLATES',
-  RECONCILE_STATUS = 'RECONCILE_STATUS'
+  RECONCILE_STATUS = 'RECONCILE_STATUS',
+  PROCESS_DRIP_SEQUENCES = 'PROCESS_DRIP_SEQUENCES'
 }
 
 export enum JobStatus {
@@ -644,4 +645,98 @@ export interface SuperAdminDashboardStats {
     deadLetterJobs: number;
   };
 }
+
+// ------------------------------------------
+// Wave-3: Level-5 Security Fortress & AiSensy/Wati Parity Contracts
+// ------------------------------------------
+
+export enum ApiKeyScope {
+  MESSAGES_SEND = 'messages:send',
+  MESSAGES_READ = 'messages:read',
+  CONTACTS_READ = 'contacts:read',
+  CONTACTS_WRITE = 'contacts:write',
+  TEMPLATES_READ = 'templates:read',
+  TEMPLATES_WRITE = 'templates:write',
+  CAMPAIGNS_WRITE = 'campaigns:write',
+  WEBHOOKS_MANAGE = 'webhooks:manage',
+  ANALYTICS_READ = 'analytics:read'
+}
+
+export const ALL_API_KEY_SCOPES: ApiKeyScope[] = [
+  ApiKeyScope.MESSAGES_SEND,
+  ApiKeyScope.MESSAGES_READ,
+  ApiKeyScope.CONTACTS_READ,
+  ApiKeyScope.CONTACTS_WRITE,
+  ApiKeyScope.TEMPLATES_READ,
+  ApiKeyScope.TEMPLATES_WRITE,
+  ApiKeyScope.CAMPAIGNS_WRITE,
+  ApiKeyScope.WEBHOOKS_MANAGE,
+  ApiKeyScope.ANALYTICS_READ,
+];
+
+export enum SecurityAuditAction {
+  LOGIN_SUCCESS = 'LOGIN_SUCCESS',
+  LOGIN_FAILED = 'LOGIN_FAILED',
+  LOGIN_LOCKOUT = 'LOGIN_LOCKOUT',
+  REFRESH_REUSE_DETECTED = 'REFRESH_REUSE_DETECTED',
+  TWO_FACTOR_ENABLED = 'TWO_FACTOR_ENABLED',
+  TWO_FACTOR_DISABLED = 'TWO_FACTOR_DISABLED',
+  TWO_FACTOR_FAILED = 'TWO_FACTOR_FAILED',
+  PASSWORD_CHANGED = 'PASSWORD_CHANGED',
+  PASSWORD_RESET_REQUESTED = 'PASSWORD_RESET_REQUESTED',
+  PASSWORD_RESET_COMPLETED = 'PASSWORD_RESET_COMPLETED',
+  SESSION_REVOKED = 'SESSION_REVOKED',
+  ALL_SESSIONS_REVOKED = 'ALL_SESSIONS_REVOKED',
+  API_KEY_CREATED = 'API_KEY_CREATED',
+  API_KEY_REVOKED = 'API_KEY_REVOKED',
+  API_KEY_SCOPE_DENIED = 'API_KEY_SCOPE_DENIED',
+  WABA_CONNECTED = 'WABA_CONNECTED'
+}
+
+export enum RetargetFilterType {
+  DELIVERED_NOT_READ = 'DELIVERED_NOT_READ',
+  READ_NOT_REPLIED = 'READ_NOT_REPLIED',
+  CLICKED_BUTTON = 'CLICKED_BUTTON',
+  FAILED_RETRYABLE = 'FAILED_RETRYABLE'
+}
+
+export enum InboxAssignmentMode {
+  MANUAL = 'MANUAL',
+  ROUND_ROBIN = 'ROUND_ROBIN',
+  LEAST_BUSY = 'LEAST_BUSY'
+}
+
+export enum DripTriggerType {
+  NEW_CONTACT = 'NEW_CONTACT',
+  TAG_ADDED = 'TAG_ADDED',
+  CTWA_LEAD = 'CTWA_LEAD',
+  KEYWORD = 'KEYWORD',
+  MANUAL_ENROLL = 'MANUAL_ENROLL'
+}
+
+export type ChatbotFlowNodeType =
+  | 'MESSAGE'
+  | 'BUTTON_PROMPT'
+  | 'LIST_PROMPT'
+  | 'CAPTURE_ATTRIBUTE'
+  | 'CONDITION_BRANCH'
+  | 'RAZORPAY_LINK'
+  | 'ASSIGN_AGENT';
+
+export interface ChatbotFlowNode {
+  id: string;
+  type: ChatbotFlowNodeType;
+  title: string;
+  bodyText?: string;
+  attributeKey?: string;
+  buttons?: Array<{ id: string; title: string; nextNodeId?: string }>;
+  conditionField?: string;
+  conditionEquals?: string;
+  trueNextNodeId?: string;
+  falseNextNodeId?: string;
+  paymentAmountInr?: number;
+  paymentDescription?: string;
+  nextNodeId?: string;
+}
+
 

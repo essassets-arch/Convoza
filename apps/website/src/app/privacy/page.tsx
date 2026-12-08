@@ -34,12 +34,12 @@ export default function PrivacyPolicyPage() {
       desc: 'We never sell, monetize, or broker customer contact data or message histories.',
     },
     {
-      title: 'Official Meta Cloud API',
-      desc: 'Direct tier-1 Meta connection with row-level tenant boundary isolation.',
+      title: 'Official Meta WhatsApp Platform',
+      desc: 'Direct Meta connection with strict per-business workspace isolation.',
     },
     {
-      title: 'AES-256-GCM Encryption',
-      desc: 'All integration tokens and sensitive credentials are encrypted at rest.',
+      title: 'Strong Encryption at Rest',
+      desc: 'All integration credentials and sensitive business data are encrypted at rest.',
     },
     {
       title: 'GDPR & SOC-2 Ready',
@@ -243,11 +243,11 @@ export default function PrivacyPolicyPage() {
               <ul className="space-y-2.5 text-xs sm:text-sm text-slate-600">
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span><strong>Account & Profile Credentials:</strong> Full name, organizational email address, hashed passwords (bcrypt/Argon2), corporate entity name, and billing tax identifiers.</span>
+                  <span><strong>Account & Profile Credentials:</strong> Full name, organizational email address, securely hashed passwords, corporate entity name, and billing tax identifiers.</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span><strong>WhatsApp Channel Metadata:</strong> WhatsApp Business Account (WABA) IDs, verified phone number IDs, Meta quality rating telemetry, and Meta Cloud API permanent system access tokens.</span>
+                  <span><strong>WhatsApp Channel Metadata:</strong> WhatsApp Business Account IDs, verified phone number IDs, Meta quality rating metrics, and encrypted official WhatsApp access credentials.</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -299,11 +299,11 @@ export default function PrivacyPolicyPage() {
               <ul className="space-y-2 text-xs sm:text-sm text-slate-600">
                 <li className="flex items-start gap-2">
                   <Lock className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span><strong>Token Encryption at Rest:</strong> All Meta permanent access tokens, webhook signing secrets, and third-party CRM API keys are encrypted at rest using <strong>AES-256-GCM</strong> authenticated encryption.</span>
+                  <span><strong>Strong Encryption at Rest:</strong> All Meta access credentials, verification secrets, and third-party CRM keys are protected at rest using bank-grade authenticated encryption.</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Lock className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span><strong>Tenant-Partitioned Database Queries:</strong> Every database query enforce strict <code className="text-emerald-800 font-mono text-xs">organizationId</code> scoping at the ORM layer, preventing unauthorized access across customer tenants.</span>
+                  <span><strong>Strict Workspace Data Isolation:</strong> Every data request is strictly isolated to your verified organization workspace, preventing unauthorized access across business accounts.</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Lock className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -360,7 +360,7 @@ export default function PrivacyPolicyPage() {
                     </tr>
                     <tr>
                       <td className="py-2 px-3 font-semibold text-slate-900">Amazon Web Services (AWS)</td>
-                      <td className="py-2 px-3">Encrypted Cloud Hosting, Redis & PostgreSQL</td>
+                      <td className="py-2 px-3">Encrypted Cloud Infrastructure &amp; Managed Databases</td>
                       <td className="py-2 px-3">US-East / EU-Frankfurt Regions</td>
                     </tr>
                     <tr>
@@ -444,7 +444,7 @@ export default function PrivacyPolicyPage() {
               </p>
               <ol className="list-decimal list-inside space-y-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
                 <li>
-                  <strong>Self-Service Dashboard Disconnection:</strong> Log in to your CONVOZA Dashboard &rarr; <strong>WhatsApp Phone Numbers</strong> &rarr; click the <strong>Disconnect / Delete</strong> icon next to your connected WhatsApp Business Account (WABA). All encrypted Meta access tokens, phone number bindings, and webhook subscriptions are immediately purged.
+                  <strong>Self-Service Dashboard Disconnection:</strong> Log in to your CONVOZA Dashboard &rarr; <strong>WhatsApp Phone Numbers</strong> &rarr; click the <strong>Disconnect / Delete</strong> icon next to your connected WhatsApp Business Account. All encrypted Meta access credentials, phone number bindings, and live sync connections are immediately purged.
                 </li>
                 <li>
                   <strong>Revoke via Facebook / Meta Business Settings:</strong> Open your Facebook or Meta Business Portfolio Settings &rarr; <strong>Business Integrations</strong> &rarr; locate <strong>CONVOZA</strong> and click <strong>Remove</strong>.

@@ -25,6 +25,8 @@ import {
   MapPin,
   MousePointerClick,
   CheckCircle2,
+  IndianRupee,
+  Zap,
 } from 'lucide-react';
 import io, { Socket } from 'socket.io-client';
 import { apiFetch, getApiOrigin } from '../../../lib/api';
@@ -132,6 +134,15 @@ export default function SharedInboxPage() {
   const [capiEventName, setCapiEventName] = useState<'Purchase' | 'Lead'>('Purchase');
   const [capiValueInr, setCapiValueInr] = useState('1499');
   const [loggingCapi, setLoggingCapi] = useState(false);
+
+  // Wave-3: Canned Quick Replies (/shortcuts) & In-Chat Razorpay Payment Link Modal
+  const [savedQuickReplies, setSavedQuickReplies] = useState<
+    Array<{ id: string; shortcut: string; title: string; body: string }>
+  >([]);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [payAmountInr, setPayAmountInr] = useState('999');
+  const [payDescription, setPayDescription] = useState('Order Payment');
+  const [creatingPaymentLink, setCreatingPaymentLink] = useState(false);
 
   // Interactive Composer Mode State
   const [composerMode, setComposerMode] = useState<'TEXT' | 'INTERACTIVE'>('TEXT');
@@ -287,6 +298,11 @@ export default function SharedInboxPage() {
 
   useEffect(() => {
     loadConversations();
+    apiFetch<any[]>('/inbox/quick-replies')
+      .then((res) => {
+        if (Array.isArray(res)) setSavedQuickReplies(res);
+      })
+      .catch(() => {});
   }, [loadConversations]);
 
   useEffect(() => {
@@ -295,13 +311,10 @@ export default function SharedInboxPage() {
     }
   }, [selectedConvId, loadConversationDetail]);
 
-  // Persistent Real-Time Socket.IO Connection (WhatsApp Web Live Sync + Softphone)
+  // Persistent Real-Time Socket.IO Connection (Cookie-Authenticated + Softphone)
   useEffect(() => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('convoza_access_token') : null;
-    if (!token) return;
-
     const socket = io(`${getApiOrigin()}/inbox`, {
-      auth: { token },
+      withCredentials: true,
       transports: ['websocket', 'polling'],
     });
     setInboxSocket(socket);
@@ -386,10 +399,71 @@ export default function SharedInboxPage() {
   const hasCtwaAttribution = Boolean(activeConv?.ctwaClid || activeConv?.adSourceId);
 
   const quickReplies = [
-    'Hello! How can we help you today?',
-    'Thank you for reaching out! Checking this for you right now.',
-    'Your request has been processed.',
+    ...savedQuickReplies.map((q) => ({
+      label: `/${q.shortcut} • ${q.title}`,
+      body: q.body,
+      shortcut: q.shortcut,
+    })),
+    {
+      label: 'Greeting',
+      body: 'Hello! How can we help you today?',
+      shortcut: 'hello',
+    },
+    {
+      label: 'Checking',
+      body: 'Thank you for reaching out! Checking this for you right now.',
+      shortcut: 'check',
+    },
+    {
+      label: 'Processed',
+      body: 'Your request has been processed.',
+      shortcut: 'done',
+    },
   ];
+
+  const slashQuery =
+    replyText.startsWith('/') && !replyText.includes(' ')
+      ? replyText.slice(1).toLowerCase()
+      : null;
+  const matchingSlashReplies =
+    slashQuery !== null
+      ? quickReplies.filter(
+          (q) =>
+            q.shortcut.toLowerCase().includes(slashQuery) ||
+            q.label.toLowerCase().includes(slashQuery)
+        )
+      : [];
+
+  const handleSendPaymentLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeConv) return;
+    const amt = Number(payAmountInr);
+    if (!amt || amt < 1) {
+      setReplyError('Enter a valid amount of ₹1 or more.');
+      return;
+    }
+    setCreatingPaymentLink(true);
+    setReplyError(null);
+    try {
+      const created = await apiFetch<any>('/inbox/payment-links', {
+        method: 'POST',
+        body: JSON.stringify({
+          conversationId: activeConv.id,
+          amountInr: amt,
+          description: payDescription.trim() || 'Order Payment',
+        }),
+      });
+      setShowPaymentModal(false);
+      showToast(
+        `Sent ₹${amt.toLocaleString('en-IN')} UPI/Card payment link (${created?.shortUrl || 'ready'})!`
+      );
+      loadConversationDetail(activeConv.id);
+    } catch (err: any) {
+      setReplyError(err.message || 'Failed to generate payment link');
+    } finally {
+      setCreatingPaymentLink(false);
+    }
+  };
 
   const handleToggleBot = async () => {
     if (!activeConv || togglingBot) return;
@@ -1190,7 +1264,7 @@ export default function SharedInboxPage() {
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 wa-chat-canvas">
               <div className="mx-auto bg-amber-50/90 text-amber-900 border border-amber-200/80 rounded-xl px-3 py-1.5 text-[11px] text-center max-w-sm shadow-xs leading-relaxed flex items-center justify-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0" />
-                <span>Live Official Meta WhatsApp Cloud API Stream</span>
+                <span>Official WhatsApp Business Live Inbox</span>
               </div>
 
               {loadingMessages && messages.length === 0 && (
@@ -1291,18 +1365,27 @@ export default function SharedInboxPage() {
                     <MousePointerClick className="w-3 h-3" />
                     <span>Interactive Message</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowPaymentModal(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 transition-colors cursor-pointer"
+                  >
+                    <IndianRupee className="w-3 h-3" />
+                    <span>Request Payment</span>
+                  </button>
                 </div>
 
                 {composerMode === 'TEXT' && (
                   <div className="flex items-center gap-1.5 overflow-x-auto">
-                    {quickReplies.map((qr, i) => (
+                    {quickReplies.slice(0, 6).map((qr, i) => (
                       <button
                         key={i}
                         type="button"
-                        onClick={() => setReplyText(qr)}
+                        onClick={() => setReplyText(qr.body)}
                         className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-600 text-[11px] font-medium whitespace-nowrap transition-colors border border-slate-200 cursor-pointer"
+                        title={qr.body}
                       >
-                        {qr}
+                        {qr.label}
                       </button>
                     ))}
                   </div>
@@ -1415,32 +1498,52 @@ export default function SharedInboxPage() {
                     </div>
                   </form>
                 ) : (
-                  <form onSubmit={handleSendReply} className="flex items-center gap-2.5">
-                    <label htmlFor="inbox-reply-input" className="sr-only">
-                      Message reply
-                    </label>
-                    <input
-                      id="inbox-reply-input"
-                      type="text"
-                      value={replyText}
-                      onChange={(e) => setReplyText(e.target.value)}
-                      placeholder="Type a live WhatsApp reply..."
-                      className="flex-1 px-4 py-2.5 bg-slate-50 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
+                  <div className="relative">
+                    {slashQuery !== null && matchingSlashReplies.length > 0 && (
+                      <div className="absolute bottom-full left-0 right-0 mb-2 bg-white rounded-2xl border border-slate-200 shadow-xl p-2 space-y-1 z-20 max-h-48 overflow-y-auto">
+                        <div className="px-2 py-1 text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                          <Zap className="w-3 h-3 text-emerald-600" /> Quick Reply Shortcuts
+                        </div>
+                        {matchingSlashReplies.map((item, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setReplyText(item.body)}
+                            className="w-full text-left px-3 py-2 rounded-xl hover:bg-emerald-50 text-xs flex flex-col gap-0.5 cursor-pointer"
+                          >
+                            <span className="font-bold text-slate-900">{item.label}</span>
+                            <span className="text-[11px] text-slate-500 truncate">{item.body}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <form onSubmit={handleSendReply} className="flex items-center gap-2.5">
+                      <label htmlFor="inbox-reply-input" className="sr-only">
+                        Message reply
+                      </label>
+                      <input
+                        id="inbox-reply-input"
+                        type="text"
+                        value={replyText}
+                        onChange={(e) => setReplyText(e.target.value)}
+                        placeholder="Type a reply or / for quick-reply shortcuts..."
+                        className="flex-1 px-4 py-2.5 bg-slate-50 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
 
-                    <button
-                      type="submit"
-                      disabled={sendingReply || !replyText.trim()}
-                      className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition-all flex items-center gap-1.5 shrink-0 disabled:opacity-50 cursor-pointer"
-                    >
-                      {sendingReply ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Send className="w-4 h-4" />
-                      )}
-                      <span>Send</span>
-                    </button>
-                  </form>
+                      <button
+                        type="submit"
+                        disabled={sendingReply || !replyText.trim()}
+                        className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition-all flex items-center gap-1.5 shrink-0 disabled:opacity-50 cursor-pointer"
+                      >
+                        {sendingReply ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Send className="w-4 h-4" />
+                        )}
+                        <span>Send</span>
+                      </button>
+                    </form>
+                  </div>
                 )
               ) : (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
@@ -1464,7 +1567,7 @@ export default function SharedInboxPage() {
             </div>
             <h3 className="text-base font-black text-slate-900">CONVOZA Live WhatsApp Desk</h3>
             <p className="text-xs text-slate-600 max-w-md leading-relaxed">
-              Connect your WhatsApp Business number and point your Meta App Webhook to Convoza. Every incoming customer message will pop up here live in real time so your team can reply instantly.
+              Connect your WhatsApp Business number under WhatsApp Numbers. Every incoming customer message will pop up here live in real time so your team can reply instantly.
             </p>
           </div>
         )}
@@ -1581,6 +1684,88 @@ export default function SharedInboxPage() {
                 >
                   {loggingCapi && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>Send to Meta CAPI</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Send 1-Click In-Chat Razorpay Payment Link */}
+      {showPaymentModal && activeConv && (
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-4 text-xs">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <IndianRupee className="w-5 h-5 text-emerald-600" />
+                <h3 className="text-base font-black text-slate-900 tracking-tight">
+                  Send In-Chat UPI / Card Payment Link
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPaymentModal(false)}
+                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-slate-600 leading-relaxed">
+              Generate an instant Razorpay payment link for{' '}
+              <strong className="text-slate-900">{activeConv.contact.name}</strong> and send an automatic WhatsApp payment receipt as soon as it is paid.
+            </p>
+
+            <form onSubmit={handleSendPaymentLink} className="space-y-4">
+              <div>
+                <label className="block font-bold uppercase text-slate-700 mb-1">
+                  Amount (₹ INR) <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={1000000}
+                  step="1"
+                  required
+                  value={payAmountInr}
+                  onChange={(e) => setPayAmountInr(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-sm font-bold text-slate-900"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold uppercase text-slate-700 mb-1">
+                  Order / Invoice Description <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={payDescription}
+                  onChange={(e) => setPayDescription(e.target.value)}
+                  placeholder="e.g. Order #INV-2048 • Annual Plan"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold text-slate-900"
+                />
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPaymentModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingPaymentLink}
+                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                >
+                  {creatingPaymentLink ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5" />
+                  )}
+                  <span>Send Payment Link</span>
                 </button>
               </div>
             </form>

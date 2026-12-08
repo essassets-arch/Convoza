@@ -141,14 +141,14 @@ export function buildOrganizationAndSoftwareJsonLd() {
           '@id': `${SITE_URL}/#organization`,
         },
         description:
-          'Official Meta WhatsApp Business Cloud API v20.0 automation, bulk broadcasting, Dual-Mode AI chatbot, WebRTC business calling, and multi-agent shared inbox platform with zero message markups.',
+          'Official Meta WhatsApp Business Platform automation, bulk broadcasting, AI chatbot, in-browser WhatsApp voice calling, and multi-agent shared inbox platform with zero message markups.',
         featureList: [
           '2-Minute Official Meta Embedded Signup & Coexistence',
-          '50 to 250+ msg/sec High-Throughput Bulk Broadcast Outbox',
+          '50 to 250+ msg/sec High-Speed Bulk Broadcast Engine',
           'Zero Markup (₹0.00) Direct Meta Conversation Billing & Prepaid INR GST Wallet',
-          '3-Column Multi-Agent Shared Team Inbox with Server-Side Phone Number Masking',
+          '3-Column Multi-Agent Shared Team Inbox with Automatic Phone Number Masking',
           'No-Code Visual Journey Builder, Abandoned Cart & COD RTO Verification',
-          'Dual-Mode Custom LLM AI Agent & Official Business WebRTC Calling',
+          'Custom AI Assistant & Official WhatsApp Business Voice Calling',
           'Miracle ERP (Official Partner), IndiaMART, Shopify, WooCommerce, Zoho & Tally Connectors',
         ],
         offers: {

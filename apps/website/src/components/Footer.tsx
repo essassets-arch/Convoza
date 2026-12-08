@@ -76,7 +76,7 @@ export const Footer = () => {
               <WhatsAppIcon className="w-3.5 h-3.5 fill-emerald-400 shrink-0" />
               <span className="font-bold">Official WhatsApp Cloud API</span>
               <span className="text-emerald-600">•</span>
-              <span className="text-emerald-400/80 font-medium">Graph API v20.0</span>
+              <span className="text-emerald-400/80 font-medium">Official Meta WhatsApp</span>
             </div>
 
             {/* Direct Support Desk CTA */}
@@ -250,7 +250,7 @@ export const Footer = () => {
                 <span>Enterprise Security</span>
               </div>
               <p className="text-[10.5px] text-slate-400 leading-snug">
-                ISO-27001 & SOC2 compliant architecture with AES-256 token encryption.
+                ISO-27001 & SOC2 compliant architecture with bank-grade encrypted workspace security.
               </p>
             </div>
           </div>

@@ -5,6 +5,7 @@ import {
   IsEmail,
   IsEnum,
   IsArray,
+  IsObject,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ConsentStatus, ConsentSource } from '@convoza/shared-types';
@@ -42,6 +43,7 @@ export class CreateContactDto {
 
   @ApiPropertyOptional({ example: { city: 'Mumbai', plan: 'Gold' } })
   @IsOptional()
+  @IsObject()
   customFields?: Record<string, unknown>;
 }
 
@@ -92,6 +94,11 @@ export class CsvImportDto {
   @IsOptional()
   @IsString()
   listName?: string;
+
+  @ApiPropertyOptional({ example: ['VIP', 'Imported'] })
+  @IsOptional()
+  @IsArray()
+  tags?: string[];
 
   @ApiPropertyOptional({ default: true })
   @IsOptional()

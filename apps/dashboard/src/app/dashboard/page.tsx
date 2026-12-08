@@ -82,12 +82,6 @@ export default function DashboardOverviewPage() {
         if (parsed?.name) setUserName(parsed.name);
       }
 
-      const token = localStorage.getItem('convoza_access_token');
-      if (!token) {
-        setLoading(false);
-        return;
-      }
-
       const [dashRes, usageRes, accsRes, campsRes, meRes] = await Promise.allSettled([
         apiFetch<any>('/analytics/dashboard'),
         apiFetch<any>('/billing/usage'),
@@ -131,7 +125,7 @@ export default function DashboardOverviewPage() {
         const pn = firstAccWithPhone?.phoneNumbers?.[0];
         if (pn) {
           setPrimaryAsset({
-            wabaName: firstAccWithPhone.name || pn.verifiedName || 'Official WABA',
+            wabaName: firstAccWithPhone.name || pn.verifiedName || 'WhatsApp Business',
             displayPhoneNumber: pn.displayPhoneNumber,
             verifiedName: pn.verifiedName || firstAccWithPhone.name || 'Verified Business',
             phoneNumberId: pn.phoneNumberId,
@@ -192,7 +186,7 @@ export default function DashboardOverviewPage() {
                   primaryAsset ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
                 }`}
               />
-              OFFICIAL META CLOUD API v20.0 • {primaryAsset ? 'LIVE CONNECTED' : 'READY FOR WABA'}
+              OFFICIAL WHATSAPP BUSINESS • {primaryAsset ? 'LIVE CONNECTED' : 'READY TO CONNECT'}
             </div>
             <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-white">
               Welcome back{userName ? `, ${userName}` : ''} 👋
@@ -206,8 +200,8 @@ export default function DashboardOverviewPage() {
                 </>
               ) : (
                 <>
-                  Your workspace is provisioned on Official Meta Cloud API v20.0. Connect your WhatsApp Business Account
-                  (WABA) to start dispatching live templates and receiving customer webhooks.
+                  Your workspace is ready on Official WhatsApp Business. Connect your business phone number
+                  to start sending broadcasts and receiving live customer messages.
                 </>
               )}
             </p>
@@ -406,7 +400,7 @@ export default function DashboardOverviewPage() {
                       </svg>
                     </div>
                     <p className="text-xs font-semibold text-slate-600 truncate">
-                      {primaryAsset.verifiedName} • WABA Verified
+                      {primaryAsset.verifiedName} • Verified Business
                     </p>
                     <p className="text-[11px] text-slate-400 font-mono truncate">
                       Phone ID: {primaryAsset.phoneNumberId}
@@ -426,7 +420,7 @@ export default function DashboardOverviewPage() {
                     <span className="font-bold text-slate-900">{primaryAsset.messagingLimitTier}</span>
                   </div>
                   <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                    <span className="text-slate-500 font-medium">Cloud API Webhooks:</span>
+                    <span className="text-slate-500 font-medium">Live Delivery Sync:</span>
                     <span className="font-bold text-emerald-700 flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Subscribed &amp; Active
                     </span>
@@ -439,7 +433,7 @@ export default function DashboardOverviewPage() {
                   href="/dashboard/whatsapp"
                   className="text-xs font-bold text-emerald-600 hover:text-emerald-700 flex items-center gap-1 group"
                 >
-                  <span>Manage Phone Numbers &amp; Webhook Secrets</span>
+                  <span>Manage WhatsApp Phone Numbers</span>
                   <ArrowUpRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                 </Link>
               </div>
@@ -469,8 +463,7 @@ export default function DashboardOverviewPage() {
                     Connect Your Official WhatsApp Business Number
                   </h2>
                   <p className="text-xs text-slate-500 leading-relaxed max-w-sm mx-auto">
-                    Onboard your Meta WABA in 2 minutes via Meta Embedded Signup or paste your WABA ID, Phone Number ID,
-                    and System User Token encrypted at rest with AES-256-GCM.
+                    Connect your existing WhatsApp Business mobile app or a new business number in about 2 minutes with official Meta verification.
                   </p>
                 </div>
               </div>
@@ -480,7 +473,7 @@ export default function DashboardOverviewPage() {
                 className="w-full py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-2"
               >
                 <Plus className="w-4 h-4" />
-                <span>Connect Official WABA Now</span>
+                <span>Connect WhatsApp Number</span>
               </Link>
             </div>
           )}
@@ -551,7 +544,7 @@ export default function DashboardOverviewPage() {
                   <Bot className="w-5 h-5" />
                 </div>
                 <span className="text-xs font-bold text-slate-900 block group-hover:text-emerald-700">Automation Bots</span>
-                <span className="text-[10px] text-slate-400 mt-0.5 block">Webhook rules</span>
+                <span className="text-[10px] text-slate-400 mt-0.5 block">Auto-replies</span>
               </Link>
             </div>
           </div>
@@ -592,7 +585,7 @@ export default function DashboardOverviewPage() {
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Live broadcast telemetry and recipient delivery confirmations from outbox worker queue
+              Live broadcast delivery and read confirmations
             </p>
           </div>
 

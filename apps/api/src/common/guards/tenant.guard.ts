@@ -59,6 +59,16 @@ export class TenantGuard implements CanActivate {
             `Organization is suspended: ${match.organization.suspensionReason || 'Contact support'}`
           );
         }
+        if (
+          match.organization.requireTwoFactor &&
+          !user.twoFactorEnabled &&
+          !user.isSuperAdmin &&
+          request.method !== 'GET'
+        ) {
+          throw new ForbiddenException(
+            'Your workspace requires two-step authenticator verification. Please enable it in Security Settings before making changes.'
+          );
+        }
         request.organization = match.organization;
         request.membership = match;
         return true;
@@ -84,6 +94,16 @@ export class TenantGuard implements CanActivate {
       if (activeMembership.organization.isSuspended && !user.isSuperAdmin) {
         throw new ForbiddenException(
           `Organization is suspended: ${activeMembership.organization.suspensionReason || 'Contact support'}`
+        );
+      }
+      if (
+        activeMembership.organization.requireTwoFactor &&
+        !user.twoFactorEnabled &&
+        !user.isSuperAdmin &&
+        request.method !== 'GET'
+      ) {
+        throw new ForbiddenException(
+          'Your workspace requires two-step authenticator verification. Please enable it in Security Settings before making changes.'
         );
       }
       request.organization = activeMembership.organization;

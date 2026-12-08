@@ -2,7 +2,7 @@ import { ImageResponse } from 'next/og';
 
 export const runtime = 'edge';
 export const alt =
-  'CONVOZA — Official Meta WhatsApp Business Cloud API v20.0 Automation SaaS (₹0 Markup)';
+  'CONVOZA — Official Meta WhatsApp Business Platform Automation SaaS (₹0 Markup)';
 export const size = {
   width: 1200,
   height: 630,
@@ -102,7 +102,7 @@ export default function OpenGraphImage() {
                 display: 'flex',
               }}
             />
-            <span>Official Meta WhatsApp Cloud API v20.0</span>
+            <span>Official Meta WhatsApp Business Platform</span>
           </div>
         </div>
 

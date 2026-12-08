@@ -679,7 +679,7 @@ export default function AdminBillingPage() {
               <ShieldCheck className="w-4 h-4 text-emerald-500" />
               <span>Platform Default Custom LLM</span>
             </h2>
-            <span className="text-[10px] font-mono text-slate-400">AES-256-GCM</span>
+            <span className="text-[10px] font-mono text-slate-400">Encrypted Vault</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

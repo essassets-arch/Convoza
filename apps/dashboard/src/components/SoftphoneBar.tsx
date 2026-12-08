@@ -137,10 +137,10 @@ export const SoftphoneBar: React.FC<SoftphoneBarProps> = ({
     let activeSocket: Socket | null = externalSocket || null;
 
     if (!activeSocket && typeof window !== 'undefined') {
-      const token = localStorage.getItem('convoza_access_token');
-      if (token) {
+      const hasSession = localStorage.getItem('convoza_session_active') === '1';
+      if (hasSession) {
         ownedSocket = io(`${getApiOrigin()}/inbox`, {
-          auth: { token },
+          withCredentials: true,
           transports: ['websocket', 'polling'],
         });
         activeSocket = ownedSocket;
@@ -214,7 +214,7 @@ export const SoftphoneBar: React.FC<SoftphoneBarProps> = ({
     stream: MediaStream;
   }> => {
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      throw new Error('Microphone access requires HTTPS or localhost in a WebRTC-capable browser.');
+      throw new Error('Microphone access requires a secure browser connection (HTTPS) with audio permissions enabled.');
     }
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     localStreamRef.current = stream;
@@ -460,13 +460,13 @@ export const SoftphoneBar: React.FC<SoftphoneBarProps> = ({
                       ? 'Incoming WhatsApp Call'
                       : 'Ringing Customer...'
                     : session.status === 'CONNECTING'
-                    ? 'Connecting WebRTC...'
+                    ? 'Connecting voice call...'
                     : `Live Audio • ${formatDuration(durationSeconds)}`}
                 </span>
               </div>
               <div className="text-[11px] text-slate-400 flex items-center gap-1.5 mt-0.5">
                 <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Meta WhatsApp Cloud Voice API • WebRTC Encrypted Media</span>
+                <span>Official WhatsApp Voice Calling • Private Audio</span>
               </div>
             </div>
           </div>

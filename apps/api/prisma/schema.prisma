@@ -21,46 +21,58 @@ enum UserRole {
 }
 
 model User {
-  id               String       @id @default(uuid())
-  email            String       @unique
-  passwordHash     String
-  name             String
-  phone            String?
-  avatarUrl        String?
-  isSuperAdmin     Boolean      @default(false)
-  twoFactorEnabled Boolean      @default(false)
-  twoFactorSecret  String?
-  isActive         Boolean      @default(true)
-  emailVerified    Boolean      @default(false)
-  emailVerifyToken String?
-  resetToken       String?
-  resetTokenExp    DateTime?
-  lastLoginAt      DateTime?
-  lastLoginIp      String?
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
+  id                     String       @id @default(uuid())
+  email                  String       @unique
+  passwordHash           String
+  name                   String
+  phone                  String?
+  avatarUrl              String?
+  isSuperAdmin           Boolean      @default(false)
+  twoFactorEnabled       Boolean      @default(false)
+  twoFactorSecret        String?
+  twoFactorRecoveryHashes String[]    @default([])
+  failedLoginCount       Int          @default(0)
+  lockedUntil            DateTime?
+  passwordChangedAt      DateTime?
+  isActive               Boolean      @default(true)
+  emailVerified          Boolean      @default(false)
+  emailVerifyToken       String?
+  resetToken             String?
+  resetTokenExp          DateTime?
+  lastLoginAt            DateTime?
+  lastLoginIp            String?
+  createdAt              DateTime     @default(now())
+  updatedAt              DateTime     @updatedAt
 
-  memberships      Membership[]
-  sessions         Session[]
-  assignedConversations Conversation[] @relation("AssignedAgent")
-  internalNotes    InternalNote[]
-  auditLogs        AuditLog[]
+  memberships            Membership[]
+  sessions               Session[]
+  assignedConversations  Conversation[] @relation("AssignedAgent")
+  internalNotes          InternalNote[]
+  auditLogs              AuditLog[]
 
   @@map("users")
 }
 
 model Session {
-  id           String    @id @default(uuid())
-  userId       String
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  refreshToken String    @unique
-  userAgent    String?
-  ipAddress    String?
-  expiresAt    DateTime
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id                String    @id @default(uuid())
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshToken      String    @unique
+  familyId          String    @default(uuid())
+  previousTokenHash String?
+  revokedAt         DateTime?
+  revokeReason      String?
+  deviceLabel       String?
+  lastActiveAt      DateTime  @default(now())
+  userAgent         String?
+  ipAddress         String?
+  expiresAt         DateTime
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   @@index([userId])
+  @@index([familyId])
+  @@index([previousTokenHash])
   @@map("sessions")
 }
 
@@ -86,6 +98,12 @@ model Organization {
   rateServicePaise    Int?
   isVerifiedSender    Boolean             @default(false)
   maskAgentPhones     Boolean             @default(false)
+  requireTwoFactor    Boolean             @default(false)
+  inboxAssignmentMode String              @default("MANUAL")
+  lastAssignedIdx     Int                 @default(0)
+  businessHoursConfig Json?
+  csatEnabled         Boolean             @default(false)
+  csatPromptText      String?
   dailyUnverifiedCap  Int                 @default(100)
   metaPixelId         String?
   encryptedMetaCapiToken String?
@@ -122,6 +140,11 @@ model Organization {
   connectors          IntegrationConnector[]
   metaCostSnapshots   MetaCostSnapshot[]
   spamIncidentLogs    SpamIncidentLog[]
+  dripSequences       DripSequence[]
+  chatbotFlows        ChatbotFlow[]
+  quickReplies        QuickReplySnippet[]
+  chatPaymentLinks    ChatPaymentLink[]
+  savedSegments       SavedSegment[]
 
   @@map("organizations")
 }
@@ -445,6 +468,9 @@ model Contact {
   conversations    Conversation[]
   campaignRecipients CampaignRecipient[]
   calls            WhatsAppCall[]
+  dripEnrollments  DripEnrollment[]
+  flowSessions     ChatbotFlowSession[]
+  chatPaymentLinks ChatPaymentLink[]
 
   @@unique([organizationId, phone])
   @@index([organizationId])
@@ -616,6 +642,9 @@ model Conversation {
   adSourceUrl             String?
   callPermissionStatus    String             @default("NONE")
   callPermissionExpiresAt DateTime?
+  csatScore               Int?
+  csatFeedback            String?
+  firstResponseAt         DateTime?
   createdAt               DateTime           @default(now())
   updatedAt               DateTime           @updatedAt
 
@@ -733,6 +762,9 @@ model Campaign {
   readCount        Int                 @default(0)
   failedCount      Int                 @default(0)
   repliedCount     Int                 @default(0)
+  parentCampaignId String?
+  retargetFilter   String?
+  autoRetryThrottle Boolean            @default(true)
   variableMapping  Json?               @default("{}")
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
@@ -764,6 +796,10 @@ model CampaignRecipient {
   status         CampaignRecipientStatus @default(QUEUED)
   messageId      String?
   errorMessage   String?
+  clickedAt      DateTime?
+  repliedAt      DateTime?
+  retryCount     Int                     @default(0)
+  nextRetryAt    DateTime?
   createdAt      DateTime                @default(now())
   updatedAt      DateTime                @updatedAt
 
@@ -826,19 +862,24 @@ model AutomationExecution {
 // ==========================================
 
 model ApiKey {
-  id             String       @id @default(uuid())
-  organizationId String
-  name           String
-  keyPrefix      String
-  hashedSecret   String
-  lastUsedAt     DateTime?
-  expiresAt      DateTime?
-  isActive       Boolean      @default(true)
-  createdAt      DateTime     @default(now())
+  id              String       @id @default(uuid())
+  organizationId  String
+  name            String
+  keyPrefix       String
+  hashedSecret    String
+  scopes          String[]     @default(["messages:send", "contacts:read", "templates:read"])
+  allowedIps      String[]     @default([])
+  rateLimitPerMin Int          @default(120)
+  lastUsedAt      DateTime?
+  lastUsedIp      String?
+  expiresAt       DateTime?
+  isActive        Boolean      @default(true)
+  createdAt       DateTime     @default(now())
 
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId])
+  @@index([hashedSecret])
   @@map("api_keys")
 }
 
@@ -883,6 +924,7 @@ enum JobType {
   PROCESS_WEBHOOK_EVENT
   SYNC_TEMPLATES
   RECONCILE_STATUS
+  PROCESS_DRIP_SEQUENCES
 }
 
 enum JobStatus {
@@ -1147,5 +1189,171 @@ model SpamIncidentLog {
   @@index([organizationId, createdAt])
   @@index([createdAt])
   @@map("spam_incident_logs")
+}
+
+// ==========================================
+// 13. Wave-3: Drip Sequences, Multi-Step Bot Flows, Quick Replies, Chat Payments & Segments
+// ==========================================
+
+model DripSequence {
+  id               String           @id @default(uuid())
+  organizationId   String
+  phoneNumberId    String
+  name             String
+  description      String?
+  triggerType      String           @default("NEW_CONTACT") // NEW_CONTACT, TAG_ADDED, CTWA_LEAD, KEYWORD, MANUAL_ENROLL
+  triggerValue     String?
+  stopOnReply      Boolean          @default(true)
+  isActive         Boolean          @default(true)
+  enrolledCount    Int              @default(0)
+  completedCount   Int              @default(0)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  steps            DripStep[]
+  enrollments      DripEnrollment[]
+
+  @@index([organizationId, isActive])
+  @@map("drip_sequences")
+}
+
+model DripStep {
+  id               String       @id @default(uuid())
+  dripSequenceId   String
+  stepOrder        Int
+  delayMinutes     Int          @default(60)
+  templateId       String?
+  messageBody      String?
+  variableMapping  Json?        @default("{}")
+  createdAt        DateTime     @default(now())
+
+  dripSequence     DripSequence @relation(fields: [dripSequenceId], references: [id], onDelete: Cascade)
+
+  @@unique([dripSequenceId, stepOrder])
+  @@index([dripSequenceId])
+  @@map("drip_steps")
+}
+
+model DripEnrollment {
+  id               String       @id @default(uuid())
+  dripSequenceId   String
+  organizationId   String
+  contactId        String
+  currentStepOrder Int          @default(0)
+  status           String       @default("ACTIVE") // ACTIVE, COMPLETED, STOPPED_ON_REPLY, PAUSED, FAILED
+  nextStepAt       DateTime     @default(now())
+  completedAt      DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  dripSequence     DripSequence @relation(fields: [dripSequenceId], references: [id], onDelete: Cascade)
+  contact          Contact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@unique([dripSequenceId, contactId])
+  @@index([status, nextStepAt])
+  @@index([organizationId, contactId])
+  @@map("drip_enrollments")
+}
+
+model ChatbotFlow {
+  id               String               @id @default(uuid())
+  organizationId   String
+  name             String
+  description      String?
+  triggerKeywords  String[]             @default([])
+  matchMode        String               @default("CONTAINS") // EXACT, CONTAINS, ANY_INBOUND
+  entryNodeId      String
+  nodes            Json                 @default("[]")
+  isActive         Boolean              @default(true)
+  triggeredCount   Int                  @default(0)
+  completedCount   Int                  @default(0)
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  organization     Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sessions         ChatbotFlowSession[]
+
+  @@index([organizationId, isActive])
+  @@map("chatbot_flows")
+}
+
+model ChatbotFlowSession {
+  id               String      @id @default(uuid())
+  chatbotFlowId    String
+  organizationId   String
+  contactId        String
+  phoneNumberId    String
+  currentNodeId    String
+  capturedVars     Json        @default("{}")
+  status           String      @default("ACTIVE") // ACTIVE, COMPLETED, HANDED_OFF, EXPIRED
+  expiresAt        DateTime
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  chatbotFlow      ChatbotFlow @relation(fields: [chatbotFlowId], references: [id], onDelete: Cascade)
+  contact          Contact     @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, contactId, status])
+  @@map("chatbot_flow_sessions")
+}
+
+model QuickReplySnippet {
+  id               String       @id @default(uuid())
+  organizationId   String
+  shortcut         String       // e.g. "pricing" -> triggered by /pricing
+  title            String
+  body             String
+  mediaUrl         String?
+  usageCount       Int          @default(0)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, shortcut])
+  @@index([organizationId])
+  @@map("quick_reply_snippets")
+}
+
+model ChatPaymentLink {
+  id               String       @id @default(uuid())
+  organizationId   String
+  conversationId   String?
+  contactId        String
+  phoneNumberId    String
+  amountPaise      Int
+  currency         String       @default("INR")
+  description      String
+  referenceCode    String       @unique
+  razorpayLinkId   String?
+  shortUrl         String
+  status           String       @default("CREATED") // CREATED, PAID, EXPIRED, CANCELLED
+  isSandbox        Boolean      @default(false)
+  paidAt           DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contact          Contact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status])
+  @@index([contactId])
+  @@map("chat_payment_links")
+}
+
+model SavedSegment {
+  id               String       @id @default(uuid())
+  organizationId   String
+  name             String
+  description      String?
+  filters          Json         @default("{}")
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("saved_segments")
 }
 

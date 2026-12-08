@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { apiFetch, getWebsiteUrl } from '../lib/api';
 import { ThemeToggle } from './ThemeToggle';
 import {
@@ -68,7 +67,6 @@ function getInitials(name?: string): string {
 }
 
 export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
-  const pathname = usePathname();
   const [user, setUser] = useState<{ id?: string; name: string; email: string } | null>(null);
   const [orgId, setOrgId] = useState<string>('');
   const [orgName, setOrgName] = useState('Workspace');
@@ -78,7 +76,7 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
 
   const [hasConnectedPhone, setHasConnectedPhone] = useState(false);
   const [primaryPhone, setPrimaryPhone] = useState('No Active Number');
-  const [primaryRating, setPrimaryRating] = useState('Setup WABA');
+  const [primaryRating, setPrimaryRating] = useState('Connect Number');
   const [isAuthenticated, setIsAuthenticated] = useState(true);
 
   const [orgMenuOpen, setOrgMenuOpen] = useState(false);
@@ -107,8 +105,8 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
 
   useEffect(() => {
     try {
-      const token = localStorage.getItem('convoza_access_token');
-      setIsAuthenticated(Boolean(token));
+      const hasSession = localStorage.getItem('convoza_session_active') === '1';
+      setIsAuthenticated(hasSession);
 
       const storedUser = localStorage.getItem('convoza_user');
       if (storedUser) {
@@ -119,37 +117,13 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
       if (storedOrgId) setOrgId(storedOrgId);
       if (storedOrgName) setOrgName(storedOrgName);
 
-      if (!token) return;
+      if (!hasSession) return;
 
       Promise.allSettled([
-        apiFetch<any>('/auth/me'),
         apiFetch<OrgMembershipItem[]>('/organizations'),
         apiFetch<any[]>('/whatsapp/accounts'),
         apiFetch<{ items?: any[] }>('/inbox/conversations?page=1&limit=5'),
-      ]).then(([meRes, orgsRes, accsRes, inboxRes]) => {
-        const currentStoredOrgId = localStorage.getItem('convoza_org_id') || '';
-
-        if (meRes.status === 'fulfilled' && meRes.value) {
-          const me = meRes.value;
-          if (me.name) {
-            const nextUser = { id: me.id, name: me.name, email: me.email };
-            setUser(nextUser);
-            localStorage.setItem('convoza_user', JSON.stringify(nextUser));
-          }
-          const memberships: any[] = Array.isArray(me.memberships) ? me.memberships : [];
-          const activeMem =
-            memberships.find((m) => m.organization?.id === currentStoredOrgId) || memberships[0];
-          if (activeMem?.organization) {
-            setOrgId(activeMem.organization.id);
-            setOrgName(activeMem.organization.name);
-            setUserRole(activeMem.role || 'ORG_OWNER');
-            const subTier = activeMem.organization.subscription?.plan?.tier;
-            if (subTier) setPlanTier(String(subTier).toUpperCase());
-            localStorage.setItem('convoza_org_id', activeMem.organization.id);
-            localStorage.setItem('convoza_org_name', activeMem.organization.name);
-          }
-        }
-
+      ]).then(([orgsRes, accsRes, inboxRes]) => {
         if (orgsRes.status === 'fulfilled' && Array.isArray(orgsRes.value)) {
           setOrgs(orgsRes.value);
           const currentId = localStorage.getItem('convoza_org_id') || '';
@@ -160,6 +134,8 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
             setUserRole(matched.role || 'ORG_OWNER');
             const tier = matched.organization.subscription?.plan?.tier;
             if (tier) setPlanTier(String(tier).toUpperCase());
+            localStorage.setItem('convoza_org_id', matched.organization.id);
+            localStorage.setItem('convoza_org_name', matched.organization.name);
           }
         }
 
@@ -175,7 +151,7 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
           } else {
             setHasConnectedPhone(false);
             setPrimaryPhone('No Active Number');
-            setPrimaryRating('Setup WABA');
+            setPrimaryRating('Connect Number');
           }
         }
 
@@ -189,7 +165,7 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
         }
       });
     } catch {}
-  }, [pathname]);
+  }, []);
 
   const handleSwitchOrg = (target: OrgMembershipItem) => {
     localStorage.setItem('convoza_org_id', target.organization.id);
@@ -222,14 +198,14 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
 
   const handleLogout = async () => {
     try {
-      const refreshToken = localStorage.getItem('convoza_refresh_token') || '';
       await apiFetch('/auth/logout', {
         method: 'POST',
-        body: JSON.stringify({ refreshToken }),
+        body: JSON.stringify({}),
       }).catch(() => {});
     } finally {
       const savedTheme = localStorage.getItem('convoza_theme');
       localStorage.clear();
+      sessionStorage.clear();
       if (savedTheme) {
         localStorage.setItem('convoza_theme', savedTheme);
       }
@@ -568,7 +544,7 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
                 onClick={() => setProfileOpen(false)}
                 className="block px-3 py-2 text-xs font-semibold text-slate-700 rounded-xl hover:bg-slate-100 transition-colors"
               >
-                Manage WABA Phone Numbers
+                Manage WhatsApp Numbers
               </Link>
               <div className="border-t border-slate-100 my-1" />
               <button

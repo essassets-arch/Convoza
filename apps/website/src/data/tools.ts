@@ -44,7 +44,7 @@ export const FREE_TOOLS: FreeToolConfig[] = [
       'wati vs aisensy vs convoza pricing',
       'zero markup whatsapp api cost',
     ],
-    heroEyebrow: 'Official Meta Cloud API v20.0 Rate Estimator',
+    heroEyebrow: 'Official Meta WhatsApp Rate Estimator',
     h1: 'WhatsApp Business API',
     h1Highlight: 'Pricing & Savings Calculator',
     subtitle:

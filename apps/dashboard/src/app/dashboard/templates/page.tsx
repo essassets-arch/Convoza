@@ -269,7 +269,7 @@ export default function TemplatesPage() {
       });
       await loadData();
       setMessage(
-        `Synced ${res?.syncedCount ?? 0} template(s) directly from Meta WhatsApp Cloud API!`
+        `Synced ${res?.syncedCount ?? 0} template(s) from Meta!`
       );
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to sync templates from Meta');
@@ -505,8 +505,8 @@ export default function TemplatesPage() {
       await loadData();
       setMessage(
         submitImmediately
-          ? `Template "${created.name}" submitted live to Meta Graph API! Status: ${created.status}${
-              created.metaTemplateId ? ` (Meta ID: ${created.metaTemplateId})` : ''
+          ? `Template "${created.name}" submitted to Meta for approval! Status: ${created.status}${
+              created.metaTemplateId ? ` (Ref: ${created.metaTemplateId})` : ''
             }`
           : `Template "${created.name}" saved as local draft.`
       );
@@ -529,9 +529,7 @@ export default function TemplatesPage() {
       });
       await loadData();
       setMessage(
-        `Submitted to Meta Graph API! Status: ${res?.template?.status || 'PENDING'} (Meta Template ID: ${
-          res?.template?.metaTemplateId || 'assigned'
-        })`
+        `Submitted to Meta for approval! Status: ${res?.template?.status || 'PENDING'}`
       );
     } catch (err: any) {
       setErrorMsg(err.message || 'Submission to Meta failed');
@@ -640,7 +638,7 @@ export default function TemplatesPage() {
             }`}
           >
             <FileCode2 className="w-4 h-4" />
-            <span>My WABA Templates ({templates.length})</span>
+            <span>My Templates ({templates.length})</span>
           </button>
 
           <button
@@ -1128,7 +1126,7 @@ export default function TemplatesPage() {
                   htmlFor="builder-waba-select"
                   className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1.5"
                 >
-                  Target WhatsApp Business Account (WABA)
+                  WhatsApp Business Account
                 </label>
                 <select
                   id="builder-waba-select"
@@ -1138,7 +1136,7 @@ export default function TemplatesPage() {
                 >
                   {accounts.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.name} (WABA ID: {a.wabaId})
+                      {a.name} (ID: {a.wabaId})
                     </option>
                   ))}
                 </select>
@@ -1216,7 +1214,7 @@ export default function TemplatesPage() {
               <div className="p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2 text-xs text-emerald-950">
                 <div className="flex items-center gap-2 font-black text-emerald-900">
                   <KeyRound className="w-4 h-4 text-emerald-700" />
-                  <span>Meta Official OTP Preset (Graph API v20.0 Compliant)</span>
+                  <span>Official Meta OTP Preset</span>
                 </div>
                 <p className="text-slate-700 leading-relaxed">
                   Meta mandates fixed preset text for <strong>AUTHENTICATION</strong> templates:
@@ -1366,7 +1364,7 @@ export default function TemplatesPage() {
                 {bodyVarTokens.length > 0 && (
                   <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
                     <div className="text-[11px] font-bold text-slate-700">
-                      Sample Variable Values for Meta Approval (Required by Meta Graph API)
+                      Sample Variable Values for Meta Approval (Required by Meta)
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {bodyVarTokens.map((tok) => {
@@ -1543,7 +1541,7 @@ export default function TemplatesPage() {
                 ) : (
                   <Send className="w-4 h-4" />
                 )}
-                <span>Create &amp; Submit to Meta Graph API</span>
+                <span>Create &amp; Submit for Meta Approval</span>
               </button>
 
               <button
@@ -1683,7 +1681,7 @@ export default function TemplatesPage() {
                   htmlFor="lib-custom-name"
                   className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1"
                 >
-                  Your WABA Template Name <span className="text-rose-500">*</span>
+                  Template Name <span className="text-rose-500">*</span>
                 </label>
                 <input
                   id="lib-custom-name"

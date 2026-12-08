@@ -104,7 +104,7 @@ export const WhatsAppChatMockup: React.FC<WhatsAppChatMockupProps> = ({
           {/* Encryption Notice */}
           <div className="mx-auto bg-amber-50/90 text-amber-900 border border-amber-200/80 rounded-lg px-2.5 py-1 text-[10px] text-center max-w-[240px] shadow-sm leading-tight flex items-center gap-1.5">
             <ShieldCheck className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-            <span>Messages are end-to-end encrypted with Meta Cloud API.</span>
+            <span>Official verified WhatsApp Business channel.</span>
           </div>
 
           {/* WhatsApp Chat Message Bubble */}

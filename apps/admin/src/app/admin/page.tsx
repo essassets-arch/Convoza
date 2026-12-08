@@ -708,7 +708,7 @@ export default function SuperAdminDashboard() {
               </div>
               <div>
                 <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                  PostgreSQL Transactional Outbox Queue
+                  Reliable Background Message Queue
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   SKIP LOCKED dispatch engine • Process Uptime: {formatUptime(data.telemetry.processUptimeSeconds)}

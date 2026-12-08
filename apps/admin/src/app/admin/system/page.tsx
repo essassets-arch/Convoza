@@ -162,7 +162,7 @@ export default function AdminSystemResourcePage() {
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Real-time VPS CPU/RAM monitoring, PostgreSQL transactional outbox job recovery, and public website contact inquiries.
+            Real-time server CPU and memory monitoring, background message queue recovery, and public website contact inquiries.
           </p>
         </div>
 

@@ -169,7 +169,7 @@ export default function PricingPage() {
       ],
     },
     {
-      category: 'Campaign Broadcasting & High-Throughput Outbox',
+      category: 'Campaign Broadcasting & High-Speed Bulk Broadcasts',
       icon: <Send className="w-5 h-5 text-emerald-600" />,
       features: [
         {
@@ -180,18 +180,18 @@ export default function PricingPage() {
           enterprise: '500,000+ / mo',
         },
         {
-          name: 'Outbox Worker Throughput Speed',
-          tooltip: 'Dispatched rate to Meta API servers without queuing bottlenecks.',
+          name: 'Broadcast Sending Speed',
+          tooltip: 'Dispatched rate to official WhatsApp servers without queuing bottlenecks.',
           starter: '10 msg / sec',
           growth: '50 msg / sec (Priority)',
           enterprise: '250+ msg / sec (Dedicated)',
         },
         {
-          name: 'Anti-Ban Token Bucket Rate Limiter',
-          tooltip: 'Protects your Meta quality score (GREEN) with adaptive throughput regulation.',
-          starter: 'Standard Limiter',
-          growth: 'Smart Adaptive Limiter',
-          enterprise: 'Enterprise Custom Worker Cluster',
+          name: 'Smart Anti-Ban Delivery Pacing',
+          tooltip: 'Protects your Meta quality score (GREEN) with adaptive sending speed.',
+          starter: 'Standard Safe Pacing',
+          growth: 'Smart Adaptive Pacing',
+          enterprise: 'Dedicated Enterprise Delivery',
         },
         {
           name: 'Dynamic Token Personalization {{1}}, {{2}}',
@@ -342,7 +342,7 @@ export default function PricingPage() {
     },
     {
       q: 'What is the difference between CONVOZA platform allowance and Meta conversation fees?',
-      a: 'CONVOZA charges a software subscription for the team workspace, outbox dispatch queue, automated flow engine, and shared inbox. Meta charges a small per-conversation fee (categorized as Marketing, Utility, Authentication, or Service) for 24-hour message windows. CONVOZA never marks up Meta fees.',
+      a: 'CONVOZA charges a software subscription for the team workspace, high-speed broadcast engine, automated flow engine, and shared inbox. Meta charges a small per-conversation fee (categorized as Marketing, Utility, Authentication, or Service) for 24-hour message windows. CONVOZA never marks up Meta fees.',
     },
     {
       q: 'What happens if my business exceeds the monthly campaign allowance?',
@@ -525,7 +525,7 @@ export default function PricingPage() {
                       <div className="w-5 h-5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
                         <Check className="w-3 h-3 stroke-[3]" />
                       </div>
-                      <span>Standard Outbox Worker & Anti-Ban Rate Limit</span>
+                      <span>Fast Safe Broadcast Delivery &amp; Anti-Ban Pacing</span>
                     </div>
                     <div className="flex items-start gap-3">
                       <div className="w-5 h-5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
@@ -608,7 +608,7 @@ export default function PricingPage() {
                     </div>
                     <div className="mt-2 text-[11px] font-bold text-emerald-800 flex items-center gap-1.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-[#25D366] shrink-0" />
-                      <span>{billingPeriod === 'yearly' ? 'Save ₹14,400/yr • 2 Months Free Included' : 'Instant Meta Cloud activation • Priority Outbox'}</span>
+                      <span>{billingPeriod === 'yearly' ? 'Save ₹14,400/yr • 2 Months Free Included' : 'Instant Meta Cloud activation • Priority Broadcast Speed'}</span>
                     </div>
                   </div>
 
@@ -642,7 +642,7 @@ export default function PricingPage() {
                       <div className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-xs shadow-emerald-500/30 mt-0.5">
                         <Check className="w-3 h-3 stroke-[3]" />
                       </div>
-                      <span><strong className="text-slate-900 font-bold">Priority Worker Dispatch</strong> (50 msg/sec)</span>
+                      <span><strong className="text-slate-900 font-bold">Priority Broadcast Speed</strong> (50 msg/sec)</span>
                     </div>
                     <div className="flex items-start gap-3">
                       <div className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-xs shadow-emerald-500/30 mt-0.5">
@@ -744,13 +744,13 @@ export default function PricingPage() {
                       <div className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
                         <Check className="w-3 h-3 stroke-[3]" />
                       </div>
-                      <span><strong className="text-white font-bold">Unlimited Agent Seats</strong> with custom RBAC</span>
+                      <span><strong className="text-white font-bold">Unlimited Agent Seats</strong> with custom team permissions</span>
                     </div>
                     <div className="flex items-start gap-3">
                       <div className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
                         <Check className="w-3 h-3 stroke-[3]" />
                       </div>
-                      <span><strong className="text-white font-bold">Dedicated Worker Cluster</strong> (250+ msg/sec outbox)</span>
+                      <span><strong className="text-white font-bold">Dedicated High-Volume Speed</strong> (250+ msg/sec)</span>
                     </div>
                     <div className="flex items-start gap-3">
                       <div className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
@@ -869,7 +869,7 @@ export default function PricingPage() {
                         ₹{recTier.price.toLocaleString('en-IN')}/mo
                       </span>
                     </div>
-                    <p className="mt-1 text-[11px] text-slate-400">All tools, outbox queue & team seats</p>
+                    <p className="mt-1 text-[11px] text-slate-400">All tools, bulk broadcasts &amp; team seats</p>
                   </div>
 
                   <div className="p-4 rounded-2xl bg-white/5 border border-white/10">

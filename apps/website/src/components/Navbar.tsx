@@ -32,9 +32,11 @@ export const Navbar = () => {
 
   useEffect(() => {
     try {
-      const token = localStorage.getItem('convoza_access_token');
+      const hasSession =
+        localStorage.getItem('convoza_session_active') === '1' ||
+        Boolean(localStorage.getItem('convoza_user'));
       const rawUser = localStorage.getItem('convoza_user');
-      if (token && rawUser) {
+      if (hasSession && rawUser) {
         setLoggedUser(JSON.parse(rawUser));
       }
       if (window.location.port === '3000') {
@@ -44,7 +46,20 @@ export const Navbar = () => {
     } catch {}
   }, []);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      const base =
+        window.location.port === '3000'
+          ? `${window.location.protocol}//${window.location.hostname}:4000/api/v1`
+          : `${window.location.origin}/api/v1`;
+      await fetch(`${base}/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      }).catch(() => {});
+    } catch {}
+    localStorage.removeItem('convoza_session_active');
     localStorage.removeItem('convoza_access_token');
     localStorage.removeItem('convoza_refresh_token');
     localStorage.removeItem('convoza_user');
@@ -202,7 +217,7 @@ export const Navbar = () => {
                       <span>Explore Complete Feature Suite</span>
                       <ArrowRight className="w-3 h-3" />
                     </Link>
-                    <span className="text-slate-500 text-[10px] font-mono">Meta API v20.0</span>
+                    <span className="text-slate-500 text-[10px] font-semibold">Official Meta Partner</span>
                   </div>
 
                 </div>

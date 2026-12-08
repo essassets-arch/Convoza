@@ -319,7 +319,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ isOpen = false, onCl
               Host: {summary?.hostname || 'connecting...'}
             </span>
             <span className="text-emerald-400/90 flex items-center gap-1 shrink-0">
-              <ShieldCheck className="w-3 h-3 text-emerald-400" /> RBAC
+              <ShieldCheck className="w-3 h-3 text-emerald-400" /> Protected
             </span>
           </div>
         </div>

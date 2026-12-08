@@ -212,7 +212,7 @@ export default function SharedInboxPage() {
               </div>
               <div>
                 <div className="text-2xl sm:text-3xl font-black text-emerald-400">Real-Time</div>
-                <div className="text-xs sm:text-sm text-slate-400 mt-1">WebSocket Collision Sync</div>
+                <div className="text-xs sm:text-sm text-slate-400 mt-1">Instant Live Team Sync</div>
               </div>
             </div>
           </ScrollReveal>
@@ -246,7 +246,7 @@ export default function SharedInboxPage() {
                 <div className="w-3 h-3 rounded-full bg-rose-500" />
                 <div className="w-3 h-3 rounded-full bg-amber-500" />
                 <div className="w-3 h-3 rounded-full bg-emerald-500" />
-                <span className="text-xs font-mono text-emerald-400 font-bold ml-2">convoza_inbox // live_workspace</span>
+                <span className="text-xs font-semibold text-emerald-400 ml-2">CONVOZA • Live Team Inbox</span>
               </div>
               <div className="flex items-center gap-2 text-xs font-mono">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />

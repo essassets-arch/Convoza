@@ -111,7 +111,7 @@ export default function FreeToolDetailPage({ params }: { params: { slug: string 
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-300">
               <CheckCircle2 className="w-4 h-4" />
-              <span>Official Meta WhatsApp Cloud API v20.0 • ₹0.00 Message Markup</span>
+              <span>Official Meta WhatsApp Business Platform • ₹0.00 Message Markup</span>
             </div>
             <h2 className="text-2xl font-black text-white">
               Ready to Automate Replies, Broadcasts &amp; Voice Calls?

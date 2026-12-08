@@ -21,6 +21,9 @@ import {
   ListChecks,
   Clock,
   FileCode2,
+  Repeat,
+  Filter,
+  X,
 } from 'lucide-react';
 import { WhatsAppChatMockup } from '../../../components/WhatsAppChatMockup';
 import { apiFetch } from '../../../lib/api';
@@ -107,6 +110,7 @@ export default function CampaignsPage() {
   const [templates, setTemplates] = useState<ApprovedTemplateItem[]>([]);
   const [tags, setTags] = useState<Array<{ id: string; name: string; _count?: { contacts: number } }>>([]);
   const [lists, setLists] = useState<Array<{ id: string; name: string; _count?: { members: number } }>>([]);
+  const [segments, setSegments] = useState<Array<{ id: string; name: string; lastCount?: number }>>([]);
   const [optedInCount, setOptedInCount] = useState(0);
   const [totalContactsCount, setTotalContactsCount] = useState(0);
 
@@ -114,9 +118,20 @@ export default function CampaignsPage() {
   const [wizardStep, setWizardStep] = useState(1);
   const [campaignName, setCampaignName] = useState('');
   const [phoneNumberId, setPhoneNumberId] = useState('');
-  const [audienceType, setAudienceType] = useState<'ALL_OPTED_IN' | 'CONTACT_LIST' | 'TAGS'>('ALL_OPTED_IN');
+  const [audienceType, setAudienceType] = useState<
+    'ALL_OPTED_IN' | 'CONTACT_LIST' | 'TAGS' | 'SMART_SEGMENT'
+  >('ALL_OPTED_IN');
   const [selectedListId, setSelectedListId] = useState('');
+  const [selectedSegmentId, setSelectedSegmentId] = useState('');
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+
+  // 1-Click Smart Retargeting Modal State
+  const [retargetParent, setRetargetParent] = useState<any | null>(null);
+  const [retargetName, setRetargetName] = useState('');
+  const [retargetFilter, setRetargetFilter] = useState('READ_NOT_REPLIED');
+  const [retargetTemplateId, setRetargetTemplateId] = useState('');
+  const [retargetSendNow, setRetargetSendNow] = useState(true);
+  const [isRetargeting, setIsRetargeting] = useState(false);
   const [templateId, setTemplateId] = useState('');
   const [variableMap, setVariableMap] = useState<Record<string, string>>({});
   const [scheduleType, setScheduleType] = useState<'NOW' | 'LATER'>('NOW');
@@ -140,23 +155,27 @@ export default function CampaignsPage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('convoza_access_token') : null;
-      if (!token) {
-        setLoading(false);
-        return;
-      }
-
-      const [campsRes, dashRes, accsRes, tplRes, allContactsRes, optedInRes, tagsRes, listsRes] =
-        await Promise.allSettled([
-          apiFetch<{ items?: any[] }>('/campaigns?page=1&limit=50'),
-          apiFetch<any>('/analytics/dashboard'),
-          apiFetch<any[]>('/whatsapp/accounts'),
-          apiFetch<{ items?: any[] }>('/templates?status=APPROVED&limit=100'),
-          apiFetch<{ meta?: { total?: number } }>('/contacts?limit=1'),
-          apiFetch<{ meta?: { total?: number } }>('/contacts?limit=1&consentStatus=OPTED_IN'),
-          apiFetch<any[]>('/contacts/tags'),
-          apiFetch<any[]>('/contacts/lists'),
-        ]);
+      const [
+        campsRes,
+        dashRes,
+        accsRes,
+        tplRes,
+        allContactsRes,
+        optedInRes,
+        tagsRes,
+        listsRes,
+        segsRes,
+      ] = await Promise.allSettled([
+        apiFetch<{ items?: any[] }>('/campaigns?page=1&limit=50'),
+        apiFetch<any>('/analytics/dashboard'),
+        apiFetch<any[]>('/whatsapp/accounts'),
+        apiFetch<{ items?: any[] }>('/templates?status=APPROVED&limit=100'),
+        apiFetch<{ meta?: { total?: number } }>('/contacts?limit=1'),
+        apiFetch<{ meta?: { total?: number } }>('/contacts?limit=1&consentStatus=OPTED_IN'),
+        apiFetch<any[]>('/contacts/tags'),
+        apiFetch<any[]>('/contacts/lists'),
+        apiFetch<any[]>('/contacts/segments'),
+      ]);
 
       if (campsRes.status === 'fulfilled') {
         const raw = Array.isArray(campsRes.value)
@@ -183,7 +202,7 @@ export default function CampaignsPage() {
             pList.push({
               phoneNumberId: pn.phoneNumberId,
               displayPhoneNumber: pn.displayPhoneNumber,
-              verifiedName: pn.verifiedName || acc.name || 'Official WABA',
+              verifiedName: pn.verifiedName || acc.name || 'WhatsApp Business',
               messagingLimitTier: pn.messagingLimitTier || 'TIER_1K',
             });
           }
@@ -225,6 +244,12 @@ export default function CampaignsPage() {
         setLists(listsRes.value);
         if (listsRes.value.length > 0) {
           setSelectedListId((prev) => prev || listsRes.value[0].id);
+        }
+      }
+      if (segsRes.status === 'fulfilled' && Array.isArray(segsRes.value)) {
+        setSegments(segsRes.value);
+        if (segsRes.value.length > 0) {
+          setSelectedSegmentId((prev) => prev || segsRes.value[0].id);
         }
       }
     } finally {
@@ -286,6 +311,8 @@ export default function CampaignsPage() {
         payload.contactListId = selectedListId;
       } else if (audienceType === 'TAGS' && selectedTagIds.length > 0) {
         payload.tagIds = selectedTagIds;
+      } else if (audienceType === 'SMART_SEGMENT' && selectedSegmentId) {
+        payload.segmentId = selectedSegmentId;
       }
 
       if (scheduleType === 'LATER' && scheduledDate) {
@@ -307,7 +334,7 @@ export default function CampaignsPage() {
       await loadAll();
       setMessage(
         scheduleType === 'NOW'
-          ? `Campaign "${created.name}" created (${created.totalRecipients ?? 0} eligible recipients) and started in the outbox worker queue!`
+          ? `Campaign "${created.name}" created (${created.totalRecipients ?? 0} eligible recipients) and started sending!`
           : `Campaign "${created.name}" scheduled for ${new Date(scheduledDate).toLocaleString()} (${created.totalRecipients ?? 0} eligible recipients).`
       );
       setView('list');
@@ -316,6 +343,39 @@ export default function CampaignsPage() {
       setErrorMsg(err.message || 'Failed to create or start campaign');
     } finally {
       setIsLaunching(false);
+    }
+  };
+
+  const handleRetargetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!retargetParent || !retargetTemplateId) return;
+    setIsRetargeting(true);
+    setErrorMsg(null);
+    setMessage(null);
+    try {
+      const created = await apiFetch<any>('/campaigns/retarget', {
+        method: 'POST',
+        body: JSON.stringify({
+          parentCampaignId: retargetParent.id,
+          name: retargetName.trim(),
+          retargetFilter,
+          templateId: retargetTemplateId,
+        }),
+      });
+      if (retargetSendNow && created?.id) {
+        await apiFetch(`/campaigns/${created.id}/start`, { method: 'POST', body: '{}' });
+      }
+      setRetargetParent(null);
+      await loadAll();
+      setMessage(
+        retargetSendNow
+          ? `Retarget broadcast "${created.name}" launched to ${created.totalRecipients ?? 0} matching recipients!`
+          : `Retarget draft "${created.name}" created with ${created.totalRecipients ?? 0} matching recipients.`
+      );
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to create retargeting campaign');
+    } finally {
+      setIsRetargeting(false);
     }
   };
 
@@ -361,7 +421,7 @@ export default function CampaignsPage() {
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-black tracking-tight text-slate-900">Bulk Campaigns Operations</h1>
             <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full border border-emerald-200">
-              Outbox Queue Engine
+              Broadcast Engine
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
@@ -460,7 +520,7 @@ export default function CampaignsPage() {
           <div className="p-6 border-b border-slate-100 flex items-center justify-between">
             <div>
               <h2 className="text-base font-extrabold text-slate-900 tracking-tight">Active &amp; Past Broadcasts</h2>
-              <p className="text-xs text-slate-500 mt-0.5">Live telemetry from transactional outbox worker nodes</p>
+              <p className="text-xs text-slate-500 mt-0.5">Live campaign delivery and engagement updates</p>
             </div>
             <span className="text-xs font-bold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full">
               {campaigns.length} Total
@@ -621,6 +681,21 @@ export default function CampaignsPage() {
                                 <XCircle className="w-3 h-3" /> Cancel
                               </button>
                             )}
+                            {['COMPLETED', 'PROCESSING', 'PAUSED'].includes(camp.status) && sentCnt > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRetargetParent(camp);
+                                  setRetargetName(`${camp.name} — Retarget`);
+                                  setRetargetFilter('READ_NOT_REPLIED');
+                                  setRetargetTemplateId(camp.templateId || templates[0]?.id || '');
+                                }}
+                                className="px-2.5 py-1 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 rounded-lg inline-flex items-center gap-1 font-bold transition-colors cursor-pointer"
+                                title="Retarget unread, read-no-reply, or clicked recipients"
+                              >
+                                <Repeat className="w-3 h-3" /> Retarget
+                              </button>
+                            )}
                             {['COMPLETED', 'CANCELLED', 'FAILED'].includes(camp.status) && (
                               <span className="text-slate-400 text-xs">{camp.status}</span>
                             )}
@@ -666,7 +741,7 @@ export default function CampaignsPage() {
             <div className="space-y-6">
               <div>
                 <h2 className="text-lg font-black text-slate-900 tracking-tight">Campaign Basic Details</h2>
-                <p className="text-xs text-slate-500 mt-0.5">Specify the broadcast identifier and connected WABA sender</p>
+                <p className="text-xs text-slate-500 mt-0.5">Specify the campaign name and connected WhatsApp sender</p>
               </div>
 
               <div>
@@ -689,7 +764,7 @@ export default function CampaignsPage() {
                     Sending WhatsApp Phone Number <span className="text-rose-500">*</span>
                   </label>
                   <Link href="/dashboard/whatsapp" className="text-[11px] font-bold text-emerald-600 hover:underline">
-                    Manage WABA Numbers →
+                    Manage WhatsApp Numbers →
                   </Link>
                 </div>
 
@@ -712,7 +787,7 @@ export default function CampaignsPage() {
                       href="/dashboard/whatsapp"
                       className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold shrink-0"
                     >
-                      Connect WABA →
+                      Connect WhatsApp →
                     </Link>
                   </div>
                 )}
@@ -730,7 +805,7 @@ export default function CampaignsPage() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <button
                   type="button"
                   onClick={() => setAudienceType('ALL_OPTED_IN')}
@@ -746,6 +821,24 @@ export default function CampaignsPage() {
                   <div className="text-sm font-black">All Opted-In Contacts</div>
                   <span className="block text-slate-500 font-normal mt-1 leading-relaxed">
                     {optedInCount.toLocaleString()} verified WhatsApp contacts with active consent.
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setAudienceType('SMART_SEGMENT')}
+                  className={`p-5 rounded-2xl border text-left text-xs font-bold transition-all ${
+                    audienceType === 'SMART_SEGMENT'
+                      ? 'border-emerald-500 bg-emerald-50/70 text-emerald-950 shadow-sm'
+                      : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center mb-3">
+                    <Filter className="w-5 h-5" />
+                  </div>
+                  <div className="text-sm font-black">Saved Smart Segment</div>
+                  <span className="block text-slate-500 font-normal mt-1 leading-relaxed">
+                    {segments.length} attribute &amp; activity segment(s) ready.
                   </span>
                 </button>
 
@@ -785,6 +878,34 @@ export default function CampaignsPage() {
                   </span>
                 </button>
               </div>
+
+              {audienceType === 'SMART_SEGMENT' && (
+                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                  <label className="block text-xs font-bold uppercase text-slate-700">
+                    Select Saved Smart Segment
+                  </label>
+                  {segments.length > 0 ? (
+                    <select
+                      value={selectedSegmentId}
+                      onChange={(e) => setSelectedSegmentId(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold"
+                    >
+                      {segments.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ({s.lastCount ?? 0} matching contacts)
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <p className="text-xs text-slate-500">
+                      No smart segments saved yet.{' '}
+                      <Link href="/dashboard/contacts" className="text-emerald-600 font-bold underline">
+                        Create a Smart Segment in Contacts →
+                      </Link>
+                    </p>
+                  )}
+                </div>
+              )}
 
               {audienceType === 'CONTACT_LIST' && (
                 <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
@@ -852,7 +973,7 @@ export default function CampaignsPage() {
                 <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
                 <span>
                   <strong>Compliance Guard:</strong> Contacts marked <code>OPTED_OUT</code> are automatically excluded before
-                  queueing to Meta Cloud API.
+                  sending via official WhatsApp.
                 </span>
               </div>
             </div>
@@ -876,7 +997,7 @@ export default function CampaignsPage() {
                   <FileCode2 className="w-9 h-9 text-amber-600 mx-auto" />
                   <div className="text-sm font-black text-amber-950">No Approved Meta Templates Found</div>
                   <p className="text-xs text-amber-800 max-w-md mx-auto">
-                    Sync your approved templates from Meta Graph API or create a new template in Template Studio first.
+                    Sync your approved templates from Meta or create a new template in Template Studio first.
                   </p>
                   <Link
                     href="/dashboard/templates"
@@ -978,7 +1099,7 @@ export default function CampaignsPage() {
             <div className="space-y-6">
               <div>
                 <h2 className="text-lg font-black text-slate-900 tracking-tight">Review &amp; Launch Broadcast</h2>
-                <p className="text-xs text-slate-500 mt-0.5">Verify campaign details before transactional outbox dispatch</p>
+                <p className="text-xs text-slate-500 mt-0.5">Review campaign details before sending</p>
               </div>
 
               <div className="p-5 bg-slate-50 rounded-2xl border border-slate-200 text-xs space-y-3">
@@ -1004,6 +1125,8 @@ export default function CampaignsPage() {
                   <span className="text-slate-500 font-medium">Target Segment:</span>
                   <span className="font-bold text-emerald-700">
                     {audienceType === 'ALL_OPTED_IN' && `All Opted-In (${optedInCount.toLocaleString()} contacts)`}
+                    {audienceType === 'SMART_SEGMENT' &&
+                      `Smart Segment: ${segments.find((s) => s.id === selectedSegmentId)?.name || 'Selected Segment'}`}
                     {audienceType === 'CONTACT_LIST' &&
                       `List: ${lists.find((l) => l.id === selectedListId)?.name || 'Selected List'}`}
                     {audienceType === 'TAGS' && `${selectedTagIds.length} Tag(s) Selected`}
@@ -1093,6 +1216,122 @@ export default function CampaignsPage() {
                 <span>{scheduleType === 'NOW' ? 'Confirm & Launch Campaign' : 'Confirm & Schedule Campaign'}</span>
               </button>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal: 1-Click Smart Broadcast Retargeting */}
+      {retargetParent && (
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-200 space-y-4 text-xs">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-base font-black text-slate-900">
+                  1-Click Smart Broadcast Retargeting
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Source campaign: <strong>{retargetParent.name}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRetargetParent(null)}
+                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleRetargetSubmit} className="space-y-4">
+              <div>
+                <label className="block font-bold uppercase text-slate-700 mb-1">
+                  Retarget Campaign Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={retargetName}
+                  onChange={(e) => setRetargetName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold uppercase text-slate-700 mb-1">
+                  Recipient Cohort Filter
+                </label>
+                <select
+                  value={retargetFilter}
+                  onChange={(e) => setRetargetFilter(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold"
+                >
+                  <option value="READ_NOT_REPLIED">
+                    Read But Did Not Reply (Warm High-Intent Leads)
+                  </option>
+                  <option value="DELIVERED_NOT_READ">
+                    Delivered But Unopened (Nudge Reminder)
+                  </option>
+                  <option value="CLICKED_BUTTON">
+                    Clicked Template Button (Hot Buyers)
+                  </option>
+                  <option value="FAILED_RETRYABLE">
+                    Failed / Frequency-Capped Recipients (Retry)
+                  </option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold uppercase text-slate-700 mb-1">
+                  Follow-Up Approved Template
+                </label>
+                <select
+                  required
+                  value={retargetTemplateId}
+                  onChange={(e) => setRetargetTemplateId(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold"
+                >
+                  {templates.map((tpl) => (
+                    <option key={tpl.id} value={tpl.id}>
+                      {tpl.name} ({tpl.category})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={retargetSendNow}
+                  onChange={(e) => setRetargetSendNow(e.target.checked)}
+                  className="w-4 h-4 rounded border-slate-300 text-emerald-600"
+                />
+                <span className="font-bold text-slate-900">
+                  Launch retarget broadcast immediately after creating
+                </span>
+              </label>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRetargetParent(null)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isRetargeting || !retargetTemplateId}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {isRetargeting ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Repeat className="w-3.5 h-3.5" />
+                  )}
+                  <span>Create Retarget Broadcast</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 import { Navbar } from '../components/Navbar';
 import { Footer } from '../components/Footer';
+import { CookieConsentBanner } from '../components/CookieConsentBanner';
 import {
   SITE_URL,
   buildPageMetadata,
@@ -11,7 +12,7 @@ import {
 const homeMetadata = buildPageMetadata({
   title: 'CONVOZA — Official WhatsApp Business API & Automation SaaS',
   description:
-    'Grow revenue with CONVOZA on Official Meta WhatsApp Cloud API v20.0. Zero message markup, 50 msg/s bulk broadcasts, AI chatbots & multi-agent shared inbox.',
+    'Grow revenue with CONVOZA on Official Meta WhatsApp Business Platform. Zero message markup, 50 msg/s bulk broadcasts, AI chatbots & multi-agent shared inbox.',
   path: '/',
   keywords: [
     'whatsapp business api provider india',
@@ -51,7 +52,7 @@ export default function RootLayout({
 
   return (
     <html lang="en">
-      <body className="antialiased min-h-screen flex flex-col justify-between">
+      <body className="antialiased min-h-screen flex flex-col justify-between overflow-x-hidden">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(globalJsonLd) }}
@@ -61,6 +62,7 @@ export default function RootLayout({
           <main>{children}</main>
         </div>
         <Footer />
+        <CookieConsentBanner />
       </body>
     </html>
   );

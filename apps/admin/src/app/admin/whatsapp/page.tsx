@@ -72,7 +72,7 @@ export default function AdminGlobalWhatsAppPage() {
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Cross-tenant inventory of connected WhatsApp Business Accounts, AES-256 encrypted credentials, webhook subscriptions, and phone quality tiers.
+            Cross-tenant inventory of connected WhatsApp Business Accounts, protected vault credentials, webhook subscriptions, and phone quality tiers.
           </p>
         </div>
 
@@ -115,7 +115,7 @@ export default function AdminGlobalWhatsAppPage() {
           <div className="mt-2 text-2xl font-black text-emerald-600 dark:text-emerald-400">
             {encryptedTokensCount} / {assets.length}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">AES-256-GCM active tokens</div>
+          <div className="text-[11px] text-slate-500 mt-1">Protected active vault tokens</div>
         </div>
 
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">

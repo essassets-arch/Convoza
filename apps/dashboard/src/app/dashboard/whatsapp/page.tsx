@@ -20,6 +20,11 @@ import {
   QrCode,
   X,
   Code2,
+  Sliders,
+  Info,
+  ChevronDown,
+  ChevronUp,
+  CheckCheck,
 } from 'lucide-react';
 import { WhatsAppIcon } from '@convoza/ui';
 import { apiFetch, getApiOrigin } from '../../../lib/api';
@@ -52,12 +57,12 @@ const META_VERTICALS = [
 ];
 
 export default function WhatsAppAccountsPage() {
-  const [activeTab, setActiveTab] = useState<'connected' | 'connect-manual' | 'embedded-signup'>(
-    'connected'
-  );
+  const [activeTab, setActiveTab] = useState<'connected' | 'connect'>('connected');
+  const [showAdvancedDrawer, setShowAdvancedDrawer] = useState(false);
+  const [showWebhookDetails, setShowWebhookDetails] = useState(false);
 
-  // Manual Form State
-  const [name, setName] = useState('Emperor Smart Solutions Official');
+  // Advanced / Agency Manual Form State
+  const [name, setName] = useState('');
   const [wabaId, setWabaId] = useState('');
   const [phoneNumberId, setPhoneNumberId] = useState('');
   const [accessToken, setAccessToken] = useState('');
@@ -72,8 +77,8 @@ export default function WhatsAppAccountsPage() {
   const [copiedVerifyToken, setCopiedVerifyToken] = useState(false);
   const [loadingAccounts, setLoadingAccounts] = useState(true);
 
-  // Embedded Signup + Coexistence State
-  const [isCoexistence, setIsCoexistence] = useState(false);
+  // Meta Onboarding + Coexistence State (default: Keep Mobile WhatsApp Business App)
+  const [isCoexistence, setIsCoexistence] = useState(true);
   const [esLaunching, setEsLaunching] = useState(false);
   const [esSession, setEsSession] = useState<{
     appId: string;
@@ -165,11 +170,11 @@ export default function WhatsAppAccountsPage() {
       } else {
         setValidationResult({
           success: false,
-          error: data?.error || 'Verification failed on Meta Graph API.',
+          error: data?.error || 'Could not verify these credentials with Meta. Please double-check your IDs and access key.',
         });
       }
     } catch (err: any) {
-      setValidationResult({ success: false, error: err.message || 'API connection error' });
+      setValidationResult({ success: false, error: err.message || 'Unable to verify credentials right now' });
     } finally {
       setIsValidating(false);
     }
@@ -194,10 +199,11 @@ export default function WhatsAppAccountsPage() {
       });
 
       setMessage(
-        'WhatsApp Business Account connected, verified with Meta Graph API, and encrypted with AES-256-GCM!'
+        'WhatsApp Business Account connected, verified with Meta, and saved securely in your workspace!'
       );
       setAccessToken('');
       setValidationResult(null);
+      setShowAdvancedDrawer(false);
       await loadAccounts();
       setActiveTab('connected');
     } catch (err: any) {
@@ -215,10 +221,10 @@ export default function WhatsAppAccountsPage() {
       await apiFetch(`/whatsapp/accounts/${accId}/sync`, { method: 'POST', body: '{}' });
       await loadAccounts();
       setMessage(
-        'Account quality ratings, display name, and messaging tiers synchronized live from Meta Graph API!'
+        'Account quality rating, verified business name, and daily messaging limit refreshed from Meta!'
       );
     } catch (err: any) {
-      setErrorMsg(err.message || 'Sync failed');
+      setErrorMsg(err.message || 'Refresh failed');
     } finally {
       setSyncingId(null);
     }
@@ -398,7 +404,7 @@ export default function WhatsAppAccountsPage() {
       if (session?.hostedEmbeddedSignupUrl && !isCoexistence) {
         window.open(session.hostedEmbeddedSignupUrl, '_blank', 'noopener,noreferrer');
         setMessage(
-          'Opened official Meta-Hosted Embedded Signup window. Once completed, click Sync to refresh your WABA.'
+          'Opened the official Meta setup window. Once finished, click Refresh Status to view your connected number.'
         );
         setEsLaunching(false);
         return;
@@ -456,22 +462,22 @@ export default function WhatsAppAccountsPage() {
               await loadAccounts();
               setMessage(
                 isCoexistence
-                  ? 'WhatsApp Business Account onboarded in Coexistence Mode (Business App + Cloud API synced)!'
-                  : 'WhatsApp Business Account onboarded via Meta Embedded Signup!'
+                  ? 'WhatsApp Business number connected! Your mobile WhatsApp Business app stays active and synced with CONVOZA.'
+                  : 'WhatsApp Business number connected and ready to send and receive messages!'
               );
               setActiveTab('connected');
             })
             .catch((err: any) => {
-              setErrorMsg(err.message || 'Embedded Signup token exchange failed');
+              setErrorMsg(err.message || 'Could not complete Meta connection. Please try again.');
             })
             .finally(() => setEsLaunching(false));
         } else {
           setEsLaunching(false);
-          setErrorMsg('Meta Embedded Signup dialog was closed before completing authorization.');
+          setErrorMsg('Meta setup window was closed before completing authorization.');
         }
       }, loginOptions);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Could not start Meta Embedded Signup');
+      setErrorMsg(err.message || 'Could not launch Meta setup');
       setEsLaunching(false);
     }
   };
@@ -489,61 +495,65 @@ export default function WhatsAppAccountsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-black tracking-tight text-slate-900">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
               WhatsApp Phone Numbers
             </h1>
-            <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full border border-emerald-200">
-              Official WABA + Coexistence
+            <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-500/30">
+              Official Meta Partner
             </span>
           </div>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Connect official Meta WABAs, Business App Coexistence numbers, Business Profiles, and QR / Website Widgets.
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+            Connect your WhatsApp Business numbers, customize your public profile, and create scan-to-chat QR codes.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 flex-wrap">
           <button
             type="button"
-            onClick={() => setActiveTab('embedded-signup')}
+            onClick={() => setActiveTab('connect')}
             className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm shadow-emerald-600/20 transition-all cursor-pointer"
           >
-            <Plus className="w-4 h-4 stroke-[2.5]" /> Meta Embedded Signup
+            <Plus className="w-4 h-4 stroke-[2.5]" /> Connect WhatsApp Number
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('connect-manual')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
+            onClick={() => setShowAdvancedDrawer(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
           >
-            <KeyRound className="w-4 h-4" /> Manual Credentials
+            <Sliders className="w-3.5 h-3.5" /> Advanced Setup
           </button>
         </div>
       </div>
 
       {message && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center gap-3 text-emerald-800 text-xs font-semibold shadow-xs">
-          <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600" />
+        <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-2xl flex items-center gap-3 text-emerald-800 dark:text-emerald-200 text-xs font-semibold shadow-xs">
+          <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
           <span>{message}</span>
         </div>
       )}
 
       {errorMsg && (
-        <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-center gap-3 text-rose-800 text-xs font-semibold shadow-xs">
-          <AlertCircle className="w-5 h-5 shrink-0 text-rose-600" />
+        <div className="p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-2xl flex items-center gap-3 text-rose-800 dark:text-rose-200 text-xs font-semibold shadow-xs">
+          <AlertCircle className="w-5 h-5 shrink-0 text-rose-600 dark:text-rose-400" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {/* Top Asset Health Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
-          <div className="text-slate-400 text-xs font-bold uppercase tracking-wider">
+        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+          <div className="text-slate-400 dark:text-slate-500 text-xs font-bold uppercase tracking-wider">
             Registered Numbers
           </div>
-          <div className="mt-2 text-2xl font-black text-slate-900">{totalPhones} Active</div>
+          <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white">
+            {totalPhones} Active
+          </div>
           <div
             className={`text-[11px] font-semibold mt-1 flex items-center gap-1 ${
-              accounts.length > 0 ? 'text-emerald-600' : 'text-slate-500'
+              accounts.length > 0
+                ? 'text-emerald-600 dark:text-emerald-400'
+                : 'text-slate-500 dark:text-slate-400'
             }`}
           >
             <span
@@ -551,12 +561,12 @@ export default function WhatsAppAccountsPage() {
                 accounts.length > 0 ? 'bg-emerald-500' : 'bg-slate-400'
               }`}
             />{' '}
-            {accounts.length} Connected WABA(s)
+            {accounts.length} Connected Business Account(s)
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
-          <div className="text-slate-400 text-xs font-bold uppercase tracking-wider">
+        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+          <div className="text-slate-400 dark:text-slate-500 text-xs font-bold uppercase tracking-wider">
             Quality Rating
           </div>
           <div className="mt-2 text-2xl font-black flex items-center gap-2">
@@ -564,12 +574,14 @@ export default function WhatsAppAccountsPage() {
               <>
                 <span
                   className={
-                    firstPhone.qualityRating === 'RED' ? 'text-rose-600' : 'text-emerald-600'
+                    firstPhone.qualityRating === 'RED'
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : 'text-emerald-600 dark:text-emerald-400'
                   }
                 >
                   {firstPhone.qualityRating || 'GREEN'}
                 </span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">
+                <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-bold">
                   LIVE
                 </span>
               </>
@@ -577,70 +589,59 @@ export default function WhatsAppAccountsPage() {
               <span className="text-slate-400">—</span>
             )}
           </div>
-          <div className="text-[11px] text-slate-500 font-medium mt-1">
-            Official Meta Cloud API v20.0
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1">
+            Official Meta WhatsApp Business
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
-          <div className="text-slate-400 text-xs font-bold uppercase tracking-wider">
-            Messaging Limit
+        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+          <div className="text-slate-400 dark:text-slate-500 text-xs font-bold uppercase tracking-wider">
+            Daily Messaging Limit
           </div>
-          <div className="mt-2 text-2xl font-black text-slate-900">
+          <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white">
             {accounts.length > 0 && firstPhone ? firstPhone.messagingLimitTier || 'TIER_1K' : '—'}
           </div>
-          <div className="text-[11px] text-slate-500 font-medium mt-1">
-            Unique recipients / 24 hours
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1">
+            Unique customers per 24 hours
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs">
-          <div className="text-slate-400 text-xs font-bold uppercase tracking-wider">
-            Token Security
+        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+          <div className="text-slate-400 dark:text-slate-500 text-xs font-bold uppercase tracking-wider">
+            Account Security
           </div>
-          <div className="mt-2 text-2xl font-black text-slate-900 flex items-center gap-1.5">
-            <ShieldCheck className="w-6 h-6 text-emerald-600" /> AES-256
+          <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+            <ShieldCheck className="w-6 h-6 text-emerald-600 dark:text-emerald-400" /> Protected
           </div>
-          <div className="text-[11px] text-emerald-600 font-semibold mt-1">
-            GCM Authenticated Encryption
+          <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-1">
+            Protected in Your Workspace
           </div>
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex border-b border-slate-200 gap-6 text-xs font-bold overflow-x-auto">
+      {/* Primary Customer Tabs (2 Clean Tabs) */}
+      <div className="flex border-b border-slate-200 dark:border-slate-800 gap-6 text-xs font-bold overflow-x-auto">
         <button
           type="button"
           onClick={() => setActiveTab('connected')}
           className={`pb-3.5 flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer ${
             activeTab === 'connected'
-              ? 'border-b-2 border-emerald-600 text-emerald-700 font-black'
-              : 'text-slate-500 hover:text-slate-800'
+              ? 'border-b-2 border-emerald-600 text-emerald-700 dark:text-emerald-400 font-black'
+              : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
           }`}
         >
           <Smartphone className="w-4 h-4" /> Connected Numbers ({accounts.length})
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab('embedded-signup')}
+          onClick={() => setActiveTab('connect')}
           className={`pb-3.5 flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer ${
-            activeTab === 'embedded-signup'
-              ? 'border-b-2 border-emerald-600 text-emerald-700 font-black'
-              : 'text-slate-500 hover:text-slate-800'
+            activeTab === 'connect'
+              ? 'border-b-2 border-emerald-600 text-emerald-700 dark:text-emerald-400 font-black'
+              : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
           }`}
         >
-          <Sparkles className="w-4 h-4 text-emerald-500" /> Meta Embedded Signup (+ Coexistence)
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('connect-manual')}
-          className={`pb-3.5 flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer ${
-            activeTab === 'connect-manual'
-              ? 'border-b-2 border-emerald-600 text-emerald-700 font-black'
-              : 'text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <KeyRound className="w-4 h-4" /> Manual Meta Credentials
+          <Sparkles className="w-4 h-4 text-emerald-500" /> Connect a Number
         </button>
       </div>
 
@@ -648,35 +649,37 @@ export default function WhatsAppAccountsPage() {
       {activeTab === 'connected' && (
         <div className="space-y-6">
           {loadingAccounts ? (
-            <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+            <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-10 text-center text-xs text-slate-500 dark:text-slate-400 flex items-center justify-center gap-2">
               <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
-              <span>Loading connected WhatsApp Business Accounts...</span>
+              <span>Loading your connected WhatsApp Business accounts...</span>
             </div>
           ) : accounts.length === 0 ? (
-            <div className="bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-4">
-              <Smartphone className="w-10 h-10 text-emerald-600 mx-auto" />
+            <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-10 text-center space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
+                <Smartphone className="w-7 h-7" />
+              </div>
               <div>
-                <h3 className="text-base font-black text-slate-900">
-                  No WhatsApp Business Account Connected Yet
+                <h3 className="text-base font-black text-slate-900 dark:text-white">
+                  No WhatsApp Number Connected Yet
                 </h3>
-                <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-                  Connect your official Meta WABA using Embedded Signup (with optional WhatsApp Business App Coexistence) or paste your System User Access Token under Manual Credentials.
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto leading-relaxed">
+                  Connect your existing WhatsApp Business mobile app (without losing your phone chats) or set up a new dedicated business number in about 2 minutes.
                 </p>
               </div>
-              <div className="flex items-center justify-center gap-3 pt-2">
+              <div className="flex items-center justify-center gap-3 pt-2 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => setActiveTab('connect-manual')}
-                  className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl cursor-pointer"
+                  onClick={() => setActiveTab('connect')}
+                  className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm shadow-emerald-600/20 cursor-pointer"
                 >
-                  Connect with WABA Credentials
+                  Connect WhatsApp Number
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('embedded-signup')}
-                  className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl cursor-pointer"
+                  onClick={() => setShowAdvancedDrawer(true)}
+                  className="px-4 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl cursor-pointer"
                 >
-                  Launch Embedded Signup
+                  Advanced / Agency Setup
                 </button>
               </div>
             </div>
@@ -684,26 +687,28 @@ export default function WhatsAppAccountsPage() {
             accounts.map((acc) => (
               <div
                 key={acc.id}
-                className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-xs"
+                className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-6 sm:p-8 shadow-xs"
               >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 border-b border-slate-100 gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 border-b border-slate-100 dark:border-slate-800 gap-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center font-bold shadow-md shadow-emerald-500/20">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center font-bold shadow-md shadow-emerald-500/20 shrink-0">
                       <WhatsAppIcon className="w-6 h-6 fill-white" />
                     </div>
                     <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-lg font-black text-slate-900 tracking-tight">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-lg font-black text-slate-900 dark:text-white tracking-tight">
                           {acc.name}
                         </h3>
-                        <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-500/30 flex items-center gap-1">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                           {acc.status}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-400 mt-0.5 font-mono">
-                        WABA ID: <span className="font-semibold text-slate-700">{acc.wabaId}</span>{' '}
-                        • Onboarded via {acc.onboardingType}
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Business Account ID:{' '}
+                        <span className="font-mono font-semibold text-slate-700 dark:text-slate-300">
+                          {acc.wabaId}
+                        </span>
                       </p>
                     </div>
                   </div>
@@ -713,18 +718,18 @@ export default function WhatsAppAccountsPage() {
                       type="button"
                       onClick={() => handleSyncAccount(acc.id)}
                       disabled={syncingId === acc.id}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors shadow-xs cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition-colors shadow-xs cursor-pointer"
                     >
                       <RefreshCw
                         className={`w-3.5 h-3.5 ${syncingId === acc.id ? 'animate-spin' : ''}`}
                       />
-                      <span>Sync with Meta</span>
+                      <span>Refresh Status</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDisconnectAccount(acc.id, acc.name)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
-                      title="Disconnect WABA"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-rose-50 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                      title="Disconnect Business Account"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -736,65 +741,66 @@ export default function WhatsAppAccountsPage() {
                   {(acc.phoneNumbers || []).map((pn: any) => (
                     <div
                       key={pn.id}
-                      className="p-5 rounded-2xl bg-gradient-to-r from-slate-50 via-white to-slate-50 border border-slate-200/90 space-y-4"
+                      className="p-5 rounded-2xl bg-gradient-to-r from-slate-50 via-white to-slate-50 dark:from-slate-800/60 dark:via-slate-900 dark:to-slate-800/60 border border-slate-200/90 dark:border-slate-800 space-y-4"
                     >
                       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                         <div className="flex items-center gap-4">
-                          <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold shrink-0">
+                          <div className="w-12 h-12 rounded-xl bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 flex items-center justify-center font-bold shrink-0">
                             <Smartphone className="w-6 h-6" />
                           </div>
                           <div>
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-base font-black text-slate-900">
+                              <span className="text-base font-black text-slate-900 dark:text-white">
                                 {pn.displayPhoneNumber}
                               </span>
                               {pn.isDefault && (
-                                <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold border border-emerald-200">
+                                <span className="text-[10px] bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full font-bold border border-emerald-200 dark:border-emerald-500/30">
                                   Primary Sender
                                 </span>
                               )}
                               {pn.isCoexistence && (
-                                <span className="text-[10px] bg-purple-100 text-purple-800 px-2 py-0.5 rounded-full font-bold border border-purple-200">
-                                  Coexistence (App + Cloud)
+                                <span className="text-[10px] bg-purple-100 dark:bg-purple-500/15 text-purple-800 dark:text-purple-300 px-2 py-0.5 rounded-full font-bold border border-purple-200 dark:border-purple-500/30">
+                                  Mobile App + CONVOZA Synced
                                 </span>
                               )}
                             </div>
-                            <p className="text-xs text-slate-600 mt-0.5">
-                              Verified Name:{' '}
-                              <span className="font-bold text-slate-900">{pn.verifiedName}</span>
-                            </p>
-                            <p className="text-[11px] text-slate-400 font-mono">
-                              Phone Number ID: {pn.phoneNumberId}
+                            <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                              Verified Business Name:{' '}
+                              <span className="font-bold text-slate-900 dark:text-white">
+                                {pn.verifiedName}
+                              </span>
                             </p>
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs pt-4 lg:pt-0 border-t lg:border-t-0 border-slate-200">
-                          <div className="p-2.5 rounded-xl bg-white border border-slate-200/80">
-                            <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs pt-4 lg:pt-0 border-t lg:border-t-0 border-slate-200 dark:border-slate-800">
+                          <div className="p-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+                            <span className="text-slate-400 dark:text-slate-500 block text-[10px] uppercase font-bold">
                               Quality Rating
                             </span>
                             <span
                               className={`font-bold block mt-0.5 ${
-                                pn.qualityRating === 'RED' ? 'text-rose-600' : 'text-emerald-600'
+                                pn.qualityRating === 'RED'
+                                  ? 'text-rose-600 dark:text-rose-400'
+                                  : 'text-emerald-600 dark:text-emerald-400'
                               }`}
                             >
                               {pn.qualityRating}
                             </span>
                           </div>
-                          <div className="p-2.5 rounded-xl bg-white border border-slate-200/80">
-                            <span className="text-slate-400 block text-[10px] uppercase font-bold">
-                              24h Tier
+                          <div className="p-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+                            <span className="text-slate-400 dark:text-slate-500 block text-[10px] uppercase font-bold">
+                              Daily Limit
                             </span>
-                            <span className="font-bold text-slate-900 block mt-0.5">
+                            <span className="font-bold text-slate-900 dark:text-white block mt-0.5">
                               {pn.messagingLimitTier}
                             </span>
                           </div>
-                          <div className="p-2.5 rounded-xl bg-white border border-slate-200/80">
-                            <span className="text-slate-400 block text-[10px] uppercase font-bold">
-                              Meta Status
+                          <div className="p-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+                            <span className="text-slate-400 dark:text-slate-500 block text-[10px] uppercase font-bold">
+                              Status
                             </span>
-                            <span className="font-bold text-emerald-600 flex items-center gap-1 mt-0.5">
+                            <span className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 mt-0.5">
                               <CheckCircle2 className="w-3.5 h-3.5" />{' '}
                               {pn.codeVerificationStatus || 'VERIFIED'}
                             </span>
@@ -802,23 +808,23 @@ export default function WhatsAppAccountsPage() {
                         </div>
                       </div>
 
-                      {/* Wave-2 Action Row: Business Profile & QR Codes / Website Widget */}
-                      <div className="pt-3 border-t border-slate-200/70 flex flex-wrap items-center gap-2.5">
+                      {/* Action Row: Business Profile & QR Codes / Website Widget */}
+                      <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center gap-2.5">
                         <button
                           type="button"
                           onClick={() => openProfileDrawer(pn)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-slate-700 hover:text-emerald-800 text-xs font-bold transition-all cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-950 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 border border-slate-200 dark:border-slate-700 hover:border-emerald-300 dark:hover:border-emerald-500/40 text-slate-700 dark:text-slate-200 hover:text-emerald-800 dark:hover:text-emerald-300 text-xs font-bold transition-all cursor-pointer"
                         >
-                          <Building2 className="w-3.5 h-3.5 text-emerald-600" />
+                          <Building2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                           <span>Edit Business Profile</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => openQrDrawer(pn)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-slate-700 hover:text-emerald-800 text-xs font-bold transition-all cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-950 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 border border-slate-200 dark:border-slate-700 hover:border-emerald-300 dark:hover:border-emerald-500/40 text-slate-700 dark:text-slate-200 hover:text-emerald-800 dark:hover:text-emerald-300 text-xs font-bold transition-all cursor-pointer"
                         >
-                          <QrCode className="w-3.5 h-3.5 text-emerald-600" />
+                          <QrCode className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                           <span>QR Codes &amp; Website Widget</span>
                         </button>
                       </div>
@@ -828,279 +834,245 @@ export default function WhatsAppAccountsPage() {
               </div>
             ))
           )}
-
-          {/* Webhook Configuration Diagnostics Box */}
-          <div className="p-5 rounded-3xl bg-slate-900 text-slate-200 text-xs border border-slate-800 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Radio className="w-4 h-4 text-emerald-400 animate-pulse" />
-                <span className="font-bold text-white">
-                  Meta Cloud API Inbound Webhook Endpoint
-                </span>
-              </div>
-              <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded border border-emerald-500/30">
-                Subscribe to: messages, smb_message_echoes, calls, message_template_status_update, account_update
-              </span>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 bg-slate-950 p-2.5 rounded-xl border border-slate-800 font-mono text-[11px]">
-                <span className="text-slate-500 shrink-0">Callback URL:</span>
-                <span className="text-emerald-300 truncate flex-1">{webhookUrl}</span>
-                <button
-                  type="button"
-                  onClick={handleCopyWebhook}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold shrink-0 transition-colors cursor-pointer"
-                >
-                  {copiedWebhook ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5" />
-                  )}
-                  <span>{copiedWebhook ? 'Copied' : 'Copy URL'}</span>
-                </button>
-              </div>
-
-              <div className="flex items-center gap-2 bg-slate-950 p-2.5 rounded-xl border border-slate-800 font-mono text-[11px]">
-                <span className="text-slate-500 shrink-0">Verify Token:</span>
-                <span className="text-slate-300 truncate flex-1">{verifyToken}</span>
-                <button
-                  type="button"
-                  onClick={handleCopyVerifyToken}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold shrink-0 transition-colors cursor-pointer"
-                >
-                  {copiedVerifyToken ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5" />
-                  )}
-                  <span>{copiedVerifyToken ? 'Copied' : 'Copy Token'}</span>
-                </button>
-              </div>
-            </div>
-          </div>
         </div>
       )}
 
-      {/* Tab 2: Meta Embedded Signup Wizard (+ Coexistence) */}
-      {activeTab === 'embedded-signup' && (
-        <div className="max-w-2xl bg-white rounded-3xl border border-slate-200/90 p-8 shadow-xs space-y-6">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center shadow-md shadow-emerald-500/20">
-              <ShieldCheck className="w-6 h-6" />
+      {/* Tab 2: Guided 2-Mode Connect a Number Experience */}
+      {activeTab === 'connect' && (
+        <div className="max-w-3xl bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-6 sm:p-8 shadow-xs space-y-6">
+          <div className="flex items-start justify-between gap-4 flex-wrap">
+            <div className="flex items-center gap-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center shadow-md shadow-emerald-500/20 shrink-0">
+                <WhatsAppIcon className="w-6 h-6 fill-white" />
+              </div>
+              <div>
+                <h2 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
+                  Connect Your WhatsApp Number
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Official Meta onboarding • Takes about 2 minutes
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-xl font-black text-slate-900 tracking-tight">
-                Official Meta Embedded Signup
-              </h2>
-              <p className="text-xs text-slate-500">
-                Meta App ID:{' '}
-                <span className="font-mono font-semibold text-slate-700">
-                  {esSession?.appId || '4558736907726599'}
-                </span>{' '}
-                • Independent Tech Provider Flow
-              </p>
-            </div>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-3 py-1 rounded-full border border-emerald-200 dark:border-emerald-500/30">
+              <ShieldCheck className="w-3.5 h-3.5" /> Official Meta Verified Flow
+            </span>
           </div>
 
-          <p className="text-sm text-slate-600 leading-relaxed">
-            Onboard WhatsApp Business Accounts in under 2 minutes via official Facebook Login for Business. Select standard Cloud API mode or enable <strong>WhatsApp Business App Coexistence</strong> so your team keeps using the mobile WhatsApp Business App alongside CONVOZA.
-          </p>
-
-          {/* Coexistence Toggle Card */}
-          <label className="flex items-start gap-3.5 p-4 rounded-2xl bg-purple-50/70 border border-purple-200 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={isCoexistence}
-              onChange={(e) => setIsCoexistence(e.target.checked)}
-              className="mt-1 w-4 h-4 rounded border-purple-400 text-emerald-600 focus:ring-emerald-500"
-            />
-            <div className="text-xs space-y-1">
-              <div className="font-black text-slate-900 flex items-center gap-2">
-                <span>Keep WhatsApp Business App Active (Coexistence Mode)</span>
-                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-purple-200/70 text-purple-900">
-                  v20+ SMB Sync
-                </span>
-              </div>
-              <p className="text-slate-600 leading-relaxed">
-                Uses Meta&apos;s <code>whatsapp_business_app_onboarding</code> flow and syncs mobile replies via <code>smb_message_echoes</code> without disconnecting your existing WhatsApp Business mobile app.
-              </p>
+          {/* Step 1: Choose How You Want to Connect (2 Visual Mode Cards) */}
+          <div className="space-y-2.5">
+            <div className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Choose your setup mode
             </div>
-          </label>
-
-          <button
-            type="button"
-            onClick={handleLaunchEmbeddedSignup}
-            disabled={esLaunching}
-            className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md shadow-emerald-600/25 transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
-          >
-            {esLaunching ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Connecting to Meta Facebook Login...</span>
-              </>
-            ) : (
-              <>
-                <span>
-                  {isCoexistence
-                    ? 'Launch Coexistence Embedded Signup'
-                    : 'Launch Meta Embedded Signup'}
-                </span>
-                <ExternalLink className="w-4 h-4" />
-              </>
-            )}
-          </button>
-        </div>
-      )}
-
-      {/* Tab 3: Manual WABA Connection Form */}
-      {activeTab === 'connect-manual' && (
-        <div className="max-w-2xl bg-white rounded-3xl border border-slate-200/90 p-8 shadow-xs">
-          <div className="flex items-center gap-3 mb-6">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <KeyRound className="w-6 h-6" />
-            </div>
-            <div>
-              <h2 className="text-xl font-black text-slate-900 tracking-tight">
-                Manual Meta Cloud API Credentials
-              </h2>
-              <p className="text-xs text-slate-500">
-                Connect your existing WABA ID, Phone Number ID, and System User Access Token
-              </p>
-            </div>
-          </div>
-
-          <form onSubmit={handleConnectManual} className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1.5">
-                Connection Name
-              </label>
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Emperor Smart Solutions Official"
-                className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm shadow-xs"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1.5">
-                WhatsApp Business Account (WABA) ID
-              </label>
-              <input
-                type="text"
-                required
-                value={wabaId}
-                onChange={(e) => setWabaId(e.target.value)}
-                placeholder="e.g. 109823746591029"
-                className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-mono shadow-xs"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1.5">
-                Phone Number ID
-              </label>
-              <input
-                type="text"
-                required
-                value={phoneNumberId}
-                onChange={(e) => setPhoneNumberId(e.target.value)}
-                placeholder="e.g. 102938475610293"
-                className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-mono shadow-xs"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1.5">
-                System User / Cloud API Access Token
-              </label>
-              <input
-                type="password"
-                required
-                value={accessToken}
-                onChange={(e) => setAccessToken(e.target.value)}
-                placeholder="EAAG... (Encrypted at rest with AES-256-GCM)"
-                className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-mono shadow-xs"
-              />
-            </div>
-
-            <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-700 cursor-pointer pt-1">
-              <input
-                type="checkbox"
-                checked={isCoexistenceManual}
-                onChange={(e) => setIsCoexistenceManual(e.target.checked)}
-                className="w-4 h-4 rounded border-slate-300 text-emerald-600"
-              />
-              <span>Mark number as WhatsApp Business App Coexistence enabled</span>
-            </label>
-
-            {validationResult && (
-              <div
-                className={`p-4 rounded-xl text-xs flex items-center gap-2.5 ${
-                  validationResult.success
-                    ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
-                    : 'bg-rose-50 border border-rose-200 text-rose-800'
-                }`}
-              >
-                {validationResult.success ? (
-                  <>
-                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                    <span>
-                      Valid Meta Credentials! Verified Name:{' '}
-                      <strong>{validationResult.details?.verified_name}</strong> (
-                      {validationResult.details?.display_phone_number})
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
-                    <span>{validationResult.error}</span>
-                  </>
-                )}
-              </div>
-            )}
-
-            <div className="pt-3 flex flex-wrap items-center gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Mode Card 1: Keep WhatsApp Business App (Default / Recommended) */}
               <button
                 type="button"
-                onClick={handleValidateManual}
-                disabled={isValidating || !phoneNumberId || !accessToken}
-                className="px-4 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-xs transition-colors disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+                onClick={() => setIsCoexistence(true)}
+                className={`text-left p-5 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+                  isCoexistence
+                    ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/10 shadow-sm shadow-emerald-500/10'
+                    : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/60 hover:border-slate-300 dark:hover:border-slate-700'
+                }`}
               >
-                {isValidating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-                Validate with Meta Graph API
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                        isCoexistence
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      <Smartphone className="w-5 h-5" />
+                    </div>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
+                      Recommended
+                    </span>
+                  </div>
+                  <div className="text-sm font-black text-slate-900 dark:text-white pt-1">
+                    Keep Your WhatsApp Business App
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Already using the WhatsApp Business app on your phone? Keep replying on your phone while syncing chats, team inbox, and broadcasts inside CONVOZA.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5 pt-2 border-t border-slate-200/60 dark:border-slate-800">
+                  <QrCode className="w-3.5 h-3.5" />
+                  <span>Scan QR in mobile app • No chats lost</span>
+                </div>
               </button>
 
+              {/* Mode Card 2: Connect a New Dedicated Number */}
               <button
-                type="submit"
-                disabled={isSubmitting || !wabaId || !phoneNumberId || !accessToken}
-                className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-600/20 transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                type="button"
+                onClick={() => setIsCoexistence(false)}
+                className={`text-left p-5 rounded-2xl border-2 transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+                  !isCoexistence
+                    ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-500/10 shadow-sm shadow-emerald-500/10'
+                    : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/60 hover:border-slate-300 dark:hover:border-slate-700'
+                }`}
               >
-                {isSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-                Connect &amp; Encrypt WABA
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                        !isCoexistence
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      <Sparkles className="w-5 h-5" />
+                    </div>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                      Team-Only
+                    </span>
+                  </div>
+                  <div className="text-sm font-black text-slate-900 dark:text-white pt-1">
+                    Connect a New Dedicated Number
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Best for a fresh business number managed completely inside CONVOZA for high-volume bulk broadcasts, chatbots, and multi-agent support.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-slate-600 dark:text-slate-400 flex items-center gap-1.5 pt-2 border-t border-slate-200/60 dark:border-slate-800">
+                  <CheckCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>Quick 6-digit SMS or voice call OTP</span>
+                </div>
               </button>
             </div>
-          </form>
+          </div>
+
+          {/* Step 2: Dynamic 3-Step Visual Guide */}
+          <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200/90 dark:border-slate-800 space-y-4">
+            <div className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              What happens after you click below (3 quick steps)
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-1.5">
+                <div className="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-black flex items-center justify-center">
+                  1
+                </div>
+                <div className="text-xs font-black text-slate-900 dark:text-white">
+                  Sign in with Facebook
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Meta opens Facebook Login first to verify your business identity safely.
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-1.5">
+                <div className="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-black flex items-center justify-center">
+                  2
+                </div>
+                <div className="text-xs font-black text-slate-900 dark:text-white">
+                  Select Your Business
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Pick your existing Meta Business account or create a new one in seconds.
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-1.5">
+                <div className="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-black flex items-center justify-center">
+                  3
+                </div>
+                <div className="text-xs font-black text-slate-900 dark:text-white">
+                  {isCoexistence ? 'Scan QR in WhatsApp App' : 'Confirm 6-Digit Code'}
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  {isCoexistence
+                    ? 'Meta shows a QR code inside that window — scan it from your WhatsApp Business mobile app to link both.'
+                    : 'Enter your unused business phone number and confirm the 6-digit SMS or call code.'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* 2-Item Readiness Checklist */}
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 space-y-2">
+            <div className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Before you start — quick checklist
+            </div>
+            <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
+              <li className="flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                <span>
+                  {isCoexistence
+                    ? 'Your phone is running the latest WhatsApp Business mobile app with your business number active.'
+                    : 'Your phone number is not currently registered on regular WhatsApp or WhatsApp Business and can receive an SMS or call.'}
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                <span>
+                  You have a Facebook account ready to sign in when Meta&apos;s popup opens.
+                </span>
+              </li>
+            </ul>
+          </div>
+
+          {/* Plain-English "Why Facebook Login?" Reassurance */}
+          <div className="p-4 rounded-2xl bg-sky-50/80 dark:bg-sky-950/30 border border-sky-200/80 dark:border-sky-800/60 flex items-start gap-3 text-xs text-sky-900 dark:text-sky-200">
+            <Info className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
+            <p className="leading-relaxed">
+              <strong>Why does Facebook Login open first?</strong> WhatsApp is owned by Meta. Every official WhatsApp partner is required by Meta to verify your business via Facebook Login first — your{' '}
+              {isCoexistence ? 'WhatsApp QR code appears right inside that same window' : 'phone verification step appears right inside that same window'}.
+            </p>
+          </div>
+
+          {/* Primary CTA */}
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={handleLaunchEmbeddedSignup}
+              disabled={esLaunching}
+              className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md shadow-emerald-600/25 transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+            >
+              {esLaunching ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Opening Official Meta Setup...</span>
+                </>
+              ) : (
+                <>
+                  <span>
+                    {isCoexistence
+                      ? 'Continue with Meta (Keep Mobile App)'
+                      : 'Continue with Meta (New Number)'}
+                  </span>
+                  <ExternalLink className="w-4 h-4" />
+                </>
+              )}
+            </button>
+
+            <div className="text-center">
+              <button
+                type="button"
+                onClick={() => setShowAdvancedDrawer(true)}
+                className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
+              >
+                Already set up by an agency or developer? Open Advanced Setup →
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
       {/* Slide-Over Drawer 1: WhatsApp Business Profile Editor */}
       {profileDrawerPhone && (
         <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex justify-end">
-          <div className="w-full max-w-lg bg-white border-l border-slate-200 h-full flex flex-col shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
+          <div className="w-full max-w-lg bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 h-full flex flex-col shadow-2xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950 shrink-0">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                <div className="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
                   <Building2 className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-black text-slate-900">
+                  <h2 className="text-base font-black text-slate-900 dark:text-white">
                     WhatsApp Business Profile
                   </h2>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     {profileDrawerPhone.displayPhoneNumber} • {profileDrawerPhone.verifiedName}
                   </p>
                 </div>
@@ -1108,7 +1080,7 @@ export default function WhatsAppAccountsPage() {
               <button
                 type="button"
                 onClick={() => setProfileDrawerPhone(null)}
-                className="p-2 rounded-xl hover:bg-slate-200 text-slate-500 cursor-pointer"
+                className="p-2 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-pointer"
                 aria-label="Close Business Profile drawer"
               >
                 <X className="w-5 h-5" />
@@ -1117,14 +1089,14 @@ export default function WhatsAppAccountsPage() {
 
             <div className="flex-1 overflow-y-auto p-6">
               {loadingProfile ? (
-                <div className="py-16 flex flex-col items-center justify-center gap-2 text-xs text-slate-500">
+                <div className="py-16 flex flex-col items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                   <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
-                  <span>Loading Meta WhatsApp Business Profile...</span>
+                  <span>Loading your WhatsApp Business Profile...</span>
                 </div>
               ) : (
                 <form onSubmit={handleSaveBusinessProfile} className="space-y-4 text-xs">
                   <div>
-                    <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
+                    <label className="block font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1">
                       About Status Line (max 139 chars)
                     </label>
                     <input
@@ -1133,29 +1105,29 @@ export default function WhatsAppAccountsPage() {
                       value={bpAbout}
                       onChange={(e) => setBpAbout(e.target.value)}
                       placeholder="Official Business Account • Fast Support"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
-                      Industry Vertical
+                    <label className="block font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1">
+                      Business Category
                     </label>
                     <select
                       value={bpVertical}
                       onChange={(e) => setBpVertical(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-semibold"
                     >
                       {META_VERTICALS.map((v) => (
                         <option key={v} value={v}>
-                          {v}
+                          {v.replace(/_/g, ' ')}
                         </option>
                       ))}
                     </select>
                   </div>
 
                   <div>
-                    <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
+                    <label className="block font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1">
                       Business Description (max 512 chars)
                     </label>
                     <textarea
@@ -1164,12 +1136,12 @@ export default function WhatsAppAccountsPage() {
                       value={bpDescription}
                       onChange={(e) => setBpDescription(e.target.value)}
                       placeholder="Describe your products, support hours, and services..."
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
+                    <label className="block font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1">
                       Business Address
                     </label>
                     <input
@@ -1178,12 +1150,12 @@ export default function WhatsAppAccountsPage() {
                       value={bpAddress}
                       onChange={(e) => setBpAddress(e.target.value)}
                       placeholder="Office address shown on WhatsApp profile"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
+                    <label className="block font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1">
                       Public Support Email
                     </label>
                     <input
@@ -1191,13 +1163,13 @@ export default function WhatsAppAccountsPage() {
                       value={bpEmail}
                       onChange={(e) => setBpEmail(e.target.value)}
                       placeholder="support@company.com"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
                     />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
+                      <label className="block font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1">
                         Website URL 1
                       </label>
                       <input
@@ -1205,11 +1177,11 @@ export default function WhatsAppAccountsPage() {
                         value={bpWebsite1}
                         onChange={(e) => setBpWebsite1(e.target.value)}
                         placeholder="https://company.com"
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
                       />
                     </div>
                     <div>
-                      <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
+                      <label className="block font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1">
                         Website URL 2 (Optional)
                       </label>
                       <input
@@ -1217,7 +1189,7 @@ export default function WhatsAppAccountsPage() {
                         value={bpWebsite2}
                         onChange={(e) => setBpWebsite2(e.target.value)}
                         placeholder="https://shop.company.com"
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
                       />
                     </div>
                   </div>
@@ -1226,7 +1198,7 @@ export default function WhatsAppAccountsPage() {
                     <button
                       type="button"
                       onClick={() => setProfileDrawerPhone(null)}
-                      className="px-4 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-700 cursor-pointer"
+                      className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -1236,7 +1208,7 @@ export default function WhatsAppAccountsPage() {
                       className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-50"
                     >
                       {savingProfile && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      <span>Sync Business Profile to Meta</span>
+                      <span>Save WhatsApp Profile</span>
                     </button>
                   </div>
                 </form>
@@ -1249,17 +1221,17 @@ export default function WhatsAppAccountsPage() {
       {/* Slide-Over Drawer 2: QR Codes & Website Floating Widget */}
       {qrDrawerPhone && (
         <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex justify-end">
-          <div className="w-full max-w-xl bg-white border-l border-slate-200 h-full flex flex-col shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
+          <div className="w-full max-w-xl bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 h-full flex flex-col shadow-2xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950 shrink-0">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                <div className="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
                   <QrCode className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-black text-slate-900">
-                    Trackable QR Codes &amp; Website Widget
+                  <h2 className="text-base font-black text-slate-900 dark:text-white">
+                    QR Codes &amp; Website Chat Widget
                   </h2>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     {qrDrawerPhone.displayPhoneNumber} • {qrDrawerPhone.verifiedName}
                   </p>
                 </div>
@@ -1267,7 +1239,7 @@ export default function WhatsAppAccountsPage() {
               <button
                 type="button"
                 onClick={() => setQrDrawerPhone(null)}
-                className="p-2 rounded-xl hover:bg-slate-200 text-slate-500 cursor-pointer"
+                className="p-2 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-pointer"
                 aria-label="Close QR & Widget drawer"
               >
                 <X className="w-5 h-5" />
@@ -1278,13 +1250,13 @@ export default function WhatsAppAccountsPage() {
               {/* Generate Trackable QR Deep Link */}
               <form
                 onSubmit={handleCreateQrCode}
-                className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3"
+                className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3"
               >
-                <div className="font-black text-slate-900 text-sm">
-                  Create Official Meta QR Deep Link
+                <div className="font-black text-slate-900 dark:text-white text-sm">
+                  Create Scan-to-Chat QR Link
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">
+                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Pre-Filled Customer Message
                   </label>
                   <input
@@ -1292,7 +1264,7 @@ export default function WhatsAppAccountsPage() {
                     required
                     value={qrPrefilledMsg}
                     onChange={(e) => setQrPrefilledMsg(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
                   />
                 </div>
                 <button
@@ -1305,36 +1277,38 @@ export default function WhatsAppAccountsPage() {
                   ) : (
                     <Plus className="w-3.5 h-3.5" />
                   )}
-                  <span>Generate QR &amp; wa.me Link</span>
+                  <span>Generate QR &amp; Chat Link</span>
                 </button>
               </form>
 
               {/* Saved QR Links */}
               <div className="space-y-2.5">
-                <div className="font-bold uppercase tracking-wider text-slate-400 text-[10px]">
-                  Active QR Deep Links ({qrLinks.length})
+                <div className="font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 text-[10px]">
+                  Active QR Links ({qrLinks.length})
                 </div>
                 {loadingQr ? (
-                  <div className="py-6 text-center text-slate-500">Loading QR links...</div>
+                  <div className="py-6 text-center text-slate-500 dark:text-slate-400">
+                    Loading QR links...
+                  </div>
                 ) : qrLinks.length === 0 ? (
-                  <div className="p-4 rounded-xl border border-slate-200 text-slate-500 text-center">
+                  <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-center">
                     No QR links generated yet. Create one above for packaging, brochures, or retail counters.
                   </div>
                 ) : (
                   qrLinks.map((q) => (
                     <div
                       key={q.id}
-                      className="p-3.5 rounded-2xl border border-slate-200 flex items-center justify-between gap-3"
+                      className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0 space-y-1">
-                        <div className="font-bold text-slate-900 truncate">
+                        <div className="font-bold text-slate-900 dark:text-white truncate">
                           &ldquo;{q.prefilledMessage}&rdquo;
                         </div>
                         <a
                           href={q.deepLinkUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-[11px] font-mono text-emerald-700 hover:underline block truncate"
+                          className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400 hover:underline block truncate"
                         >
                           {q.deepLinkUrl}
                         </a>
@@ -1342,7 +1316,7 @@ export default function WhatsAppAccountsPage() {
                       <button
                         type="button"
                         onClick={() => handleDeleteQrCode(q.id)}
-                        className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 cursor-pointer"
                         title="Delete QR link"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -1353,10 +1327,10 @@ export default function WhatsAppAccountsPage() {
               </div>
 
               {/* Embeddable Website Chat Widget Snippet */}
-              <div className="p-4 rounded-2xl bg-slate-900 text-slate-200 space-y-3">
+              <div className="p-4 rounded-2xl bg-slate-900 dark:bg-slate-950 text-slate-200 border border-slate-800 space-y-3">
                 <div className="flex items-center gap-2 text-white font-bold">
                   <Code2 className="w-4 h-4 text-emerald-400" />
-                  <span>1-Line Floating Website WhatsApp Chat Widget</span>
+                  <span>Floating Website WhatsApp Chat Button</span>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -1367,7 +1341,7 @@ export default function WhatsAppAccountsPage() {
                       type="text"
                       value={widgetCta}
                       onChange={(e) => setWidgetCta(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white text-xs"
+                      className="w-full px-3 py-2 rounded-lg bg-slate-950 dark:bg-slate-900 border border-slate-700 text-white text-xs"
                     />
                   </div>
                   <div>
@@ -1378,7 +1352,7 @@ export default function WhatsAppAccountsPage() {
                       type="text"
                       value={widgetBrandColor}
                       onChange={(e) => setWidgetBrandColor(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white font-mono text-xs"
+                      className="w-full px-3 py-2 rounded-lg bg-slate-950 dark:bg-slate-900 border border-slate-700 text-white font-mono text-xs"
                     />
                   </div>
                 </div>
@@ -1399,8 +1373,216 @@ export default function WhatsAppAccountsPage() {
                   ) : (
                     <Copy className="w-3.5 h-3.5" />
                   )}
-                  <span>{copiedWidgetSnippet ? 'Copied Embed Snippet!' : 'Copy <script> Embed Code'}</span>
+                  <span>{copiedWidgetSnippet ? 'Copied Website Code!' : 'Copy Website Embed Code'}</span>
                 </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Slide-Over Drawer 3: Advanced / Agency Setup (Manual Connection + Collapsible Developer Details) */}
+      {showAdvancedDrawer && (
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex justify-end">
+          <div className="w-full max-w-xl bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 h-full flex flex-col shadow-2xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center">
+                  <KeyRound className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-black text-slate-900 dark:text-white">
+                    Advanced / Agency Setup
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    For agencies or developers connecting pre-configured Meta accounts manually
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAdvancedDrawer(false)}
+                className="p-2 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-pointer"
+                aria-label="Close Advanced Setup drawer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              <form onSubmit={handleConnectManual} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1.5">
+                    Account Label
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. Acme Support Official"
+                    className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm shadow-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1.5">
+                    WhatsApp Business Account ID
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={wabaId}
+                    onChange={(e) => setWabaId(e.target.value)}
+                    placeholder="e.g. 109823746591029"
+                    className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-mono shadow-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1.5">
+                    Phone Number ID
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={phoneNumberId}
+                    onChange={(e) => setPhoneNumberId(e.target.value)}
+                    placeholder="e.g. 102938475610293"
+                    className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-mono shadow-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-700 dark:text-slate-300 tracking-wider mb-1.5">
+                    Permanent Access Key
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    value={accessToken}
+                    onChange={(e) => setAccessToken(e.target.value)}
+                    placeholder="EAAG... (Protected inside your workspace)"
+                    className="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-mono shadow-xs"
+                  />
+                </div>
+
+                <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={isCoexistenceManual}
+                    onChange={(e) => setIsCoexistenceManual(e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-300 dark:border-slate-700 text-emerald-600"
+                  />
+                  <span>Keep mobile WhatsApp Business app synced on this number</span>
+                </label>
+
+                {validationResult && (
+                  <div
+                    className={`p-4 rounded-xl text-xs flex items-center gap-2.5 ${
+                      validationResult.success
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                        : 'bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+                    }`}
+                  >
+                    {validationResult.success ? (
+                      <>
+                        <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <span>
+                          Verified with Meta! Business Name:{' '}
+                          <strong>{validationResult.details?.verified_name}</strong> (
+                          {validationResult.details?.display_phone_number})
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertCircle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0" />
+                        <span>{validationResult.error}</span>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                <div className="pt-2 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleValidateManual}
+                    disabled={isValidating || !phoneNumberId || !accessToken}
+                    className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs transition-colors disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {isValidating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                    Verify with Meta
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={isSubmitting || !wabaId || !phoneNumberId || !accessToken}
+                    className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-600/20 transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    {isSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                    Connect Account
+                  </button>
+                </div>
+              </form>
+
+              {/* Collapsible Developer Connection Details (Hidden by default) */}
+              <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowWebhookDetails((prev) => !prev)}
+                  className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <Radio className="w-4 h-4 text-emerald-500" />
+                    <span>Developer Callback &amp; Verification Details</span>
+                  </span>
+                  {showWebhookDetails ? (
+                    <ChevronUp className="w-4 h-4 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-slate-400" />
+                  )}
+                </button>
+
+                {showWebhookDetails && (
+                  <div className="mt-3 p-4 rounded-2xl bg-slate-900 dark:bg-slate-950 text-slate-200 text-xs border border-slate-800 space-y-2.5">
+                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                      Only needed when connecting a manual Meta developer app. Subscribe to messages, calls, and template updates.
+                    </p>
+                    <div className="flex items-center gap-2 bg-slate-950 dark:bg-slate-900 p-2.5 rounded-xl border border-slate-800 font-mono text-[11px]">
+                      <span className="text-slate-500 shrink-0">Callback URL:</span>
+                      <span className="text-emerald-300 truncate flex-1">{webhookUrl}</span>
+                      <button
+                        type="button"
+                        onClick={handleCopyWebhook}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold shrink-0 transition-colors cursor-pointer"
+                      >
+                        {copiedWebhook ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        <span>{copiedWebhook ? 'Copied' : 'Copy'}</span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2 bg-slate-950 dark:bg-slate-900 p-2.5 rounded-xl border border-slate-800 font-mono text-[11px]">
+                      <span className="text-slate-500 shrink-0">Verify Token:</span>
+                      <span className="text-slate-300 truncate flex-1">{verifyToken}</span>
+                      <button
+                        type="button"
+                        onClick={handleCopyVerifyToken}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold shrink-0 transition-colors cursor-pointer"
+                      >
+                        {copiedVerifyToken ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        <span>{copiedVerifyToken ? 'Copied' : 'Copy'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>

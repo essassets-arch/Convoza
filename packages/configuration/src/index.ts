@@ -1,4 +1,5 @@
 import * as crypto from 'crypto';
+import * as dns from 'dns';
 import * as net from 'net';
 
 export const APP_CONFIG = {
@@ -39,50 +40,118 @@ export const WORKER_CONFIG = {
 // ==========================================
 
 const ENCRYPTION_ALGORITHM = 'aes-256-gcm';
-const DEFAULT_KEY = crypto.scryptSync(
+const LEGACY_DEFAULT_KEY = crypto.scryptSync(
   process.env.CREDENTIALS_ENCRYPTION_KEY || 'convoza-super-secret-master-key-32b',
   'salt',
   32
 );
 
+function getRawMasterSecret(keyId: 'curr' | 'prev' = 'curr'): string {
+  if (keyId === 'prev' && process.env.CREDENTIALS_ENCRYPTION_KEY_PREVIOUS) {
+    return process.env.CREDENTIALS_ENCRYPTION_KEY_PREVIOUS;
+  }
+  return process.env.CREDENTIALS_ENCRYPTION_KEY || 'convoza-super-secret-master-key-32b';
+}
+
+function deriveEnvelopeKey(masterSecret: string, salt: Buffer): Buffer {
+  return Buffer.from(
+    crypto.hkdfSync('sha256', Buffer.from(masterSecret, 'utf8'), salt, Buffer.from('convoza-aes-256-gcm-v1'), 32)
+  );
+}
+
 /**
- * Encrypt sensitive credentials (e.g., Meta access tokens, LLM API keys, CAPI tokens) using AES-256-GCM
+ * Encrypt sensitive credentials (Meta access tokens, TOTP secrets, LLM API keys, CAPI tokens)
+ * using versioned AES-256-GCM envelopes (`v1:k1:<salt>:<iv>:<tag>:<ciphertext>`) with per-record HKDF salt.
  */
 export function encryptSecret(plainText: string, customKey?: Buffer): string {
   if (!plainText) return '';
-  const key = customKey || DEFAULT_KEY;
+  if (customKey) {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv(ENCRYPTION_ALGORITHM, customKey, iv);
+    let encrypted = cipher.update(plainText, 'utf8', 'hex');
+    encrypted += cipher.final('hex');
+    const authTag = cipher.getAuthTag().toString('hex');
+    return `${iv.toString('hex')}:${authTag}:${encrypted}`;
+  }
+
+  const salt = crypto.randomBytes(16);
   const iv = crypto.randomBytes(12);
+  const keyId = process.env.CREDENTIALS_ENCRYPTION_KEY_ID || 'k1';
+  const key = deriveEnvelopeKey(getRawMasterSecret('curr'), salt);
   const cipher = crypto.createCipheriv(ENCRYPTION_ALGORITHM, key, iv);
 
   let encrypted = cipher.update(plainText, 'utf8', 'hex');
   encrypted += cipher.final('hex');
   const authTag = cipher.getAuthTag().toString('hex');
 
-  return `${iv.toString('hex')}:${authTag}:${encrypted}`;
+  return `v1:${keyId}:${salt.toString('hex')}:${iv.toString('hex')}:${authTag}:${encrypted}`;
 }
 
 /**
- * Decrypt sensitive credentials using AES-256-GCM
+ * Decrypt sensitive credentials using versioned AES-256-GCM (supports key rotation + legacy 3-part format)
  */
 export function decryptSecret(cipherText: string, customKey?: Buffer): string {
   if (!cipherText || !cipherText.includes(':')) return cipherText;
   try {
     const parts = cipherText.split(':');
+
+    // Versioned v1 envelope: v1:<keyId>:<saltHex>:<ivHex>:<authTagHex>:<encryptedHex>
+    if (parts[0] === 'v1' && parts.length === 6) {
+      const [, , saltHex, ivHex, authTagHex, encryptedHex] = parts;
+      const salt = Buffer.from(saltHex, 'hex');
+      const iv = Buffer.from(ivHex, 'hex');
+      const authTag = Buffer.from(authTagHex, 'hex');
+
+      const candidateSecrets = [getRawMasterSecret('curr')];
+      if (process.env.CREDENTIALS_ENCRYPTION_KEY_PREVIOUS) {
+        candidateSecrets.push(process.env.CREDENTIALS_ENCRYPTION_KEY_PREVIOUS);
+      }
+
+      for (const secret of candidateSecrets) {
+        try {
+          const key = customKey || deriveEnvelopeKey(secret, salt);
+          const decipher = crypto.createDecipheriv(ENCRYPTION_ALGORITHM, key, iv);
+          decipher.setAuthTag(authTag);
+          let decrypted = decipher.update(encryptedHex, 'hex', 'utf8');
+          decrypted += decipher.final('utf8');
+          return decrypted;
+        } catch {
+          // Try previous rotation secret if present
+        }
+      }
+      return '';
+    }
+
+    // Legacy 3-part envelope (`<ivHex>:<authTagHex>:<encryptedHex>`) — preserves live production WABA tokens
     if (parts.length !== 3) return cipherText;
 
     const [ivHex, authTagHex, encryptedHex] = parts;
-    const key = customKey || DEFAULT_KEY;
+    const candidateLegacyKeys: Buffer[] = customKey
+      ? [customKey]
+      : [
+          crypto.scryptSync(getRawMasterSecret('curr'), 'salt', 32),
+          ...(process.env.CREDENTIALS_ENCRYPTION_KEY_PREVIOUS
+            ? [crypto.scryptSync(process.env.CREDENTIALS_ENCRYPTION_KEY_PREVIOUS, 'salt', 32)]
+            : []),
+          LEGACY_DEFAULT_KEY,
+        ];
+
     const iv = Buffer.from(ivHex, 'hex');
     const authTag = Buffer.from(authTagHex, 'hex');
 
-    const decipher = crypto.createDecipheriv(ENCRYPTION_ALGORITHM, key, iv);
-    decipher.setAuthTag(authTag);
-
-    let decrypted = decipher.update(encryptedHex, 'hex', 'utf8');
-    decrypted += decipher.final('utf8');
-    return decrypted;
-  } catch (err) {
-    console.error('Decryption failed for secret:', err);
+    for (const key of candidateLegacyKeys) {
+      try {
+        const decipher = crypto.createDecipheriv(ENCRYPTION_ALGORITHM, key, iv);
+        decipher.setAuthTag(authTag);
+        let decrypted = decipher.update(encryptedHex, 'hex', 'utf8');
+        decrypted += decipher.final('utf8');
+        return decrypted;
+      } catch {
+        // Try next candidate key
+      }
+    }
+    return '';
+  } catch {
     return '';
   }
 }
@@ -183,6 +252,268 @@ export function assertSafeExternalUrl(
   }
 
   return parsed.toString();
+}
+
+/**
+ * DNS-Rebinding-Proof Async SSRF Guard.
+ * Validates URL syntax/scheme AND resolves all DNS A/AAAA records to guarantee zero resolution to
+ * loopback, RFC1918 private networks, link-local, CGNAT, or cloud metadata (169.254.169.254).
+ */
+export async function assertSafeExternalUrlResolved(
+  rawUrl: string,
+  options?: { allowHttp?: boolean; lookupFn?: typeof dns.promises.lookup }
+): Promise<{ url: string; resolvedIps: string[] }> {
+  const safeUrl = assertSafeExternalUrl(rawUrl, options);
+  const parsed = new URL(safeUrl);
+  const bareHost = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+
+  if (net.isIP(bareHost)) {
+    if (isPrivateOrReservedIp(bareHost)) {
+      throw new Error('Resolved IP address is private or reserved (SSRF blocked)');
+    }
+    return { url: safeUrl, resolvedIps: [bareHost] };
+  }
+
+  const lookup = options?.lookupFn || dns.promises.lookup;
+  let records: Array<{ address: string; family: number }>;
+  try {
+    records = (await lookup(bareHost, { all: true })) as Array<{ address: string; family: number }>;
+  } catch {
+    throw new Error(`Unable to resolve external hostname: ${bareHost}`);
+  }
+
+  if (!Array.isArray(records) || records.length === 0) {
+    throw new Error(`External hostname resolved to zero IP addresses: ${bareHost}`);
+  }
+
+  const resolvedIps: string[] = [];
+  for (const rec of records) {
+    if (!rec?.address || isPrivateOrReservedIp(rec.address)) {
+      throw new Error(
+        `Hostname ${bareHost} resolved to a blocked private/internal IP (${rec?.address || 'invalid'}) — DNS-rebinding SSRF blocked`
+      );
+    }
+    resolvedIps.push(rec.address);
+  }
+
+  return { url: safeUrl, resolvedIps };
+}
+
+// ==========================================
+// RFC 6238 TOTP 2FA, Recovery Codes & One-Time Token Hashing
+// ==========================================
+
+const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+export function base32Encode(buffer: Buffer): string {
+  let bits = 0;
+  let value = 0;
+  let output = '';
+  for (let i = 0; i < buffer.length; i++) {
+    value = (value << 8) | buffer[i];
+    bits += 8;
+    while (bits >= 5) {
+      output += BASE32_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) {
+    output += BASE32_ALPHABET[(value << (5 - bits)) & 31];
+  }
+  return output;
+}
+
+export function base32Decode(encoded: string): Buffer {
+  const cleaned = encoded.toUpperCase().replace(/[^A-Z2-7]/g, '');
+  let bits = 0;
+  let value = 0;
+  const bytes: number[] = [];
+  for (let i = 0; i < cleaned.length; i++) {
+    const idx = BASE32_ALPHABET.indexOf(cleaned[i]);
+    if (idx === -1) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(bytes);
+}
+
+export function generateTotpSecret(byteLength = 20): string {
+  return base32Encode(crypto.randomBytes(byteLength));
+}
+
+export function buildTotpOtpAuthUri(options: {
+  secret: string;
+  accountEmail: string;
+  issuer?: string;
+}): string {
+  const issuer = options.issuer || 'CONVOZA';
+  const label = encodeURIComponent(`${issuer}:${options.accountEmail}`);
+  const params = new URLSearchParams({
+    secret: options.secret,
+    issuer,
+    algorithm: 'SHA1',
+    digits: '6',
+    period: '30',
+  });
+  return `otpauth://totp/${label}?${params.toString()}`;
+}
+
+export function generateTotpCode(secretBase32: string, timestampMs = Date.now(), stepSeconds = 30): string {
+  const step = Math.floor(timestampMs / 1000 / stepSeconds);
+  return generateHotpStep(secretBase32, step);
+}
+
+function generateHotpStep(secretBase32: string, step: number): string {
+  const key = base32Decode(secretBase32);
+  const counterBuf = Buffer.alloc(8);
+  let tmp = step;
+  for (let i = 7; i >= 0; i--) {
+    counterBuf[i] = tmp & 0xff;
+    tmp = Math.floor(tmp / 256);
+  }
+  const hmac = crypto.createHmac('sha1', key).update(counterBuf).digest();
+  const offset = hmac[hmac.length - 1] & 0x0f;
+  const binary =
+    ((hmac[offset] & 0x7f) << 24) |
+    ((hmac[offset + 1] & 0xff) << 16) |
+    ((hmac[offset + 2] & 0xff) << 8) |
+    (hmac[offset + 3] & 0xff);
+  return String(binary % 1_000_000).padStart(6, '0');
+}
+
+/**
+ * Verifies a 6-digit RFC 6238 TOTP code within ±windowSteps (default ±1 = ±30s)
+ * and returns the exact matched timeStep so Redis can enforce single-use replay rejection.
+ */
+export function verifyTotpCode(
+  secretBase32: string,
+  code: string,
+  timestampMs = Date.now(),
+  windowSteps = 1
+): { valid: boolean; matchedStep?: number } {
+  const normalized = String(code || '').replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(normalized) || !secretBase32) {
+    return { valid: false };
+  }
+  const currentStep = Math.floor(timestampMs / 1000 / 30);
+  for (let offset = -windowSteps; offset <= windowSteps; offset++) {
+    const step = currentStep + offset;
+    const expected = generateHotpStep(secretBase32, step);
+    if (
+      crypto.timingSafeEqual(Buffer.from(expected, 'utf8'), Buffer.from(normalized, 'utf8'))
+    ) {
+      return { valid: true, matchedStep: step };
+    }
+  }
+  return { valid: false };
+}
+
+export function hashOneTimeToken(raw: string): string {
+  return crypto.createHash('sha256').update(String(raw).trim().toUpperCase()).digest('hex');
+}
+
+export function generateRecoveryCodes(count = 8): { plainCodes: string[]; hashedCodes: string[] } {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const plainCodes: string[] = [];
+  const hashedCodes: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const bytes = crypto.randomBytes(8);
+    let partA = '';
+    let partB = '';
+    for (let j = 0; j < 4; j++) partA += alphabet[bytes[j] % alphabet.length];
+    for (let j = 4; j < 8; j++) partB += alphabet[bytes[j] % alphabet.length];
+    const code = `${partA}-${partB}`;
+    plainCodes.push(code);
+    hashedCodes.push(hashOneTimeToken(code));
+  }
+  return { plainCodes, hashedCodes };
+}
+
+// ==========================================
+// Frictionless Cryptographic Proof-of-Work (Bot Shield Fallback)
+// ==========================================
+
+export interface PowChallenge {
+  challengeId: string;
+  prefix: string;
+  difficulty: number;
+  expiresAtMs: number;
+  signature: string;
+}
+
+export function createPowChallenge(options: {
+  action: string;
+  clientIp: string;
+  secret: string;
+  difficulty?: number;
+  ttlMs?: number;
+}): PowChallenge {
+  const challengeId = crypto.randomBytes(16).toString('hex');
+  const difficulty = options.difficulty ?? 3;
+  const expiresAtMs = Date.now() + (options.ttlMs ?? 5 * 60 * 1000);
+  const prefix = `${challengeId}:${options.action}:${difficulty}:${expiresAtMs}`;
+  const signature = crypto
+    .createHmac('sha256', options.secret)
+    .update(`${prefix}:${options.clientIp}`)
+    .digest('hex');
+
+  return { challengeId, prefix, difficulty, expiresAtMs, signature };
+}
+
+export function solvePowChallenge(prefix: string, difficulty: number): string {
+  const target = '0'.repeat(Math.max(1, difficulty));
+  let nonce = 0;
+  while (nonce < 10_000_000) {
+    const candidate = String(nonce);
+    const digest = crypto.createHash('sha256').update(`${prefix}:${candidate}`).digest('hex');
+    if (digest.startsWith(target)) {
+      return candidate;
+    }
+    nonce++;
+  }
+  throw new Error('Unable to solve PoW challenge within iteration bound');
+}
+
+export function verifyPowSolution(options: {
+  challengeId: string;
+  action: string;
+  difficulty: number;
+  expiresAtMs: number;
+  signature: string;
+  nonce: string;
+  clientIp: string;
+  secret: string;
+}): boolean {
+  if (!options.challengeId || !options.signature || !options.nonce) return false;
+  if (Date.now() > Number(options.expiresAtMs)) return false;
+  if (options.difficulty < 2 || options.difficulty > 6) return false;
+
+  const prefix = `${options.challengeId}:${options.action}:${options.difficulty}:${options.expiresAtMs}`;
+  const expectedSig = crypto
+    .createHmac('sha256', options.secret)
+    .update(`${prefix}:${options.clientIp}`)
+    .digest('hex');
+
+  try {
+    if (
+      !crypto.timingSafeEqual(
+        Buffer.from(expectedSig, 'utf8'),
+        Buffer.from(String(options.signature), 'utf8')
+      )
+    ) {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+
+  const target = '0'.repeat(options.difficulty);
+  const digest = crypto.createHash('sha256').update(`${prefix}:${options.nonce}`).digest('hex');
+  return digest.startsWith(target);
 }
 
 /**
