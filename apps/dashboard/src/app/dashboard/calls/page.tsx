@@ -1375,7 +1375,7 @@ export default function VoiceCallsPage() {
                   </Link>
                 </div>
               ) : (
-                <form id="sip-routing-form" onSubmit={handleSaveRouting} className="space-y-5">
+                <form id="sip-routing-form" onSubmit={handleSaveRouting} autoComplete="off" className="space-y-5">
                   <div>
                     <label
                       htmlFor="routing-phone-select"
@@ -1516,7 +1516,9 @@ export default function VoiceCallsPage() {
                               </label>
                               <input
                                 id="sip-uri-input"
+                                name="convoza_sip_uri"
                                 type="text"
+                                autoComplete="off"
                                 value={sipUri}
                                 onChange={(e) => setSipUri(e.target.value)}
                                 placeholder="sip:whatsapp@pbx.company.com:5061"
@@ -1555,7 +1557,9 @@ export default function VoiceCallsPage() {
                           </label>
                           <input
                             id="off-hours-voice-url"
+                            name="convoza_off_hours_voice_url"
                             type="url"
+                            autoComplete="off"
                             value={offHoursVoiceWebhookUrl}
                             onChange={(e) => setOffHoursVoiceWebhookUrl(e.target.value)}
                             placeholder="https://voice-agent.company.com/convoza-call"

@@ -247,7 +247,7 @@ export function TalkNexAgentStudioDrawer({ open, onClose, defaultAgentId }: Prop
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-xs">
+    <div className="fixed inset-0 !mt-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-xs">
       <div className="w-full max-w-2xl h-full bg-white dark:bg-slate-900 shadow-2xl border-l border-slate-200 dark:border-slate-800 flex flex-col">
         <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div>

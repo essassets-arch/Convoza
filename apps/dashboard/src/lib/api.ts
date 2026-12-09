@@ -30,7 +30,7 @@ export function getWebsiteUrl(): string {
     }
     return origin;
   }
-  return 'http://localhost:3000';
+  return process.env.NODE_ENV === 'production' ? '' : 'http://localhost:3000';
 }
 
 export function readCsrfToken(): string {

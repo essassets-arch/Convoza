@@ -258,11 +258,10 @@ export function TalkNexLookupToolsCard() {
                   key={item.id}
                   type="button"
                   onClick={() => handlePresetSwitch(item.id)}
-                  className={`p-3.5 rounded-2xl border text-left transition cursor-pointer ${
-                    active
-                      ? 'border-emerald-600 bg-emerald-50/70 ring-1 ring-emerald-500/20'
-                      : 'border-slate-200 bg-slate-50 hover:border-slate-300'
-                  }`}
+                  className={`p-3.5 rounded-2xl border text-left transition cursor-pointer ${active
+                    ? 'border-emerald-600 bg-emerald-50/70 ring-1 ring-emerald-500/20'
+                    : 'border-slate-200 bg-slate-50 hover:border-slate-300'
+                    }`}
                 >
                   <div className="flex items-center gap-2">
                     <Icon className={`w-4 h-4 ${active ? 'text-emerald-700' : 'text-slate-500'}`} />
@@ -274,7 +273,7 @@ export function TalkNexLookupToolsCard() {
             })}
           </div>
 
-          <form onSubmit={handleCreate} className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-3.5">
+          <form onSubmit={handleCreate} autoComplete="off" className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-3.5">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {preset !== 'CUSTOM_REST' ? (
                 <div>
@@ -283,6 +282,8 @@ export function TalkNexLookupToolsCard() {
                   </label>
                   <input
                     type="text"
+                    name="convoza_lookup_store_domain"
+                    autoComplete="off"
                     required
                     value={storeDomain}
                     onChange={(e) => setStoreDomain(e.target.value)}
@@ -296,6 +297,8 @@ export function TalkNexLookupToolsCard() {
                     <label className="block text-[11px] font-bold text-slate-700 mb-1">Lookup Title</label>
                     <input
                       type="text"
+                      name="convoza_lookup_display_name"
+                      autoComplete="off"
                       required
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
@@ -309,6 +312,8 @@ export function TalkNexLookupToolsCard() {
                     </label>
                     <input
                       type="text"
+                      name="convoza_lookup_tool_name"
+                      autoComplete="off"
                       required
                       value={toolName}
                       onChange={(e) => setToolName(e.target.value)}
@@ -330,6 +335,8 @@ export function TalkNexLookupToolsCard() {
                 <div className="relative">
                   <input
                     type={showSecret ? 'text' : 'password'}
+                    name="convoza_lookup_auth_secret"
+                    autoComplete="new-password"
                     value={authSecret}
                     onChange={(e) => setAuthSecret(e.target.value)}
                     placeholder={
@@ -361,6 +368,8 @@ export function TalkNexLookupToolsCard() {
                   </label>
                   <input
                     type="url"
+                    name="convoza_lookup_endpoint_url"
+                    autoComplete="off"
                     required
                     value={endpointUrl}
                     onChange={(e) => setEndpointUrl(e.target.value)}
@@ -445,11 +454,10 @@ export function TalkNexLookupToolsCard() {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-black text-slate-900">{tool.displayName}</span>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                          tool.isActive
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-slate-100 text-slate-600 border-slate-200'
-                        }`}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${tool.isActive
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-slate-100 text-slate-600 border-slate-200'
+                          }`}
                       >
                         {tool.isActive ? 'Active' : 'Paused'}
                       </span>
@@ -535,11 +543,10 @@ export function TalkNexLookupToolsCard() {
               </div>
               {testResult && (
                 <div
-                  className={`rounded-2xl p-3 text-xs border ${
-                    testResult.ok
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                      : 'bg-rose-50 border-rose-200 text-rose-700'
-                  }`}
+                  className={`rounded-2xl p-3 text-xs border ${testResult.ok
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-rose-50 border-rose-200 text-rose-700'
+                    }`}
                 >
                   <div className="font-bold">
                     {testResult.ok ? 'Lookup Succeeded' : 'Lookup Blocked / Failed'} ({testResult.durationMs || 0}ms)

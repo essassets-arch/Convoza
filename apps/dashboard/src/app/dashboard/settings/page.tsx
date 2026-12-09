@@ -1114,7 +1114,7 @@ export default function SettingsPage() {
             </p>
           </div>
 
-          <form onSubmit={handleSaveOrg} className="space-y-4">
+          <form onSubmit={handleSaveOrg} autoComplete="off" className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1.5">
@@ -1135,6 +1135,8 @@ export default function SettingsPage() {
                 </label>
                 <input
                   type="email"
+                  name="convoza_org_support_email"
+                  autoComplete="off"
                   value={supportEmail}
                   onChange={(e) => setSupportEmail(e.target.value)}
                   placeholder="billing@company.com"
@@ -1246,6 +1248,8 @@ export default function SettingsPage() {
                   </label>
                   <input
                     type="text"
+                    name="convoza_meta_pixel_id"
+                    autoComplete="off"
                     value={metaPixelId}
                     onChange={(e) => setMetaPixelId(e.target.value)}
                     placeholder="e.g. 129384756102938"
@@ -1258,6 +1262,8 @@ export default function SettingsPage() {
                   </label>
                   <input
                     type="password"
+                    name="convoza_meta_capi_token"
+                    autoComplete="new-password"
                     value={metaCapiToken}
                     onChange={(e) => setMetaCapiToken(e.target.value)}
                     placeholder={hasMetaCapiToken ? '••••••••••••' : 'EAAG...'}

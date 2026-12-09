@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { WhatsAppIcon } from '@convoza/ui';
 import {
@@ -28,7 +28,13 @@ export default function DashboardLoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [registerHref, setRegisterHref] = useState('/register');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const base = getWebsiteUrl();
+    setRegisterHref(base ? `${base}/register` : '/register');
+  }, []);
   const [error, setError] = useState<string | null>(null);
 
   // Two-Step Authenticator Verification
@@ -325,7 +331,7 @@ export default function DashboardLoginPage() {
           <div className="mt-5 text-center text-xs text-slate-500">
             Need a new workspace?{' '}
             <a
-              href={`${getWebsiteUrl()}/register`}
+              href={registerHref}
               className="font-bold text-emerald-700 hover:underline"
             >
               Create account →

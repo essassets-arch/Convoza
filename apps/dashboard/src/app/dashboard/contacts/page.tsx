@@ -19,6 +19,12 @@ import {
 } from 'lucide-react';
 import { WhatsAppIcon } from '@convoza/ui';
 import { apiFetch } from '../../../lib/api';
+import {
+  formatConsentSource,
+  formatCustomFieldLabel,
+  formatCustomFieldValue,
+  getVisibleCustomFieldEntries,
+} from '../../../lib/ui-formatters';
 
 interface ContactRow {
   id: string;
@@ -264,7 +270,7 @@ export default function ContactsPage() {
       setNewEmail('');
       setNewTags('');
       setNewCustomAttrs('');
-      setMessage('Contact saved with E.164 normalization and Meta opt-in consent audit record!');
+      setMessage('Contact saved with formatted phone number and Meta opt-in consent record!');
       await loadContactsAndMeta();
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to add contact');
@@ -430,7 +436,7 @@ export default function ContactsPage() {
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-black tracking-tight text-slate-900">Contacts &amp; Audience CRM</h1>
             <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full border border-emerald-200">
-              E.164 Normalized
+              Verified Phone Format
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
@@ -658,6 +664,7 @@ export default function ContactsPage() {
                 {contacts.map((contact) => {
                   const displayName = contact.name || 'WhatsApp Contact';
                   const initials = displayName.replace(/[^\w]/g, '').slice(0, 2).toUpperCase() || 'WA';
+                  const visibleFields = getVisibleCustomFieldEntries(contact.customFields);
 
                   return (
                     <tr key={contact.id} className="hover:bg-slate-50/80 transition-colors">
@@ -669,7 +676,9 @@ export default function ContactsPage() {
                           <div>
                             <div className="font-bold text-slate-900 text-sm">{displayName}</div>
                             {contact.consentSource && (
-                              <span className="text-[10px] text-slate-400">Source: {contact.consentSource}</span>
+                              <span className="text-[10px] text-slate-400">
+                                Source: {formatConsentSource(contact.consentSource)}
+                              </span>
                             )}
                           </div>
                         </div>
@@ -706,8 +715,7 @@ export default function ContactsPage() {
                       </td>
                       <td className="py-4 px-6">
                         <div className="flex flex-wrap gap-1">
-                          {(contact.tags || []).length > 0 ||
-                          (contact.customFields && Object.keys(contact.customFields).length > 0) ? (
+                          {(contact.tags || []).length > 0 || visibleFields.length > 0 ? (
                             <>
                               {(contact.tags || []).map((t) => (
                                 <span
@@ -717,16 +725,23 @@ export default function ContactsPage() {
                                   {t.name}
                                 </span>
                               ))}
-                              {Object.entries(contact.customFields || {})
-                                .slice(0, 3)
-                                .map(([k, v]) => (
+                              {visibleFields.slice(0, 3).map(([k, v]) => {
+                                const label = formatCustomFieldLabel(k);
+                                const formatted = formatCustomFieldValue(k, v);
+                                const tooltipValue =
+                                  typeof v === 'string' && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v.trim())
+                                    ? `${label}: ${v}`
+                                    : `${label}: ${formatted}`;
+                                return (
                                   <span
                                     key={k}
-                                    className="bg-sky-50 text-sky-800 border border-sky-200 px-2 py-0.5 rounded-md text-[10px] font-mono"
+                                    title={tooltipValue}
+                                    className="bg-sky-50 text-sky-800 border border-sky-200 px-2 py-0.5 rounded-md text-[10px] font-medium"
                                   >
-                                    {k}: {String(v)}
+                                    {label}: {formatted}
                                   </span>
-                                ))}
+                                );
+                              })}
                             </>
                           ) : (
                             <span className="text-slate-400">—</span>
@@ -734,7 +749,13 @@ export default function ContactsPage() {
                         </div>
                       </td>
                       <td className="py-4 px-6 text-slate-500 whitespace-nowrap">
-                        {contact.createdAt ? new Date(contact.createdAt).toLocaleDateString() : '—'}
+                        {contact.createdAt
+                          ? new Date(contact.createdAt).toLocaleDateString('en-IN', {
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric',
+                            })
+                          : '—'}
                       </td>
                       <td className="py-4 px-6 text-right">
                         <div className="inline-flex items-center justify-end gap-2">
@@ -800,7 +821,7 @@ export default function ContactsPage() {
 
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1">
-                  WhatsApp Phone (E.164 with Country Code) <span className="text-rose-500">*</span>
+                  WhatsApp Phone (with Country Code) <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -942,7 +963,7 @@ export default function ContactsPage() {
 
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1">
-                  CSV Raw Data
+                  CSV Rows
                 </label>
                 <textarea
                   rows={5}

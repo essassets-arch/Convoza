@@ -25,6 +25,11 @@ import {
   Headphones,
 } from 'lucide-react';
 import { apiFetch } from '../../../lib/api';
+import {
+  formatAiEngineLabel,
+  formatAutomationCondition,
+  formatAutomationTriggerLabel,
+} from '../../../lib/ui-formatters';
 import { TalkNexLookupToolsCard } from '../../../components/TalkNexLookupToolsCard';
 
 type StudioSectionTab =
@@ -74,12 +79,12 @@ const CONNECTOR_PROVIDERS = [
   {
     id: 'RAZORPAY',
     label: 'Razorpay Payments',
-    hint: 'Instant payment receipt & invoice confirmation on payment.captured webhooks',
+    hint: 'Instant payment receipt & invoice confirmation when a payment is completed',
   },
   {
     id: 'CUSTOM_WEBHOOK',
-    label: 'Custom CRM / ERP Webhook',
-    hint: 'Generic JSON webhook endpoint for Tally, Zoho, LeadSquared, or custom apps',
+    label: 'Custom CRM / ERP Connection',
+    hint: 'Connect Tally, Zoho, LeadSquared, or any custom business system',
   },
 ] as const;
 
@@ -88,7 +93,7 @@ function summarizeConditions(rule: AutomationRuleItem): string {
   if (rule.trigger === 'NEW_CONTACT') return 'When a new WhatsApp contact is registered';
   const conds = Array.isArray(rule.conditions) ? rule.conditions : [];
   if (conds.length === 0) return 'Any inbound message';
-  return conds.map((c) => `${c.field} ${c.operator} "${c.value}"`).join(' AND ');
+  return conds.map(formatAutomationCondition).join(' AND ');
 }
 
 function summarizeActions(rule: AutomationRuleItem): string {
@@ -445,7 +450,7 @@ export default function AutomationsPage() {
       setAiApiKey('');
       setAiWebhookSecret('');
       await loadAll();
-      setMessage('Custom LLM AI Chatbot configuration saved and encrypted at rest!');
+      setMessage('AI Chatbot settings saved securely!');
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to save AI Chatbot settings');
     } finally {
@@ -526,7 +531,7 @@ export default function AutomationsPage() {
       setShowConnectorModal(false);
       setConnSecret('');
       await loadAll();
-      setMessage('Store / ERP Connector created! Copy its unique Webhook URL below.');
+      setMessage('Store / ERP Connector created! Copy its unique connection link below.');
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to create connector');
     } finally {
@@ -845,7 +850,7 @@ export default function AutomationsPage() {
                 {totalExecutions.toLocaleString()}
               </div>
               <div className="text-[11px] text-emerald-600 font-semibold mt-1">
-                Webhook triggers fired
+                Automated triggers fired
               </div>
             </div>
 
@@ -857,7 +862,7 @@ export default function AutomationsPage() {
                 {activeCount} / {rules.length}
               </div>
               <div className="text-[11px] text-slate-500 font-medium mt-1">
-                Deterministic matchers
+                Keyword &amp; event rules
               </div>
             </div>
 
@@ -979,8 +984,10 @@ export default function AutomationsPage() {
                         <div className="flex items-center gap-1.5 text-slate-400 font-bold uppercase text-[10px] tracking-wider">
                           <Zap className="w-3.5 h-3.5 text-amber-500" /> Trigger Event
                         </div>
-                        <div className="font-bold text-slate-900">{rule.trigger}</div>
-                        <div className="text-[11px] text-slate-500 font-mono">
+                        <div className="font-bold text-slate-900">
+                          {formatAutomationTriggerLabel(rule.trigger)}
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-medium">
                           {summarizeConditions(rule)}
                         </div>
                       </div>
@@ -1288,15 +1295,16 @@ export default function AutomationsPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <form
             onSubmit={handleSaveAiConfig}
+            autoComplete="off"
             className="lg:col-span-7 bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-xs space-y-5 text-xs"
           >
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
               <div>
                 <h2 className="text-base font-black text-slate-900">
-                  Dual-Mode Custom LLM AI Autopilot
+                  AI WhatsApp Autopilot
                 </h2>
                 <p className="text-slate-500 mt-0.5">
-                  Plug in your own Custom LLM API (OpenAI-compatible or Signed Webhook) or use Platform Default
+                  Use TalkNex Unified AI Brain, CONVOZA Standard Responder, or connect your own AI assistant
                 </p>
               </div>
               <label className="inline-flex items-center gap-2 cursor-pointer">
@@ -1368,10 +1376,10 @@ export default function AutomationsPage() {
                   Standard CONVOZA Knowledge Responder
                 </option>
                 <option value="OPENAI_COMPATIBLE">
-                  Bring Your Own AI Endpoint (Custom Chat Completions URL)
+                  Connect Your Own AI Assistant (Custom Link)
                 </option>
                 <option value="CUSTOM_WEBHOOK">
-                  Custom Business Automation Webhook
+                  Custom Business System Connection
                 </option>
               </select>
             </div>
@@ -1380,10 +1388,12 @@ export default function AutomationsPage() {
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
                 <div>
                   <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
-                    Custom AI Endpoint URL (HTTPS required)
+                    Custom AI Service Link (HTTPS required)
                   </label>
                   <input
                     type="url"
+                    name="convoza_ai_endpoint_url"
+                    autoComplete="off"
                     required
                     value={aiEndpointUrl}
                     onChange={(e) => setAiEndpointUrl(e.target.value)}
@@ -1399,11 +1409,13 @@ export default function AutomationsPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
-                      Bearer API Key {aiHasApiKey ? '(Saved — leave blank to keep)' : ''}
+                      Access Key {aiHasApiKey ? '(Saved — leave blank to keep)' : ''}
                     </label>
                     <div className="relative">
                       <input
                         type={showAiApiKey ? 'text' : 'password'}
+                        name="convoza_ai_api_key"
+                        autoComplete="new-password"
                         value={aiApiKey}
                         onChange={(e) => setAiApiKey(e.target.value)}
                         placeholder={aiHasApiKey ? '••••••••••••' : 'sk-...'}
@@ -1423,7 +1435,7 @@ export default function AutomationsPage() {
                   {aiProviderMode === 'OPENAI_COMPATIBLE' ? (
                     <div>
                       <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
-                        Model Identifier
+                        AI Model Name
                       </label>
                       <input
                         type="text"
@@ -1436,11 +1448,13 @@ export default function AutomationsPage() {
                   ) : (
                     <div>
                       <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
-                        HMAC Signing Secret {aiHasWebhookSecret ? '(Saved)' : ''}
+                        Security Signing Key {aiHasWebhookSecret ? '(Saved)' : ''}
                       </label>
                       <div className="relative">
                         <input
                           type={showAiSecret ? 'text' : 'password'}
+                          name="convoza_ai_webhook_secret"
+                          autoComplete="new-password"
                           value={aiWebhookSecret}
                           onChange={(e) => setAiWebhookSecret(e.target.value)}
                           placeholder={aiHasWebhookSecret ? '••••••••••••' : 'whsec_...'}
@@ -1562,8 +1576,8 @@ export default function AutomationsPage() {
 
             {testResponse && (
               <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
-                <div className="flex items-center justify-between text-[10px] font-mono text-emerald-400">
-                  <span>Engine: {testResponse.providerUsed}</span>
+                <div className="flex items-center justify-between text-[10px] font-medium text-emerald-400">
+                  <span>AI Brain: {formatAiEngineLabel(testResponse.providerUsed)}</span>
                   <span>{testResponse.latencyMs}ms</span>
                 </div>
                 <p className="text-slate-100 whitespace-pre-wrap leading-relaxed">
@@ -1684,7 +1698,7 @@ export default function AutomationsPage() {
             <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center space-y-3">
               <Plug className="w-10 h-10 text-emerald-600 mx-auto" />
               <h3 className="text-base font-black text-slate-900">
-                No Store or ERP Webhook Connectors Yet
+                No Store or ERP Connectors Yet
               </h3>
               <p className="text-xs text-slate-500 max-w-lg mx-auto">
                 Connect Shopify (Abandoned Cart &amp; 1-tap COD confirmation), WooCommerce, Miracle Accounting ERP (GST Invoice PDFs), IndiaMART Leads, or Razorpay in 1 click.
@@ -1742,7 +1756,7 @@ export default function AutomationsPage() {
                 </div>
 
                 <div className="flex items-center gap-2 bg-slate-950 text-emerald-300 p-3 rounded-xl font-mono text-[11px]">
-                  <span className="text-slate-400 shrink-0">Webhook URL:</span>
+                  <span className="text-slate-400 shrink-0">Connection Link:</span>
                   <span className="truncate flex-1">{c.webhookUrl}</span>
                   <button
                     type="button"
@@ -1808,9 +1822,9 @@ export default function AutomationsPage() {
                   onChange={(e) => setTriggerType(e.target.value as ValidTrigger)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800"
                 >
-                  <option value="KEYWORD_DETECTED">KEYWORD_DETECTED — Inbound Keyword Match</option>
-                  <option value="INCOMING_MESSAGE">INCOMING_MESSAGE — Every Inbound Message</option>
-                  <option value="NEW_CONTACT">NEW_CONTACT — First Message / New Contact</option>
+                  <option value="KEYWORD_DETECTED">Inbound Keyword Match</option>
+                  <option value="INCOMING_MESSAGE">Every Inbound Message</option>
+                  <option value="NEW_CONTACT">First Message / New Contact</option>
                 </select>
               </div>
 
@@ -1855,14 +1869,10 @@ export default function AutomationsPage() {
                   onChange={(e) => setActionType(e.target.value as ValidActionType)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800"
                 >
-                  <option value="SEND_TEXT_MESSAGE">
-                    SEND_TEXT_MESSAGE — Send Instant WhatsApp Reply
-                  </option>
-                  <option value="ADD_TAG">ADD_TAG — Tag Contact in CRM</option>
-                  <option value="ASSIGN_AGENT">ASSIGN_AGENT — Route Chat to Active Team Member</option>
-                  <option value="RESOLVE_CONVERSATION">
-                    RESOLVE_CONVERSATION — Mark Chat Resolved
-                  </option>
+                  <option value="SEND_TEXT_MESSAGE">Send Instant WhatsApp Reply</option>
+                  <option value="ADD_TAG">Tag Contact in CRM</option>
+                  <option value="ASSIGN_AGENT">Route Chat to Active Team Member</option>
+                  <option value="RESOLVE_CONVERSATION">Mark Chat Resolved</option>
                 </select>
               </div>
 
@@ -1948,7 +1958,7 @@ export default function AutomationsPage() {
               </button>
             </div>
 
-            <form onSubmit={handleCreateConnector} className="space-y-4 text-xs">
+            <form onSubmit={handleCreateConnector} autoComplete="off" className="space-y-4 text-xs">
               <div>
                 <label className="block font-bold uppercase text-slate-700 mb-1">
                   Platform / ERP Provider
@@ -2009,14 +2019,16 @@ export default function AutomationsPage() {
 
               <div>
                 <label className="block font-bold uppercase text-slate-700 mb-1">
-                  HMAC / Webhook Secret (Optional — Encrypted at rest)
+                  Security Secret Key (Optional — Stored securely)
                 </label>
                 <div className="relative">
                   <input
                     type={showConnSecret ? 'text' : 'password'}
+                    name="convoza_connector_secret"
+                    autoComplete="new-password"
                     value={connSecret}
                     onChange={(e) => setConnSecret(e.target.value)}
-                    placeholder="Shopify HMAC secret or X-Connector-Secret"
+                    placeholder="Shopify secret key or custom security token"
                     className="w-full pl-3.5 pr-9 py-2.5 rounded-xl border border-slate-300 font-mono"
                   />
                   <button
@@ -2043,7 +2055,7 @@ export default function AutomationsPage() {
                   disabled={creatingConnector || !connPhoneId}
                   className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer disabled:opacity-50"
                 >
-                  {creatingConnector ? 'Creating...' : 'Create Webhook Connector'}
+                  {creatingConnector ? 'Creating...' : 'Create Store Connector'}
                 </button>
               </div>
             </form>
