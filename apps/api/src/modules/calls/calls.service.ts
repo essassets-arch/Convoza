@@ -3,11 +3,13 @@ import {
   NotFoundException,
   BadRequestException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import axios from 'axios';
 import * as crypto from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { InboxGateway } from '../inbox/inbox.gateway';
+import { TalkNexBridgeService } from '../talknex-bridge/talknex-bridge.service';
 import { formatGuidedMetaErrorForUser } from '../../common/security/meta-error-translator';
 import {
   RequestCallPermissionDto,
@@ -37,8 +39,62 @@ export class CallsService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly inboxGateway: InboxGateway
+    private readonly inboxGateway: InboxGateway,
+    @Optional() private readonly talknexBridge?: TalkNexBridgeService
   ) {}
+
+  private buildCallsWhere(
+    organizationId: string,
+    query: {
+      status?: string;
+      direction?: string;
+      leadTemperature?: string;
+      conversationId?: string;
+      search?: string;
+    }
+  ): Record<string, any> {
+    const where: Record<string, any> = { organizationId };
+    if (query.status) {
+      const normalizedStatus = query.status.trim().toUpperCase();
+      if (normalizedStatus === 'ACTIVE') {
+        where.status = { in: [CallStatus.RINGING, CallStatus.IN_PROGRESS] };
+      } else {
+        where.status = normalizedStatus as CallStatus;
+      }
+    }
+    if (query.direction) where.direction = query.direction.trim().toUpperCase() as CallDirection;
+    if (query.conversationId) where.conversationId = query.conversationId.trim();
+    if (query.leadTemperature) {
+      const temp = query.leadTemperature.trim().toUpperCase();
+      if (temp === 'HOT' || temp === 'WARM' || temp === 'COLD') {
+        where.leadTemperature = temp;
+      }
+    }
+    if (query.search?.trim()) {
+      const q = query.search.trim().slice(0, 120);
+      where.OR = [
+        { metaCallId: { contains: q, mode: 'insensitive' } },
+        { transcriptSummary: { contains: q, mode: 'insensitive' } },
+        { nextAction: { contains: q, mode: 'insensitive' } },
+        { agentName: { contains: q, mode: 'insensitive' } },
+        { contact: { name: { contains: q, mode: 'insensitive' } } },
+        { contact: { phone: { contains: q, mode: 'insensitive' } } },
+      ];
+    }
+    return where;
+  }
+
+  private escapeCsvCell(value: unknown): string {
+    let str = String(value ?? '').replace(/\r?\n/g, ' ').trim();
+    // Neutralize CWE-1236 spreadsheet formula injection
+    if (/^[=+\-@\t\r]/.test(str)) {
+      str = `'${str}`;
+    }
+    if (/[",]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  }
 
   async getCalls(
     organizationId: string,
@@ -47,6 +103,9 @@ export class CallsService {
       limit?: number;
       status?: string;
       direction?: string;
+      leadTemperature?: string;
+      conversationId?: string;
+      search?: string;
       userRole?: string;
       maskAgentPhones?: boolean;
     }
@@ -55,9 +114,7 @@ export class CallsService {
     const limit = Math.min(100, Math.max(1, Number(query.limit) || 25));
     const skip = (page - 1) * limit;
 
-    const where: any = { organizationId };
-    if (query.status) where.status = query.status as CallStatus;
-    if (query.direction) where.direction = query.direction as CallDirection;
+    const where = this.buildCallsWhere(organizationId, query);
 
     const [
       total,
@@ -66,6 +123,8 @@ export class CallsService {
       answeredCalls,
       missedCalls,
       outboundCalls,
+      activeCalls,
+      hotLeads,
       durationAgg,
     ] = await Promise.all([
       this.prisma.whatsAppCall.count({ where }),
@@ -74,8 +133,31 @@ export class CallsService {
         skip,
         take: limit,
         orderBy: { startedAt: 'desc' },
-        include: {
-          contact: { select: { id: true, name: true, phone: true } },
+        select: {
+          id: true,
+          organizationId: true,
+          phoneNumberId: true,
+          contactId: true,
+          conversationId: true,
+          metaCallId: true,
+          direction: true,
+          status: true,
+          answeredByUserId: true,
+          durationSeconds: true,
+          talknexSessionId: true,
+          agentName: true,
+          leadTemperature: true,
+          leadScore: true,
+          transcriptSummary: true,
+          nextAction: true,
+          endedReason: true,
+          recordingUrl: true,
+          extractedDetails: true,
+          transcriptTurns: true,
+          startedAt: true,
+          answeredAt: true,
+          endedAt: true,
+          contact: { select: { id: true, name: true, phone: true, email: true } },
           phoneNumber: {
             select: { id: true, displayPhoneNumber: true, verifiedName: true },
           },
@@ -91,6 +173,12 @@ export class CallsService {
       this.prisma.whatsAppCall.count({
         where: { organizationId, direction: CallDirection.OUTBOUND },
       }),
+      this.prisma.whatsAppCall.count({
+        where: { organizationId, status: { in: [CallStatus.RINGING, CallStatus.IN_PROGRESS] } },
+      }),
+      this.prisma.whatsAppCall.count({
+        where: { organizationId, leadTemperature: 'HOT' },
+      }),
       this.prisma.whatsAppCall.aggregate({
         where: { organizationId, durationSeconds: { gt: 0 } },
         _avg: { durationSeconds: true },
@@ -98,32 +186,173 @@ export class CallsService {
     ]);
 
     const mask = shouldMaskPhoneForRole(query.userRole, query.maskAgentPhones);
-    const sanitized = items.map((c) => ({
-      ...c,
-      contact: c.contact
-        ? {
-            ...c.contact,
-            phone: mask ? maskPhoneNumber(c.contact.phone) : c.contact.phone,
-          }
-        : null,
-    }));
+    const sanitized = items.map((c) => {
+      const turnCount = Array.isArray(c.transcriptTurns) ? c.transcriptTurns.length : 0;
+      const { transcriptTurns: _omitTurns, ...rest } = c;
+      return {
+        ...rest,
+        turnCount,
+        contact: c.contact
+          ? {
+              ...c.contact,
+              phone: mask ? maskPhoneNumber(c.contact.phone) : c.contact.phone,
+            }
+          : null,
+      };
+    });
 
     return {
       items: sanitized,
       stats: {
         totalCalls,
         answeredCalls,
+        answeredCount: answeredCalls,
         missedCalls,
+        missedCount: missedCalls,
         outboundCalls,
+        activeCalls,
+        hotLeads,
         avgDurationSeconds: Math.round(durationAgg._avg.durationSeconds || 0),
       },
       meta: {
         page,
         limit,
         total,
-        totalPages: Math.ceil(total / limit),
+        totalPages: Math.max(1, Math.ceil(total / limit)),
       },
     };
+  }
+
+  async getCallDetail(
+    organizationId: string,
+    callId: string,
+    opts: { userRole?: string; maskAgentPhones?: boolean } = {}
+  ) {
+    const call = await this.prisma.whatsAppCall.findFirst({
+      where: { id: callId, organizationId },
+      include: {
+        contact: {
+          select: {
+            id: true,
+            name: true,
+            phone: true,
+            email: true,
+            customFields: true,
+            tags: {
+              include: {
+                tag: { select: { id: true, name: true, color: true } },
+              },
+            },
+          },
+        },
+        phoneNumber: {
+          select: { id: true, displayPhoneNumber: true, verifiedName: true },
+        },
+      },
+    });
+    if (!call) {
+      throw new NotFoundException('Call record not found');
+    }
+
+    const mask = shouldMaskPhoneForRole(opts.userRole, opts.maskAgentPhones);
+    const { sdpOffer: _omitOffer, sdpAnswer: _omitAnswer, ...safeCall } = call;
+    return {
+      ...safeCall,
+      turnCount: Array.isArray(call.transcriptTurns) ? call.transcriptTurns.length : 0,
+      contact: call.contact
+        ? {
+            id: call.contact.id,
+            name: call.contact.name,
+            phone: mask ? maskPhoneNumber(call.contact.phone) : call.contact.phone,
+            email: call.contact.email,
+            customFields: call.contact.customFields,
+            tags: (call.contact.tags || []).map((ct) => ct.tag),
+          }
+        : null,
+    };
+  }
+
+  async exportCallsCsv(
+    organizationId: string,
+    query: {
+      status?: string;
+      direction?: string;
+      leadTemperature?: string;
+      search?: string;
+      userRole?: string;
+      maskAgentPhones?: boolean;
+    }
+  ): Promise<string> {
+    const where = this.buildCallsWhere(organizationId, query);
+    const rows = await this.prisma.whatsAppCall.findMany({
+      where,
+      take: 2000,
+      orderBy: { startedAt: 'desc' },
+      select: {
+        startedAt: true,
+        direction: true,
+        status: true,
+        durationSeconds: true,
+        agentName: true,
+        leadTemperature: true,
+        leadScore: true,
+        transcriptSummary: true,
+        nextAction: true,
+        extractedDetails: true,
+        contact: { select: { name: true, phone: true, email: true } },
+        phoneNumber: { select: { displayPhoneNumber: true } },
+      },
+    });
+
+    const mask = shouldMaskPhoneForRole(query.userRole, query.maskAgentPhones);
+    const header = [
+      'Started At',
+      'Caller Name',
+      'Caller Phone',
+      'Caller Email',
+      'Business Number',
+      'Direction',
+      'Status',
+      'Duration (s)',
+      'AI Agent',
+      'Lead Temperature',
+      'Lead Score',
+      'Company',
+      'Budget',
+      'Requirement',
+      'Timeline',
+      'Call Summary',
+      'Next Step',
+    ];
+
+    const lines = [header.map((h) => this.escapeCsvCell(h)).join(',')];
+    for (const r of rows) {
+      const details = (r.extractedDetails || {}) as Record<string, any>;
+      const rawPhone = r.contact?.phone || '';
+      const displayPhone = mask && rawPhone ? maskPhoneNumber(rawPhone) : rawPhone;
+      const cells = [
+        r.startedAt ? new Date(r.startedAt).toISOString() : '',
+        r.contact?.name || details.customerName || '',
+        displayPhone,
+        r.contact?.email || details.email || '',
+        r.phoneNumber?.displayPhoneNumber || '',
+        r.direction,
+        r.status,
+        r.durationSeconds ?? 0,
+        r.agentName || '',
+        r.leadTemperature || '',
+        r.leadScore !== null && r.leadScore !== undefined ? `${r.leadScore}/100` : '',
+        details.company || '',
+        details.budget || '',
+        details.need || '',
+        details.timeline || '',
+        r.transcriptSummary || '',
+        r.nextAction || '',
+      ];
+      lines.push(cells.map((c) => this.escapeCsvCell(c)).join(','));
+    }
+
+    return lines.join('\r\n');
   }
 
   async getRoutingConfig(organizationId: string, phoneId: string) {
@@ -763,26 +992,49 @@ export class CallsService {
       !decryptedToken.includes('placeholder') &&
       !decryptedToken.includes('MetaPermanentToken');
 
-    if (hasLiveToken && !call.metaCallId.startsWith('wacall_local_')) {
-      try {
-        await axios.post(
-          `${META_CONFIG.GRAPH_API_BASE}/${call.phoneNumberId}/calls`,
-          {
-            messaging_product: 'whatsapp',
-            call_id: call.metaCallId,
-            action,
-          },
-          {
-            headers: {
-              Authorization: `Bearer ${decryptedToken}`,
-              'Content-Type': 'application/json',
+    const tasks: Array<Promise<unknown>> = [];
+
+    if (hasLiveToken && !call.metaCallId.startsWith('wacall_local_') && !call.metaCallId.startsWith('talknex_')) {
+      tasks.push(
+        axios
+          .post(
+            `${META_CONFIG.GRAPH_API_BASE}/${call.phoneNumberId}/calls`,
+            {
+              messaging_product: 'whatsapp',
+              call_id: call.metaCallId,
+              action,
             },
-            timeout: 8000,
-          }
-        );
-      } catch (err: any) {
-        this.logger.warn(`Meta call ${action} notice: ${err.message}`);
-      }
+            {
+              headers: {
+                Authorization: `Bearer ${decryptedToken}`,
+                'Content-Type': 'application/json',
+              },
+              timeout: 6000,
+            }
+          )
+          .catch((err: any) => {
+            this.logger.warn(`Meta call ${action} notice: ${err.message}`);
+          })
+      );
+    }
+
+    if (call.talknexSessionId && this.talknexBridge) {
+      tasks.push(
+        this.talknexBridge
+          .relayWhatsAppCallTerminate(
+            organizationId,
+            call.talknexSessionId,
+            call.metaCallId,
+            action === 'reject' ? 'AGENT_REJECTED' : 'AGENT_TERMINATED'
+          )
+          .catch((err: any) => {
+            this.logger.warn(`TalkNex call terminate relay notice: ${err?.message || err}`);
+          })
+      );
+    }
+
+    if (tasks.length > 0) {
+      await Promise.allSettled(tasks);
     }
 
     const now = new Date();
@@ -797,12 +1049,16 @@ export class CallsService {
         status: nextStatus,
         durationSeconds,
         endedAt: now,
+        endedReason: action === 'reject' ? 'AGENT_REJECTED' : 'AGENT_TERMINATED',
       },
     });
 
     this.inboxGateway.broadcastCallStatus(organizationId, {
       callId: updated.id,
       metaCallId: updated.metaCallId,
+      conversationId: updated.conversationId,
+      talknexSessionId: updated.talknexSessionId,
+      agentName: updated.agentName,
       status: updated.status,
       durationSeconds,
     });

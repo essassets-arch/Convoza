@@ -129,9 +129,72 @@ export class WebhooksService {
   }
 
   private async handleStatusEvent(statusObj: any) {
-    const wamid = statusObj.id;
+    const wamid = String(statusObj.id || '');
     if (!wamid) return;
-    const statusStr = statusObj.status?.toUpperCase();
+    const statusStr = String(statusObj.status || '').toUpperCase();
+
+    // Handle Meta WhatsApp Calling `wacid.*` status notifications cleanly without message lookup noise
+    if (wamid.startsWith('wacid.')) {
+      if (
+        statusStr === 'TERMINATED' ||
+        statusStr === 'REJECTED' ||
+        statusStr === 'FAILED' ||
+        statusStr === 'COMPLETED'
+      ) {
+        const activeCall = await this.prisma.whatsAppCall
+          .findFirst({
+            where: {
+              metaCallId: wamid,
+              status: { in: [CallStatus.RINGING, CallStatus.IN_PROGRESS] },
+            },
+          })
+          .catch(() => null);
+
+        if (activeCall) {
+          const now = new Date();
+          const finalStatus =
+            statusStr === 'REJECTED'
+              ? CallStatus.REJECTED
+              : !activeCall.answeredAt && statusStr !== 'COMPLETED'
+              ? CallStatus.MISSED
+              : CallStatus.COMPLETED;
+          const durationSec = activeCall.answeredAt
+            ? Math.max(0, Math.round((now.getTime() - activeCall.answeredAt.getTime()) / 1000))
+            : 0;
+
+          const updated = await this.prisma.whatsAppCall.update({
+            where: { id: activeCall.id },
+            data: {
+              status: finalStatus,
+              durationSeconds: durationSec,
+              endedAt: now,
+            },
+          });
+
+          if (activeCall.talknexSessionId && this.talknexBridge) {
+            await this.talknexBridge
+              .relayWhatsAppCallTerminate(
+                activeCall.organizationId,
+                activeCall.talknexSessionId,
+                activeCall.metaCallId,
+                finalStatus
+              )
+              .catch(() => undefined);
+          }
+
+          this.inboxGateway.broadcastCallStatus(activeCall.organizationId, {
+            callId: updated.id,
+            metaCallId: updated.metaCallId,
+            conversationId: updated.conversationId,
+            talknexSessionId: updated.talknexSessionId,
+            agentName: updated.agentName,
+            status: updated.status,
+            durationSeconds: updated.durationSeconds,
+          });
+        }
+      }
+      return;
+    }
 
     let newStatus = MessageStatus.SENT;
     if (statusStr === 'DELIVERED') newStatus = MessageStatus.DELIVERED;
@@ -834,6 +897,7 @@ export class WebhooksService {
             answeredAt: new Date(),
             sdpAnswer: aiRes.sdpAnswer,
             talknexSessionId: aiRes.sessionId,
+            agentName: aiRes.agentName,
             transcriptSummary: `Answered live on WhatsApp by ${aiRes.agentName}.`,
           },
         });
@@ -841,6 +905,9 @@ export class WebhooksService {
         this.inboxGateway.broadcastCallStatus(orgId, {
           callId: updatedAiCall.id,
           metaCallId: updatedAiCall.metaCallId,
+          conversationId: updatedAiCall.conversationId,
+          talknexSessionId: updatedAiCall.talknexSessionId,
+          agentName: updatedAiCall.agentName,
           status: updatedAiCall.status,
           durationSeconds: 0,
         });
@@ -950,6 +1017,9 @@ export class WebhooksService {
       this.inboxGateway.broadcastCallStatus(orgId, {
         callId: updatedCall.id,
         metaCallId: updatedCall.metaCallId,
+        conversationId: updatedCall.conversationId,
+        talknexSessionId: updatedCall.talknexSessionId,
+        agentName: updatedCall.agentName,
         status: updatedCall.status,
         durationSeconds: updatedCall.durationSeconds,
       });

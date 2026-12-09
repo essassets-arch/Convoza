@@ -7,8 +7,10 @@ import {
   Param,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import { Response } from 'express';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { CallsService } from './calls.service';
 import {
@@ -31,23 +33,54 @@ export class CallsController {
   constructor(private readonly callsService: CallsService) {}
 
   @Get()
-  @ApiOperation({ summary: 'List WhatsApp VoIP call history and call metrics' })
+  @ApiOperation({ summary: 'List WhatsApp VoIP call history, lead summaries, and call metrics' })
   async getCalls(
     @CurrentOrg() org: any,
     @Req() req: any,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
     @Query('status') status?: string,
-    @Query('direction') direction?: string
+    @Query('direction') direction?: string,
+    @Query('leadTemperature') leadTemperature?: string,
+    @Query('conversationId') conversationId?: string,
+    @Query('search') search?: string
   ) {
     return this.callsService.getCalls(org.id, {
       page: page ? Number(page) : 1,
       limit: limit ? Number(limit) : 25,
       status,
       direction,
+      leadTemperature,
+      conversationId,
+      search,
       userRole: req.membership?.role,
       maskAgentPhones: org.maskAgentPhones,
     });
+  }
+
+  @Get('export')
+  @ApiOperation({ summary: 'Export filtered WhatsApp voice calls and AI summaries as CSV' })
+  async exportCalls(
+    @CurrentOrg() org: any,
+    @Req() req: any,
+    @Res() res: Response,
+    @Query('status') status?: string,
+    @Query('direction') direction?: string,
+    @Query('leadTemperature') leadTemperature?: string,
+    @Query('search') search?: string
+  ) {
+    const csv = await this.callsService.exportCallsCsv(org.id, {
+      status,
+      direction,
+      leadTemperature,
+      search,
+      userRole: req.membership?.role,
+      maskAgentPhones: org.maskAgentPhones,
+    });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="convoza-voice-calls.csv"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(csv);
   }
 
   @Get('routing/:phoneId')
@@ -75,6 +108,19 @@ export class CallsController {
     @Param('conversationId') conversationId: string
   ) {
     return this.callsService.getCallingReadiness(org.id, conversationId);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Get full details, extracted client fields, and transcript for a single call' })
+  async getCallDetail(
+    @CurrentOrg() org: any,
+    @Req() req: any,
+    @Param('id') id: string
+  ) {
+    return this.callsService.getCallDetail(org.id, id, {
+      userRole: req.membership?.role,
+      maskAgentPhones: org.maskAgentPhones,
+    });
   }
 
   @Post('request-permission')

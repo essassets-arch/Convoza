@@ -1089,7 +1089,15 @@ model WhatsAppCall {
   sdpOffer          String?
   sdpAnswer         String?
   talknexSessionId  String?
+  agentName         String?
+  leadTemperature   String?
+  leadScore         Int?
   transcriptSummary String?
+  nextAction        String?
+  endedReason       String?
+  recordingUrl      String?
+  extractedDetails  Json?
+  transcriptTurns   Json?
   startedAt         DateTime      @default(now())
   answeredAt        DateTime?
   endedAt           DateTime?
@@ -1100,6 +1108,8 @@ model WhatsAppCall {
   conversation      Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, startedAt])
+  @@index([organizationId, talknexSessionId])
+  @@index([organizationId, leadTemperature])
   @@index([contactId])
   @@map("whatsapp_calls")
 }

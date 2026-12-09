@@ -663,6 +663,7 @@ export class TalkNexBridgeService {
             conversationId,
             metaCallId,
             talknexSessionId: sessionId,
+            agentName: resolvedAgentName,
             direction: CallDirection.OUTBOUND,
             status: sdpAnswer ? CallStatus.IN_PROGRESS : CallStatus.RINGING,
             answeredByUserId: userId,
@@ -680,6 +681,9 @@ export class TalkNexBridgeService {
         this.inboxGateway.broadcastCallStatus(organizationId, {
           callId: call.id,
           metaCallId: call.metaCallId,
+          conversationId: call.conversationId,
+          talknexSessionId: call.talknexSessionId,
+          agentName: call.agentName,
           status: call.status,
           durationSeconds: 0,
         });
@@ -806,11 +810,16 @@ export class TalkNexBridgeService {
 
   /**
    * Handles verified inbound events from TalkNex:
-   * - `call.completed`: syncs AI call summary, BANT score, temperature & recording into CONVOZA Inbox
+   * - `call.terminate_meta`: immediately disconnects active WhatsApp call on Meta when AI ends the call
+   * - `call.completed` / `lead.qualified`: syncs AI call summary, lead score, client details & transcript into CONVOZA
    * - `tool.send_whatsapp`: sends official WhatsApp brochure/template from CONVOZA's verified number
    */
   async handleInboundTalkNexEvent(organizationId: string, cfg: any, payload: Record<string, any>) {
     const event = String(payload?.event || '').trim();
+
+    if (event === 'call.terminate_meta') {
+      return this.handleRemoteMetaCallTerminate(organizationId, payload);
+    }
 
     if (event === 'tool.send_whatsapp') {
       if (!cfg.allowInCallBrochureSend) {
@@ -826,10 +835,386 @@ export class TalkNexBridgeService {
     return { received: true, ignored: true, event };
   }
 
+  /**
+   * Immediately invokes Meta Cloud API `POST /{phoneNumberId}/calls { action: 'terminate' }`
+   * when TalkNex AI ends a WhatsApp call so the customer's phone disconnects on the spot (<1s).
+   */
+  private async handleRemoteMetaCallTerminate(
+    organizationId: string,
+    payload: Record<string, any>
+  ) {
+    const sessionId = String(payload.sessionId || '').trim();
+    const metaCallId = String(payload.metaCallId || '').trim();
+    const endedReason = String(payload.reason || 'AI_ENDED_CALL').trim().slice(0, 64);
+
+    if (!sessionId && !metaCallId) {
+      throw new BadRequestException('sessionId or metaCallId is required');
+    }
+
+    const orClauses: any[] = [];
+    if (sessionId) orClauses.push({ talknexSessionId: sessionId });
+    if (metaCallId) orClauses.push({ metaCallId });
+
+    const call = await this.prisma.whatsAppCall.findFirst({
+      where: {
+        organizationId,
+        OR: orClauses,
+      },
+      include: {
+        phoneNumber: {
+          include: { whatsappAccount: { include: { credentials: true } } },
+        },
+      },
+      orderBy: { startedAt: 'desc' },
+    });
+
+    if (!call) {
+      return { received: true, terminated: false, reason: 'call_not_found' };
+    }
+
+    const alreadyEnded =
+      call.status === CallStatus.COMPLETED ||
+      call.status === CallStatus.MISSED ||
+      call.status === CallStatus.REJECTED ||
+      call.status === CallStatus.FAILED;
+
+    if (alreadyEnded) {
+      return {
+        received: true,
+        terminated: false,
+        alreadyEnded: true,
+        callId: call.id,
+        metaCallId: call.metaCallId,
+      };
+    }
+
+    let metaNotified = false;
+    const encryptedToken = call.phoneNumber?.whatsappAccount?.credentials?.encryptedToken;
+    const decryptedToken = encryptedToken ? decryptSecret(encryptedToken) : '';
+    const hasLiveToken =
+      Boolean(decryptedToken) &&
+      !decryptedToken.includes('placeholder') &&
+      !decryptedToken.includes('MetaPermanentToken');
+
+    if (
+      hasLiveToken &&
+      call.metaCallId &&
+      !call.metaCallId.startsWith('wacall_local_') &&
+      !call.metaCallId.startsWith('talknex_')
+    ) {
+      try {
+        await axios.post(
+          `${META_CONFIG.GRAPH_API_BASE}/${call.phoneNumberId}/calls`,
+          {
+            messaging_product: 'whatsapp',
+            call_id: call.metaCallId,
+            action: 'terminate',
+          },
+          {
+            headers: {
+              Authorization: `Bearer ${decryptedToken}`,
+              'Content-Type': 'application/json',
+            },
+            timeout: 6000,
+          }
+        );
+        metaNotified = true;
+      } catch (err: any) {
+        this.logger.warn(
+          `Meta remote call terminate warning for ${call.metaCallId}: ${err.response?.data?.error?.message || err.message}`
+        );
+      }
+    }
+
+    const now = new Date();
+    const durationSeconds = call.answeredAt
+      ? Math.max(0, Math.round((now.getTime() - new Date(call.answeredAt).getTime()) / 1000))
+      : call.durationSeconds || 0;
+
+    const updated = await this.prisma.whatsAppCall.update({
+      where: { id: call.id },
+      data: {
+        status: CallStatus.COMPLETED,
+        durationSeconds,
+        endedAt: now,
+        endedReason,
+      },
+    });
+
+    this.inboxGateway.broadcastCallStatus(organizationId, {
+      callId: updated.id,
+      metaCallId: updated.metaCallId,
+      conversationId: updated.conversationId,
+      talknexSessionId: updated.talknexSessionId,
+      agentName: updated.agentName,
+      status: updated.status,
+      durationSeconds: updated.durationSeconds,
+    });
+
+    return {
+      received: true,
+      terminated: true,
+      metaNotified,
+      callId: updated.id,
+      metaCallId: updated.metaCallId,
+      durationSeconds: updated.durationSeconds,
+    };
+  }
+
   private normalizePhoneDigits(phone: string): string {
     const digits = String(phone || '').replace(/[^\d]/g, '');
     if (digits.length === 10) return `+91${digits}`;
     return digits ? `+${digits}` : '';
+  }
+
+  private isPlaceholderContactName(name: string | null | undefined, phone: string): boolean {
+    const trimmed = String(name || '').trim();
+    if (!trimmed) return true;
+    const lower = trimmed.toLowerCase();
+    if (
+      lower === 'whatsapp contact' ||
+      lower === 'whatsapp user' ||
+      lower === 'unknown' ||
+      lower === 'caller' ||
+      lower === 'customer'
+    ) {
+      return true;
+    }
+    const nameDigits = trimmed.replace(/[^\d]/g, '');
+    const phoneDigits = String(phone || '').replace(/[^\d]/g, '');
+    if (nameDigits.length >= 8 && phoneDigits && (nameDigits === phoneDigits || nameDigits.endsWith(phoneDigits.slice(-10)))) {
+      return true;
+    }
+    return false;
+  }
+
+  private isValidExtractedCustomerName(candidate: string | null | undefined, agentName?: string): boolean {
+    const cleaned = String(candidate || '').trim();
+    if (cleaned.length < 2 || cleaned.length > 80) return false;
+    if (/^\+?\d[\d\s-]{6,}$/.test(cleaned)) return false;
+    const lower = cleaned.toLowerCase();
+    const blocked = new Set([
+      'unknown',
+      'caller',
+      'customer',
+      'user',
+      'whatsapp contact',
+      'whatsapp user',
+      'prospect',
+      'lead',
+      'n/a',
+      'none',
+      'null',
+      'riya',
+      'ai',
+      'assistant',
+    ]);
+    if (blocked.has(lower)) return false;
+    if (agentName && agentName.toLowerCase().includes(lower) && lower.length <= 20) {
+      return false;
+    }
+    return true;
+  }
+
+  private sanitizeExtractedDetails(raw: any, fallbackName?: string): Record<string, string> | null {
+    if (!raw || typeof raw !== 'object') {
+      return fallbackName && this.isValidExtractedCustomerName(fallbackName)
+        ? { customerName: fallbackName.trim().slice(0, 80) }
+        : null;
+    }
+    const pick = (val: unknown, maxLen = 240): string | undefined => {
+      if (typeof val !== 'string') return undefined;
+      const trimmed = val.trim();
+      if (!trimmed || trimmed.toLowerCase() === 'null' || trimmed.toLowerCase() === 'n/a') {
+        return undefined;
+      }
+      return trimmed.slice(0, maxLen);
+    };
+
+    const details: Record<string, string> = {};
+    const customerName = pick(raw.customerName ?? raw.customer_name ?? fallbackName, 80);
+    if (customerName) details.customerName = customerName;
+    const company = pick(raw.company ?? raw.businessName ?? raw.organizationName, 120);
+    if (company) details.company = company;
+    const email = pick(raw.email, 160);
+    if (email && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) details.email = email.toLowerCase();
+    const budget = pick(raw.budget, 160);
+    if (budget) details.budget = budget;
+    const need = pick(raw.need ?? raw.requirement, 280);
+    if (need) details.need = need;
+    const timeline = pick(raw.timeline, 160);
+    if (timeline) details.timeline = timeline;
+    const authority = pick(raw.authority ?? raw.decisionMaker, 160);
+    if (authority) details.authority = authority;
+    const languageDetected = pick(raw.languageDetected ?? raw.language_detected, 32);
+    if (languageDetected) details.languageDetected = languageDetected;
+
+    return Object.keys(details).length > 0 ? details : null;
+  }
+
+  private sanitizeTranscriptTurns(raw: any): Array<{
+    turnIndex: number;
+    speaker: 'CALLER' | 'AI';
+    text: string;
+    language?: string;
+    createdAt?: string;
+  }> | null {
+    if (!Array.isArray(raw) || raw.length === 0) return null;
+    const turns = raw
+      .slice(0, 120)
+      .map((item: any, idx: number) => {
+        const text = String(item?.text || '').trim();
+        if (!text) return null;
+        const rawSpeaker = String(item?.speaker || '').toUpperCase();
+        const speaker: 'CALLER' | 'AI' =
+          rawSpeaker === 'USER' || rawSpeaker === 'CALLER' || rawSpeaker === 'CUSTOMER'
+            ? 'CALLER'
+            : 'AI';
+        return {
+          turnIndex: Number.isFinite(Number(item?.turnIndex)) ? Number(item.turnIndex) : idx + 1,
+          speaker,
+          text: text.slice(0, 2000),
+          ...(item?.language ? { language: String(item.language).slice(0, 24) } : {}),
+          ...(item?.createdAt ? { createdAt: String(item.createdAt).slice(0, 64) } : {}),
+        };
+      })
+      .filter((t): t is NonNullable<typeof t> => Boolean(t));
+
+    return turns.length > 0 ? turns : null;
+  }
+
+  private async enrichContactFromCall(
+    organizationId: string,
+    contact: { id: string; name?: string | null; phone: string; email?: string | null; customFields?: any },
+    params: {
+      agentName?: string;
+      extractedDetails: Record<string, string> | null;
+      leadTemperature?: 'HOT' | 'WARM' | 'COLD';
+      leadScore?: number;
+      summary?: string;
+      nextAction?: string;
+    }
+  ): Promise<{ contactUpdated: boolean; appliedTag: string | null }> {
+    const details = params.extractedDetails || {};
+    const updateData: Record<string, any> = {};
+
+    if (
+      this.isPlaceholderContactName(contact.name, contact.phone) &&
+      this.isValidExtractedCustomerName(details.customerName, params.agentName)
+    ) {
+      updateData.name = details.customerName;
+    }
+
+    if (!contact.email && details.email && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(details.email)) {
+      updateData.email = details.email;
+    }
+
+    const existingCustom =
+      contact.customFields && typeof contact.customFields === 'object' && !Array.isArray(contact.customFields)
+        ? { ...(contact.customFields as Record<string, unknown>) }
+        : {};
+
+    let customChanged = false;
+    const setCustom = (key: string, val: unknown) => {
+      if (val !== undefined && val !== null && val !== '') {
+        existingCustom[key] = val;
+        customChanged = true;
+      }
+    };
+
+    const tempRank: Record<string, number> = { COLD: 1, WARM: 2, HOT: 3 };
+    const existingTemp = String(existingCustom.leadTemperature || '').toUpperCase();
+    const incomingTemp = params.leadTemperature ? String(params.leadTemperature).toUpperCase() : '';
+    const effectiveTemp: 'HOT' | 'WARM' | 'COLD' | undefined =
+      incomingTemp && (tempRank[incomingTemp] || 0) >= (tempRank[existingTemp] || 0)
+        ? (incomingTemp as 'HOT' | 'WARM' | 'COLD')
+        : existingTemp === 'HOT' || existingTemp === 'WARM' || existingTemp === 'COLD'
+        ? (existingTemp as 'HOT' | 'WARM' | 'COLD')
+        : undefined;
+    const existingScore = Number(existingCustom.leadScore);
+    const effectiveScore =
+      params.leadScore !== undefined
+        ? Number.isFinite(existingScore)
+          ? Math.max(existingScore, params.leadScore)
+          : params.leadScore
+        : undefined;
+
+    setCustom('company', details.company);
+    setCustom('budget', details.budget);
+    setCustom('requirement', details.need);
+    setCustom('timeline', details.timeline);
+    setCustom('decisionMaker', details.authority);
+    setCustom('preferredLanguage', details.languageDetected);
+    setCustom('leadTemperature', effectiveTemp);
+    if (effectiveScore !== undefined) setCustom('leadScore', effectiveScore);
+    if (params.summary) setCustom('lastCallSummary', params.summary.slice(0, 500));
+    if (params.nextAction) setCustom('lastCallNextStep', params.nextAction.slice(0, 300));
+    if (customChanged) {
+      existingCustom.lastCallAt = new Date().toISOString();
+      updateData.customFields = existingCustom;
+    }
+
+    let contactUpdated = false;
+    if (Object.keys(updateData).length > 0 && this.prisma.contact?.update) {
+      await this.prisma.contact
+        .update({
+          where: { id: contact.id },
+          data: updateData,
+        })
+        .then(() => {
+          contactUpdated = true;
+        })
+        .catch((err) => {
+          this.logger.warn(`Contact call enrichment warning for ${contact.id}: ${err.message}`);
+        });
+    }
+
+    let appliedTag: string | null = null;
+    if (effectiveTemp && this.prisma.tag?.upsert && this.prisma.contactTag?.upsert) {
+      const tagName = `${effectiveTemp}_LEAD`;
+      const tagColor =
+        effectiveTemp === 'HOT'
+          ? '#EF4444'
+          : effectiveTemp === 'WARM'
+          ? '#F59E0B'
+          : '#64748B';
+
+      try {
+        const tag = await this.prisma.tag.upsert({
+          where: { organizationId_name: { organizationId, name: tagName } },
+          create: { organizationId, name: tagName, color: tagColor },
+          update: { color: tagColor },
+        });
+
+        // Clear any other stale lead-temperature tags for this contact inside this org
+        const otherNames = ['HOT_LEAD', 'WARM_LEAD', 'COLD_LEAD'].filter((n) => n !== tagName);
+        if (this.prisma.tag.findMany && this.prisma.contactTag.deleteMany) {
+          const otherTags = await this.prisma.tag.findMany({
+            where: { organizationId, name: { in: otherNames } },
+            select: { id: true },
+          });
+          if (otherTags.length > 0) {
+            await this.prisma.contactTag.deleteMany({
+              where: {
+                contactId: contact.id,
+                tagId: { in: otherTags.map((t) => t.id) },
+              },
+            });
+          }
+        }
+
+        await this.prisma.contactTag.upsert({
+          where: { contactId_tagId: { contactId: contact.id, tagId: tag.id } },
+          create: { contactId: contact.id, tagId: tag.id },
+          update: {},
+        });
+        appliedTag = tagName;
+      } catch (err: any) {
+        this.logger.warn(`Contact lead tag sync warning for ${contact.id}: ${err.message}`);
+      }
+    }
+
+    return { contactUpdated, appliedTag };
   }
 
   private async syncPostCallSummaryIntoInbox(
@@ -843,6 +1228,26 @@ export class TalkNexBridgeService {
 
     const normalizedPhone = this.normalizePhoneDigits(String(payload.contactPhone || ''));
     const explicitConvId = payload.conversationId ? String(payload.conversationId) : undefined;
+    const sessionId = String(payload.sessionId || '').trim() || undefined;
+    const metaCallIdParam = String(payload.metaCallId || '').trim() || undefined;
+    const callRecordId = String(payload.callRecordId || '').trim() || undefined;
+    const agentName = String(payload.agentName || cfg.defaultAgentName || 'AI Voice Agent').trim();
+    const rawTemp = String(payload.temperature || '').trim().toUpperCase();
+    const leadTemperature: 'HOT' | 'WARM' | 'COLD' | undefined =
+      rawTemp === 'HOT' || rawTemp === 'WARM' || rawTemp === 'COLD' ? rawTemp : undefined;
+    const parsedScore =
+      payload.score !== undefined && payload.score !== null && Number.isFinite(Number(payload.score))
+        ? Math.min(100, Math.max(0, Math.round(Number(payload.score))))
+        : undefined;
+    const summaryText = String(payload.summary || '').trim();
+    const nextActionText = String(payload.nextAction || '').trim();
+    const endedReason = String(payload.endedReason || '').trim().slice(0, 64) || undefined;
+    const recordingUrl = payload.recordingUrl ? String(payload.recordingUrl).trim().slice(0, 1000) : undefined;
+    const extractedDetails = this.sanitizeExtractedDetails(
+      payload.extractedDetails,
+      typeof payload.contactName === 'string' ? payload.contactName : undefined
+    );
+    const transcriptTurns = this.sanitizeTranscriptTurns(payload.transcriptTurns);
 
     let conv = explicitConvId
       ? await this.prisma.conversation.findFirst({
@@ -851,47 +1256,116 @@ export class TalkNexBridgeService {
         })
       : null;
 
-    if (!conv && normalizedPhone) {
+    let contactRecord: any = conv?.contact || null;
+
+    if (!contactRecord && normalizedPhone) {
       const bare = normalizedPhone.replace(/^\+/, '');
-      const contact = await this.prisma.contact.findFirst({
+      contactRecord = await this.prisma.contact.findFirst({
         where: {
           organizationId,
           OR: [{ phone: normalizedPhone }, { phone: bare }, { phone: { endsWith: bare.slice(-10) } }],
         },
       });
-      if (contact) {
-        conv = await this.prisma.conversation.findFirst({
-          where: { organizationId, contactId: contact.id },
-          orderBy: { lastMessageAt: 'desc' },
-          include: { contact: true },
-        });
-      }
     }
 
-    // Update existing call log if present
-    if (payload.callRecordId) {
-      const metaId = `talknex_${payload.callRecordId}`;
-      const existingCall = await this.prisma.whatsAppCall.findFirst({
-        where: { organizationId, metaCallId: metaId },
+    if (!conv && contactRecord) {
+      conv = await this.prisma.conversation.findFirst({
+        where: { organizationId, contactId: contactRecord.id },
+        orderBy: { lastMessageAt: 'desc' },
+        include: { contact: true },
       });
-      if (existingCall) {
-        await this.prisma.whatsAppCall.update({
-          where: { id: existingCall.id },
-          data: {
-            status:
-              payload.status === 'NO_ANSWER' || payload.endedReason === 'NO_ANSWER'
-                ? CallStatus.MISSED
-                : CallStatus.COMPLETED,
-            durationSeconds: Math.max(0, Math.round(Number(payload.durationSeconds || 0))),
-            transcriptSummary: String(payload.summary || existingCall.transcriptSummary || ''),
-            endedAt: new Date(),
-          },
-        });
-      }
+    }
+
+    // 3-tier tenant-scoped lookup for matching WhatsAppCall (sessionId -> metaCallId -> recent contact call)
+    let existingCall: any = null;
+    if (sessionId) {
+      existingCall = await this.prisma.whatsAppCall.findFirst({
+        where: { organizationId, talknexSessionId: sessionId },
+        orderBy: { startedAt: 'desc' },
+      });
+    }
+    if (!existingCall && (metaCallIdParam || callRecordId)) {
+      const metaCandidates = [
+        ...(metaCallIdParam ? [metaCallIdParam] : []),
+        ...(callRecordId ? [`talknex_${callRecordId}`] : []),
+      ];
+      existingCall = await this.prisma.whatsAppCall.findFirst({
+        where: { organizationId, metaCallId: { in: metaCandidates } },
+        orderBy: { startedAt: 'desc' },
+      });
+    }
+    if (!existingCall && contactRecord) {
+      existingCall = await this.prisma.whatsAppCall.findFirst({
+        where: {
+          organizationId,
+          contactId: contactRecord.id,
+          startedAt: { gte: new Date(Date.now() - 45 * 60 * 1000) },
+        },
+        orderBy: { startedAt: 'desc' },
+      });
+    }
+
+    let updatedCallId: string | null = null;
+    if (existingCall) {
+      const incomingDur = Math.max(0, Math.round(Number(payload.durationSeconds || 0)));
+      const resolvedDuration =
+        incomingDur > 0 ? incomingDur : existingCall.durationSeconds || 0;
+      const finalStatus =
+        payload.status === 'NO_ANSWER' || endedReason === 'NO_ANSWER'
+          ? CallStatus.MISSED
+          : CallStatus.COMPLETED;
+
+      const updatedCall = await this.prisma.whatsAppCall.update({
+        where: { id: existingCall.id },
+        data: {
+          status: finalStatus,
+          durationSeconds: resolvedDuration,
+          agentName,
+          ...(leadTemperature ? { leadTemperature } : {}),
+          ...(parsedScore !== undefined ? { leadScore: parsedScore } : {}),
+          transcriptSummary: summaryText || existingCall.transcriptSummary || '',
+          ...(nextActionText ? { nextAction: nextActionText } : {}),
+          ...(endedReason ? { endedReason } : {}),
+          ...(recordingUrl ? { recordingUrl } : {}),
+          ...(extractedDetails ? { extractedDetails } : {}),
+          ...(transcriptTurns ? { transcriptTurns } : {}),
+          endedAt: existingCall.endedAt || new Date(),
+        },
+      });
+      updatedCallId = updatedCall.id;
+
+      this.inboxGateway.broadcastCallStatus(organizationId, {
+        callId: updatedCall.id,
+        metaCallId: updatedCall.metaCallId,
+        conversationId: updatedCall.conversationId,
+        talknexSessionId: updatedCall.talknexSessionId,
+        agentName: updatedCall.agentName,
+        leadTemperature: updatedCall.leadTemperature,
+        leadScore: updatedCall.leadScore,
+        transcriptSummary: updatedCall.transcriptSummary,
+        status: updatedCall.status,
+        durationSeconds: updatedCall.durationSeconds,
+      });
+    }
+
+    // Auto-enrich Contact CRM profile & lead-temperature tags
+    let contactEnriched = false;
+    let appliedTag: string | null = null;
+    if (contactRecord) {
+      const enrichRes = await this.enrichContactFromCall(organizationId, contactRecord, {
+        agentName,
+        extractedDetails,
+        leadTemperature,
+        leadScore: parsedScore,
+        summary: summaryText,
+        nextAction: nextActionText,
+      });
+      contactEnriched = enrichRes.contactUpdated;
+      appliedTag = enrichRes.appliedTag;
     }
 
     let noteId: string | undefined;
-    if (conv) {
+    if (conv && !payload.skipInternalNote) {
       const ownerMem = await this.prisma.membership.findFirst({
         where: { organizationId, isActive: true },
         orderBy: { createdAt: 'asc' },
@@ -899,26 +1373,51 @@ export class TalkNexBridgeService {
       if (ownerMem) {
         const dur = Math.max(0, Math.round(Number(payload.durationSeconds || 0)));
         const lines = [
-          `[TalkNex AI Call Summary — ${payload.agentName || cfg.defaultAgentName || 'AI Voice Agent'}]`,
-          `Outcome: ${payload.status || 'COMPLETED'} • Duration: ${dur}s${payload.temperature ? ` • Lead: ${payload.temperature}` : ''}${payload.score !== undefined ? ` (${payload.score}/100)` : ''}`,
-          payload.summary ? `Summary: ${payload.summary}` : '',
-          payload.nextAction ? `Next Step: ${payload.nextAction}` : '',
-          payload.recordingUrl ? `Recording: ${payload.recordingUrl}` : '',
+          `[TalkNex AI Call Summary — ${agentName}]`,
+          `Outcome: ${payload.status || 'COMPLETED'} • Duration: ${dur}s${leadTemperature ? ` • Lead: ${leadTemperature}` : ''}${parsedScore !== undefined ? ` (${parsedScore}/100)` : ''}`,
+          summaryText ? `Summary: ${summaryText}` : '',
+          extractedDetails?.company ? `Company: ${extractedDetails.company}` : '',
+          extractedDetails?.budget ? `Budget: ${extractedDetails.budget}` : '',
+          extractedDetails?.need ? `Requirement: ${extractedDetails.need}` : '',
+          extractedDetails?.timeline ? `Timeline: ${extractedDetails.timeline}` : '',
+          nextActionText ? `Next Step: ${nextActionText}` : '',
+          recordingUrl ? `Recording: ${recordingUrl}` : '',
+          callRecordId ? `Call Ref: ${callRecordId}` : '',
         ].filter(Boolean);
 
-        const note = await this.prisma.internalNote.create({
-          data: {
-            conversationId: conv.id,
-            userId: ownerMem.userId,
-            content: lines.join('\n'),
-          },
-        });
-        noteId = note.id;
+        // Idempotency guard: prevent duplicate notes on webhook retry or backfill
+        let existingNote: any = null;
+        if (this.prisma.internalNote.findFirst && (callRecordId || summaryText)) {
+          existingNote = await this.prisma.internalNote
+            .findFirst({
+              where: {
+                conversationId: conv.id,
+                ...(callRecordId
+                  ? { content: { contains: callRecordId } }
+                  : { content: { contains: summaryText.slice(0, 60) } }),
+              },
+              select: { id: true },
+            })
+            .catch(() => null);
+        }
 
-        this.inboxGateway.broadcastConversationUpdate(organizationId, {
-          id: conv.id,
-          lastMessagePreview: `TalkNex AI Call (${dur}s): ${String(payload.summary || 'Completed').slice(0, 80)}`,
-        });
+        if (existingNote) {
+          noteId = existingNote.id;
+        } else {
+          const note = await this.prisma.internalNote.create({
+            data: {
+              conversationId: conv.id,
+              userId: ownerMem.userId,
+              content: lines.join('\n'),
+            },
+          });
+          noteId = note.id;
+
+          this.inboxGateway.broadcastConversationUpdate(organizationId, {
+            id: conv.id,
+            lastMessagePreview: `TalkNex AI Call (${dur}s): ${String(summaryText || 'Completed').slice(0, 80)}`,
+          });
+        }
       }
     }
 
@@ -927,7 +1426,7 @@ export class TalkNexBridgeService {
     const isMissed =
       payload.status === 'NO_ANSWER' ||
       payload.status === 'BUSY' ||
-      payload.endedReason === 'NO_ANSWER';
+      endedReason === 'NO_ANSWER';
 
     if (
       isMissed &&
@@ -945,9 +1444,12 @@ export class TalkNexBridgeService {
 
     return {
       received: true,
-      synced: Boolean(noteId),
+      synced: Boolean(noteId || updatedCallId),
+      callId: updatedCallId,
       conversationId: conv?.id || null,
       noteId: noteId || null,
+      contactEnriched,
+      appliedTag,
       missedCallSent,
     };
   }

@@ -20,6 +20,7 @@ import {
   Bot,
   PhoneCall,
   PhoneForwarded,
+  PhoneOff,
   Megaphone,
   Sparkles,
   MapPin,
@@ -186,6 +187,13 @@ export default function SharedInboxPage() {
   const [callReadiness, setCallReadiness] = useState<CallReadinessInfo | null>(null);
   const [showCallPopover, setShowCallPopover] = useState(false);
   const [triggeringTalkNex, setTriggeringTalkNex] = useState(false);
+  const [activeCallForConv, setActiveCallForConv] = useState<{
+    id: string;
+    status: string;
+    agentName?: string | null;
+    talknexSessionId?: string | null;
+  } | null>(null);
+  const [endingActiveCall, setEndingActiveCall] = useState(false);
   const callPopoverRef = useRef<HTMLDivElement>(null);
 
   // CTWA Conversion Modal State
@@ -337,11 +345,13 @@ export default function SharedInboxPage() {
     setLoadingMessages(true);
     try {
       const encodedId = encodeURIComponent(convId);
-      const [detailOutcome, msgOutcome, readinessOutcome] = await Promise.allSettled([
-        apiFetch<any>(`/inbox/conversations/${encodedId}`),
-        apiFetch<{ items: any[] }>(`/inbox/conversations/${encodedId}/messages?page=1&limit=100`),
-        apiFetch<CallReadinessInfo>(`/calls/readiness/${encodedId}`),
-      ]);
+      const [detailOutcome, msgOutcome, readinessOutcome, activeCallsOutcome] =
+        await Promise.allSettled([
+          apiFetch<any>(`/inbox/conversations/${encodedId}`),
+          apiFetch<{ items: any[] }>(`/inbox/conversations/${encodedId}/messages?page=1&limit=100`),
+          apiFetch<CallReadinessInfo>(`/calls/readiness/${encodedId}`),
+          apiFetch<{ items?: any[] }>(`/calls?conversationId=${encodedId}&status=ACTIVE&limit=1`),
+        ]);
 
       if (selectedIdRef.current && selectedIdRef.current !== convId) {
         return;
@@ -351,6 +361,24 @@ export default function SharedInboxPage() {
         setCallReadiness(readinessOutcome.value);
       } else {
         setCallReadiness(null);
+      }
+
+      if (activeCallsOutcome.status === 'fulfilled') {
+        const liveItem = Array.isArray(activeCallsOutcome.value?.items)
+          ? activeCallsOutcome.value.items[0]
+          : null;
+        if (liveItem && (liveItem.status === 'IN_PROGRESS' || liveItem.status === 'RINGING')) {
+          setActiveCallForConv({
+            id: liveItem.id,
+            status: liveItem.status,
+            agentName: liveItem.agentName || null,
+            talknexSessionId: liveItem.talknexSessionId || null,
+          });
+        } else {
+          setActiveCallForConv(null);
+        }
+      } else {
+        setActiveCallForConv(null);
       }
 
       if (msgOutcome.status === 'fulfilled') {
@@ -529,11 +557,33 @@ export default function SharedInboxPage() {
       }
     });
 
+    socket.on('call:status', (evt: any) => {
+      if (!evt?.callId) return;
+      const st = String(evt.status || '').toUpperCase();
+      const isCurrentConv = evt.conversationId && evt.conversationId === selectedIdRef.current;
+
+      if (st === 'IN_PROGRESS' || st === 'RINGING') {
+        if (isCurrentConv) {
+          setActiveCallForConv({
+            id: evt.callId,
+            status: st,
+            agentName: evt.agentName || null,
+            talknexSessionId: evt.talknexSessionId || null,
+          });
+        }
+      } else {
+        setActiveCallForConv((prev) => (prev && prev.id === evt.callId ? null : prev));
+        if (isCurrentConv && evt.transcriptSummary) {
+          loadConversationDetail(selectedIdRef.current);
+        }
+      }
+    });
+
     return () => {
       socket.disconnect();
       setInboxSocket(null);
     };
-  }, [loadConversations]);
+  }, [loadConversations, loadConversationDetail]);
 
   const activeConv = conversations.find((c) => c.id === selectedConvId) || conversations[0] || null;
   const callPermGranted = hasValidCallPermission(activeConv);
@@ -668,6 +718,14 @@ export default function SharedInboxPage() {
               : 'Phone call triggered from CONVOZA Shared Team Inbox',
         }),
       });
+      if (res?.callId) {
+        setActiveCallForConv({
+          id: res.callId,
+          status: res.status || 'RINGING',
+          agentName: res.agentName || callReadiness?.talknexAgentName || 'AI Assistant',
+          talknexSessionId: res.sessionId || null,
+        });
+      }
       showToast(
         res?.message ||
           `Ringing ${activeConv.contact.name} on WhatsApp with ${callReadiness?.talknexAgentName || 'TalkNex AI'}!`
@@ -677,6 +735,26 @@ export default function SharedInboxPage() {
       setReplyError(err.message || 'Unable to start TalkNex AI voice call right now.');
     } finally {
       setTriggeringTalkNex(false);
+    }
+  };
+
+  const handleEndActiveAiCall = async () => {
+    if (!activeCallForConv || endingActiveCall) return;
+    setEndingActiveCall(true);
+    setReplyError(null);
+    try {
+      await apiFetch(`/calls/${encodeURIComponent(activeCallForConv.id)}/hangup`, {
+        method: 'POST',
+      });
+      setActiveCallForConv(null);
+      showToast('Active WhatsApp call ended immediately.');
+      if (activeConv) {
+        loadConversationDetail(activeConv.id);
+      }
+    } catch (err: any) {
+      setReplyError(err?.message || 'Unable to end the active call right now.');
+    } finally {
+      setEndingActiveCall(false);
     }
   };
 
@@ -1413,6 +1491,26 @@ export default function SharedInboxPage() {
                     {activeConv.aiBotPaused ? 'Bot Paused / Human Mode' : 'AI Active'}
                   </span>
                 </button>
+
+                {/* Live End AI Call Button when a WhatsApp call is currently active */}
+                {activeCallForConv && (
+                  <button
+                    type="button"
+                    disabled={endingActiveCall}
+                    onClick={handleEndActiveAiCall}
+                    title="Immediately disconnect the live WhatsApp call"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    {endingActiveCall ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <PhoneOff className="w-3.5 h-3.5 animate-pulse" />
+                    )}
+                    <span>
+                      {activeCallForConv.talknexSessionId ? 'End AI Call' : 'End Call'}
+                    </span>
+                  </button>
+                )}
 
                 {/* Programmatic Voice Call Controls + TalkNex AI Phone Call */}
                 <div className="relative flex items-center gap-1.5" ref={callPopoverRef}>

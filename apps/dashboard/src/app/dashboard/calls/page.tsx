@@ -7,6 +7,7 @@ import {
   PhoneIncoming,
   PhoneOutgoing,
   PhoneMissed,
+  PhoneOff,
   Clock,
   Sliders,
   Search,
@@ -25,8 +26,18 @@ import {
   Copy,
   Check,
   Link2,
+  Download,
+  FileText,
+  User as UserIcon,
+  Building2,
+  Mail,
+  Wallet,
+  Calendar,
+  Flame,
+  Bot,
 } from 'lucide-react';
-import { apiFetch } from '../../../lib/api';
+import io from 'socket.io-client';
+import { apiFetch, getApiBaseUrl, getApiOrigin } from '../../../lib/api';
 
 interface TalkNexConfigState {
   configured: boolean;
@@ -52,6 +63,26 @@ interface TalkNexAgentOption {
 }
 
 type CallFilterTab = 'ALL' | 'INBOUND' | 'OUTBOUND' | 'MISSED' | 'COMPLETED';
+type LeadTempFilter = 'ALL' | 'HOT' | 'WARM' | 'COLD';
+
+interface ExtractedClientDetails {
+  customerName?: string;
+  company?: string;
+  email?: string;
+  budget?: string;
+  need?: string;
+  timeline?: string;
+  authority?: string;
+  languageDetected?: string;
+}
+
+interface CallTranscriptTurn {
+  turnIndex: number;
+  speaker: 'CALLER' | 'AI' | string;
+  text: string;
+  language?: string;
+  createdAt?: string;
+}
 
 interface ConnectedPhoneOption {
   id: string;
@@ -69,10 +100,19 @@ interface CallRow {
   metaCallId: string;
   phoneNumberId: string;
   conversationId?: string | null;
+  talknexSessionId?: string | null;
   direction: 'INBOUND' | 'OUTBOUND' | string;
   status: string;
   durationSeconds: number;
+  agentName?: string | null;
+  leadTemperature?: 'HOT' | 'WARM' | 'COLD' | string | null;
+  leadScore?: number | null;
   transcriptSummary?: string | null;
+  nextAction?: string | null;
+  endedReason?: string | null;
+  recordingUrl?: string | null;
+  extractedDetails?: ExtractedClientDetails | null;
+  turnCount?: number;
   startedAt: string;
   answeredAt?: string | null;
   endedAt?: string | null;
@@ -80,11 +120,52 @@ interface CallRow {
     id?: string;
     name?: string | null;
     phone?: string;
+    email?: string | null;
   };
   phoneNumber?: {
     displayPhoneNumber?: string;
     verifiedName?: string;
   };
+}
+
+interface CallDetailRecord extends CallRow {
+  transcriptTurns?: CallTranscriptTurn[] | null;
+  contact?: {
+    id?: string;
+    name?: string | null;
+    phone?: string;
+    email?: string | null;
+    customFields?: Record<string, any> | null;
+    tags?: Array<{ id: string; name: string; color?: string | null }>;
+  };
+}
+
+function getLeadBadgeClasses(temp?: string | null): string {
+  const t = String(temp || '').toUpperCase();
+  if (t === 'HOT') return 'bg-rose-50 text-rose-700 border-rose-200';
+  if (t === 'WARM') return 'bg-amber-50 text-amber-800 border-amber-200';
+  if (t === 'COLD') return 'bg-slate-100 text-slate-700 border-slate-200';
+  return 'bg-slate-50 text-slate-500 border-slate-200';
+}
+
+function formatLanguageLabel(code?: string | null): string {
+  const c = String(code || '').toLowerCase();
+  if (c === 'hi' || c === 'hi-in') return 'Hindi';
+  if (c === 'hinglish') return 'Hinglish';
+  if (c === 'gu' || c === 'gu-in') return 'Gujarati';
+  if (c === 'en' || c === 'en-in' || c === 'en-us') return 'English';
+  return code || '';
+}
+
+function formatEndedReasonLabel(reason?: string | null): string {
+  const r = String(reason || '').toUpperCase();
+  if (!r) return 'Completed';
+  if (r === 'CALLER_REQUESTED_HANGUP') return 'Caller asked to end call';
+  if (r === 'AGENT_TERMINATED') return 'Ended by team member';
+  if (r === 'SILENCE_TIMEOUT') return 'Ended after silence';
+  if (r === 'NO_ANSWER') return 'No answer';
+  if (r === 'COMPLETED') return 'Completed naturally';
+  return r.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (ch) => ch.toUpperCase());
 }
 
 function formatDuration(seconds: number): string {
@@ -97,6 +178,7 @@ function formatDuration(seconds: number): string {
 
 export default function VoiceCallsPage() {
   const [activeFilter, setActiveFilter] = useState<CallFilterTab>('ALL');
+  const [leadFilter, setLeadFilter] = useState<LeadTempFilter>('ALL');
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -109,11 +191,22 @@ export default function VoiceCallsPage() {
     answeredCount: number;
     missedCount: number;
     avgDurationSeconds: number;
+    activeCalls?: number;
+    hotLeads?: number;
   } | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const [endingCallId, setEndingCallId] = useState<string | null>(null);
+
+  // Slide-Over Drawer 3: Call Details & Full Conversation
+  const [showDetailDrawer, setShowDetailDrawer] = useState(false);
+  const [selectedCallDetail, setSelectedCallDetail] = useState<CallDetailRecord | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [copiedSummary, setCopiedSummary] = useState(false);
 
   // Slide-Over Drawer: Call & SIP Routing
   const [showRoutingDrawer, setShowRoutingDrawer] = useState(false);
@@ -179,9 +272,10 @@ export default function VoiceCallsPage() {
       const qs = new URLSearchParams({
         page: String(page),
         limit: String(limit),
-        status: statusParam,
-        direction: directionParam,
       });
+      if (statusParam) qs.set('status', statusParam);
+      if (directionParam) qs.set('direction', directionParam);
+      if (leadFilter !== 'ALL') qs.set('leadTemperature', leadFilter);
       if (debouncedSearch) {
         qs.set('search', debouncedSearch);
       }
@@ -201,13 +295,19 @@ export default function VoiceCallsPage() {
       if (srvSummary) {
         setSummaryStats({
           totalCalls: Number(srvSummary.totalCalls ?? srvSummary.total ?? total),
-          answeredCount: Number(srvSummary.answeredCount ?? srvSummary.completed ?? 0),
-          missedCount: Number(srvSummary.missedCount ?? srvSummary.missed ?? 0),
+          answeredCount: Number(
+            srvSummary.answeredCount ?? srvSummary.answeredCalls ?? srvSummary.completed ?? 0
+          ),
+          missedCount: Number(
+            srvSummary.missedCount ?? srvSummary.missedCalls ?? srvSummary.missed ?? 0
+          ),
           avgDurationSeconds: Number(
             srvSummary.avgDurationSeconds ?? srvSummary.avgDuration ?? 0
           ),
+          activeCalls: Number(srvSummary.activeCalls ?? 0),
+          hotLeads: Number(srvSummary.hotLeads ?? 0),
         });
-      } else if (activeFilter === 'ALL' && !debouncedSearch) {
+      } else if (activeFilter === 'ALL' && leadFilter === 'ALL' && !debouncedSearch) {
         const answered = items.filter(
           (c) => c.status === 'COMPLETED' || c.status === 'IN_PROGRESS'
         );
@@ -231,7 +331,7 @@ export default function VoiceCallsPage() {
     } finally {
       setLoading(false);
     }
-  }, [activeFilter, debouncedSearch, page]);
+  }, [activeFilter, leadFilter, debouncedSearch, page]);
 
   const loadTalkNexConfig = useCallback(async () => {
     try {
@@ -255,6 +355,132 @@ export default function VoiceCallsPage() {
   useEffect(() => {
     loadCalls();
   }, [loadCalls]);
+
+  // Live call status & post-call summary refresh via real-time updates
+  useEffect(() => {
+    const socket = io(`${getApiOrigin()}/inbox`, {
+      withCredentials: true,
+      transports: ['websocket', 'polling'],
+    });
+    socket.on('call:status', (evt: any) => {
+      if (!evt?.callId) return;
+      setCalls((prev) =>
+        prev.map((c) =>
+          c.id === evt.callId
+            ? {
+                ...c,
+                status: evt.status || c.status,
+                durationSeconds:
+                  evt.durationSeconds !== undefined ? Number(evt.durationSeconds) : c.durationSeconds,
+                agentName: evt.agentName ?? c.agentName,
+                leadTemperature: evt.leadTemperature ?? c.leadTemperature,
+                leadScore: evt.leadScore ?? c.leadScore,
+                transcriptSummary: evt.transcriptSummary ?? c.transcriptSummary,
+              }
+            : c
+        )
+      );
+      setSelectedCallDetail((prev) =>
+        prev && prev.id === evt.callId
+          ? {
+              ...prev,
+              status: evt.status || prev.status,
+              durationSeconds:
+                evt.durationSeconds !== undefined ? Number(evt.durationSeconds) : prev.durationSeconds,
+              leadTemperature: evt.leadTemperature ?? prev.leadTemperature,
+              leadScore: evt.leadScore ?? prev.leadScore,
+              transcriptSummary: evt.transcriptSummary ?? prev.transcriptSummary,
+            }
+          : prev
+      );
+    });
+    return () => {
+      socket.disconnect();
+    };
+  }, []);
+
+  const openCallDetails = async (callRow: CallRow) => {
+    setShowDetailDrawer(true);
+    setSelectedCallDetail(callRow);
+    setDetailError(null);
+    setCopiedSummary(false);
+    setLoadingDetail(true);
+    try {
+      const full = await apiFetch<CallDetailRecord>(`/calls/${encodeURIComponent(callRow.id)}`);
+      if (full) {
+        setSelectedCallDetail(full);
+      }
+    } catch (err: any) {
+      setDetailError(err?.message || 'Unable to load full call conversation right now.');
+    } finally {
+      setLoadingDetail(false);
+    }
+  };
+
+  const handleEndLiveCall = async (callId: string) => {
+    setEndingCallId(callId);
+    setBanner(null);
+    try {
+      await apiFetch(`/calls/${encodeURIComponent(callId)}/hangup`, { method: 'POST' });
+      setBanner({ type: 'success', text: 'Active WhatsApp call disconnected immediately.' });
+      setCalls((prev) =>
+        prev.map((c) => (c.id === callId ? { ...c, status: 'COMPLETED' } : c))
+      );
+      setSelectedCallDetail((prev) =>
+        prev && prev.id === callId ? { ...prev, status: 'COMPLETED' } : prev
+      );
+      loadCalls();
+    } catch (err: any) {
+      setBanner({
+        type: 'error',
+        text: err?.message || 'Could not disconnect the call right now.',
+      });
+    } finally {
+      setEndingCallId(null);
+    }
+  };
+
+  const handleExportCsv = async () => {
+    setExportingCsv(true);
+    setBanner(null);
+    try {
+      const qs = new URLSearchParams();
+      if (activeFilter === 'MISSED') qs.set('status', 'MISSED');
+      if (activeFilter === 'COMPLETED') qs.set('status', 'COMPLETED');
+      if (activeFilter === 'INBOUND') qs.set('direction', 'INBOUND');
+      if (activeFilter === 'OUTBOUND') qs.set('direction', 'OUTBOUND');
+      if (leadFilter !== 'ALL') qs.set('leadTemperature', leadFilter);
+      if (debouncedSearch) qs.set('search', debouncedSearch);
+
+      const orgId =
+        typeof window !== 'undefined' ? localStorage.getItem('convoza_org_id') || '' : '';
+      const res = await fetch(`${getApiBaseUrl()}/calls/export?${qs.toString()}`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: orgId ? { 'x-organization-id': orgId } : {},
+      });
+      if (!res.ok) {
+        throw new Error(`Export failed (status ${res.status})`);
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `convoza-voice-calls-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      setBanner({ type: 'success', text: 'Call report exported as CSV.' });
+    } catch (err: any) {
+      setBanner({
+        type: 'error',
+        text: err?.message || 'Unable to export call report right now.',
+      });
+    } finally {
+      setExportingCsv(false);
+    }
+  };
 
   useEffect(() => {
     loadTalkNexConfig();
@@ -469,15 +695,7 @@ export default function VoiceCallsPage() {
     }
   };
 
-  const filteredRows = calls.filter((c) => {
-    if (!debouncedSearch) return true;
-    const q = debouncedSearch.toLowerCase();
-    return (
-      (c.contact?.name || '').toLowerCase().includes(q) ||
-      (c.contact?.phone || '').toLowerCase().includes(q) ||
-      (c.metaCallId || '').toLowerCase().includes(q)
-    );
-  });
+  const filteredRows = calls;
 
   const kpiTotal = summaryStats?.totalCalls ?? totalCallsCount;
   const kpiAnswered =
@@ -516,6 +734,20 @@ export default function VoiceCallsPage() {
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-emerald-600' : ''}`} />
             <span>Refresh</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={exportingCsv}
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50"
+          >
+            {exportingCsv ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
+            ) : (
+              <Download className="w-3.5 h-3.5" />
+            )}
+            <span>Export CSV</span>
           </button>
 
           <button
@@ -733,48 +965,82 @@ export default function VoiceCallsPage() {
       </div>
 
       {/* Filter & Search Toolbar */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
-          {(
-            [
-              { id: 'ALL', label: 'All' },
-              { id: 'INBOUND', label: 'Inbound' },
-              { id: 'OUTBOUND', label: 'Outbound' },
-              { id: 'MISSED', label: 'Missed' },
-              { id: 'COMPLETED', label: 'Completed' },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                setActiveFilter(tab.id);
-                setPage(1);
-              }}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
-                activeFilter === tab.id
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+      <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0">
+            {(
+              [
+                { id: 'ALL', label: 'All' },
+                { id: 'INBOUND', label: 'Inbound' },
+                { id: 'OUTBOUND', label: 'Outbound' },
+                { id: 'MISSED', label: 'Missed' },
+                { id: 'COMPLETED', label: 'Completed' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setActiveFilter(tab.id);
+                  setPage(1);
+                }}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                  activeFilter === tab.id
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-full lg:w-80">
+            <label htmlFor="calls-search-input" className="sr-only">
+              Search calls by contact, phone, or summary
+            </label>
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              id="calls-search-input"
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search caller name, phone, or summary..."
+              className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
         </div>
 
-        <div className="relative w-full lg:w-80">
-          <label htmlFor="calls-search-input" className="sr-only">
-            Search calls by contact or phone
-          </label>
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            id="calls-search-input"
-            type="text"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search caller name, +91 phone, or Call ID..."
-            className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
-          />
+        {/* Lead Temperature Filter Pills */}
+        <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-slate-100">
+          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1">
+            Lead Quality:
+          </span>
+          {(
+            [
+              { id: 'ALL', label: 'All Leads', dot: 'bg-slate-400' },
+              { id: 'HOT', label: 'Hot Leads', dot: 'bg-rose-500' },
+              { id: 'WARM', label: 'Warm Leads', dot: 'bg-amber-500' },
+              { id: 'COLD', label: 'Cold Leads', dot: 'bg-slate-500' },
+            ] as const
+          ).map((pill) => (
+            <button
+              key={pill.id}
+              type="button"
+              onClick={() => {
+                setLeadFilter(pill.id);
+                setPage(1);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border transition-colors cursor-pointer ${
+                leadFilter === pill.id
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${pill.dot}`} />
+              <span>{pill.label}</span>
+            </button>
+          ))}
         </div>
       </div>
 
@@ -818,11 +1084,12 @@ export default function VoiceCallsPage() {
                 ? 'Clear your active filter or search term to view all voice sessions.'
                 : 'Enable WhatsApp Business Calling under Call & SIP Routing, or initiate a call directly from the Shared Team Inbox.'}
             </p>
-            {activeFilter !== 'ALL' || debouncedSearch ? (
+            {activeFilter !== 'ALL' || leadFilter !== 'ALL' || debouncedSearch ? (
               <button
                 type="button"
                 onClick={() => {
                   setActiveFilter('ALL');
+                  setLeadFilter('ALL');
                   setSearchInput('');
                 }}
                 className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer"
@@ -843,96 +1110,165 @@ export default function VoiceCallsPage() {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs min-w-[680px]">
+              <table className="w-full text-left text-xs min-w-[820px]">
                 <thead className="bg-slate-50/80 border-b border-slate-100 text-slate-500 uppercase font-bold text-[10px]">
                   <tr>
                     <th className="py-3.5 px-6">Caller / Contact</th>
-                    <th className="py-3.5 px-4">Direction</th>
-                    <th className="py-3.5 px-4">Status</th>
+                    <th className="py-3.5 px-4">Call Summary &amp; Lead</th>
+                    <th className="py-3.5 px-4">Direction &amp; Status</th>
                     <th className="py-3.5 px-4 text-right">Duration</th>
-                    <th className="py-3.5 px-4">Started At</th>
-                    <th className="py-3.5 px-6 text-right">Action</th>
+                    <th className="py-3.5 px-6 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredRows.map((c) => {
                     const isInbound = c.direction === 'INBOUND';
                     const st = String(c.status || 'RINGING').toUpperCase();
+                    const isLive = st === 'RINGING' || st === 'IN_PROGRESS';
+                    const temp = c.leadTemperature ? String(c.leadTemperature).toUpperCase() : null;
                     return (
-                      <tr key={c.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="py-4 px-6">
+                      <tr
+                        key={c.id}
+                        onClick={() => openCallDetails(c)}
+                        className="hover:bg-slate-50/80 transition-colors cursor-pointer"
+                      >
+                        <td className="py-4 px-6 align-top">
                           <div className="font-bold text-slate-900 text-sm">
-                            {c.contact?.name || c.contact?.phone || 'WhatsApp Contact'}
+                            {c.contact?.name || c.extractedDetails?.customerName || c.contact?.phone || 'WhatsApp Contact'}
                           </div>
-                          <div className="text-[11px] font-mono text-slate-500">
+                          <div className="text-[11px] font-mono text-slate-500 mt-0.5">
                             {c.contact?.phone || '—'}
-                            {c.phoneNumber?.displayPhoneNumber
-                              ? ` • via ${c.phoneNumber.displayPhoneNumber}`
-                              : ''}
                           </div>
+                          {c.phoneNumber?.displayPhoneNumber && (
+                            <div className="text-[10px] text-slate-400 mt-0.5">
+                              via {c.phoneNumber.verifiedName || c.phoneNumber.displayPhoneNumber}
+                            </div>
+                          )}
                         </td>
 
-                        <td className="py-4 px-4">
-                          <span className="inline-flex items-center gap-1.5 font-bold text-slate-700">
+                        <td className="py-4 px-4 align-top max-w-[360px]">
+                          <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                            {temp && (
+                              <span
+                                className={`inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full border ${getLeadBadgeClasses(
+                                  temp
+                                )}`}
+                              >
+                                {temp === 'HOT' && <Flame className="w-3 h-3 text-rose-500" />}
+                                <span>
+                                  {temp}
+                                  {c.leadScore !== null && c.leadScore !== undefined
+                                    ? ` • ${c.leadScore}/100`
+                                    : ''}
+                                </span>
+                              </span>
+                            )}
+                            {c.agentName && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80">
+                                <Bot className="w-3 h-3" />
+                                <span className="truncate max-w-[140px]">{c.agentName.split('—')[0].trim()}</span>
+                              </span>
+                            )}
+                            {typeof c.turnCount === 'number' && c.turnCount > 0 && (
+                              <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                                {c.turnCount} {c.turnCount === 1 ? 'turn' : 'turns'}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
+                            {c.transcriptSummary || 'Call recorded — click Details to inspect.'}
+                          </p>
+                          {c.extractedDetails?.budget && (
+                            <div className="text-[10px] font-semibold text-emerald-700 mt-1">
+                              Budget: {c.extractedDetails.budget}
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="py-4 px-4 align-top">
+                          <div className="inline-flex items-center gap-1.5 font-bold text-slate-700 mb-1.5">
                             {isInbound ? (
                               <PhoneIncoming className="w-3.5 h-3.5 text-emerald-600" />
                             ) : (
                               <PhoneOutgoing className="w-3.5 h-3.5 text-sky-600" />
                             )}
                             <span>{isInbound ? 'Inbound' : 'Outbound'}</span>
-                          </span>
-                        </td>
-
-                        <td className="py-4 px-4">
-                          <span
-                            className={`inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
-                              st === 'COMPLETED' || st === 'IN_PROGRESS'
-                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                : st === 'MISSED' || st === 'REJECTED' || st === 'FAILED'
-                                ? 'bg-rose-50 text-rose-800 border-rose-200'
-                                : 'bg-amber-50 text-amber-800 border-amber-200'
-                            }`}
-                          >
+                          </div>
+                          <div>
                             <span
-                              className={`w-1.5 h-1.5 rounded-full ${
+                              className={`inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
                                 st === 'COMPLETED' || st === 'IN_PROGRESS'
-                                  ? 'bg-emerald-500'
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                                   : st === 'MISSED' || st === 'REJECTED' || st === 'FAILED'
-                                  ? 'bg-rose-500'
-                                  : 'bg-amber-500'
+                                  ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                  : 'bg-amber-50 text-amber-800 border-amber-200'
                               }`}
-                            />
-                            {st}
-                          </span>
-                        </td>
-
-                        <td className="py-4 px-4 text-right font-mono font-bold text-slate-800 tabular-nums">
-                          {formatDuration(c.durationSeconds)}
-                        </td>
-
-                        <td className="py-4 px-4 text-slate-500 font-mono text-[11px]">
-                          {c.startedAt ? new Date(c.startedAt).toLocaleString() : '—'}
-                        </td>
-
-                        <td className="py-4 px-6 text-right">
-                          {c.conversationId ? (
-                            <Link
-                              href={`/dashboard/inbox?conversationId=${encodeURIComponent(
-                                c.conversationId
-                              )}`}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-700 font-bold text-xs transition-colors"
                             >
-                              <MessageSquare className="w-3.5 h-3.5" />
-                              <span>Open Chat</span>
-                            </Link>
-                          ) : (
-                            <Link
-                              href="/dashboard/inbox"
-                              className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:underline"
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  isLive ? 'animate-pulse ' : ''
+                                }${
+                                  st === 'COMPLETED' || st === 'IN_PROGRESS'
+                                    ? 'bg-emerald-500'
+                                    : st === 'MISSED' || st === 'REJECTED' || st === 'FAILED'
+                                    ? 'bg-rose-500'
+                                    : 'bg-amber-500'
+                                }`}
+                              />
+                              {st === 'IN_PROGRESS' ? 'LIVE CALL' : st}
+                            </span>
+                          </div>
+                        </td>
+
+                        <td className="py-4 px-4 align-top text-right">
+                          <div className="font-mono font-bold text-slate-800 tabular-nums">
+                            {formatDuration(c.durationSeconds)}
+                          </div>
+                          <div className="text-slate-400 font-mono text-[10px] mt-1 whitespace-nowrap">
+                            {c.startedAt ? new Date(c.startedAt).toLocaleString() : '—'}
+                          </div>
+                        </td>
+
+                        <td
+                          className="py-4 px-6 align-top text-right"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                            {isLive && (
+                              <button
+                                type="button"
+                                disabled={endingCallId === c.id}
+                                onClick={() => handleEndLiveCall(c.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs cursor-pointer disabled:opacity-60"
+                              >
+                                {endingCallId === c.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <PhoneOff className="w-3.5 h-3.5" />
+                                )}
+                                <span>End Call</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => openCallDetails(c)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 font-bold text-xs transition-colors cursor-pointer"
                             >
-                              <span>Inbox →</span>
-                            </Link>
-                          )}
+                              <FileText className="w-3.5 h-3.5" />
+                              <span>Details</span>
+                            </button>
+                            {c.conversationId ? (
+                              <Link
+                                href={`/dashboard/inbox?conversationId=${encodeURIComponent(
+                                  c.conversationId
+                                )}`}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors"
+                              >
+                                <MessageSquare className="w-3.5 h-3.5" />
+                                <span>Chat</span>
+                              </Link>
+                            ) : null}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -979,7 +1315,7 @@ export default function VoiceCallsPage() {
 
       {/* Slide-Over Drawer: Call & SIP Routing per Connected Phone */}
       {showRoutingDrawer && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex justify-end">
+        <div className="fixed inset-0 !mt-0 bg-slate-950/60 backdrop-blur-xs z-50 flex justify-end">
           <div className="w-full max-w-lg bg-white border-l border-slate-200 h-full flex flex-col shadow-2xl overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
               <div className="flex items-center gap-2.5">
@@ -1269,7 +1605,7 @@ export default function VoiceCallsPage() {
 
       {/* Slide-Over Drawer 2: TalkNex AI Voice Bridge Setup */}
       {showTalkNexDrawer && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex justify-end">
+        <div className="fixed inset-0 !mt-0 bg-slate-950/60 backdrop-blur-xs z-50 flex justify-end">
           <div className="w-full max-w-xl bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 h-full flex flex-col shadow-2xl overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950 shrink-0">
               <div className="flex items-center gap-2.5">
@@ -1607,6 +1943,347 @@ export default function VoiceCallsPage() {
                   <span>Save Bridge Settings</span>
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Slide-Over Drawer 3: Call Details & Full Conversation */}
+      {showDetailDrawer && selectedCallDetail && (
+        <div
+          className="fixed inset-0 !mt-0 bg-slate-950/60 backdrop-blur-xs z-50 flex justify-end"
+          onClick={() => setShowDetailDrawer(false)}
+        >
+          <div
+            className="w-full max-w-2xl bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 h-full flex flex-col shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Drawer Header */}
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-start justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-base font-black text-slate-900 dark:text-white truncate">
+                    {selectedCallDetail.contact?.name ||
+                      selectedCallDetail.extractedDetails?.customerName ||
+                      selectedCallDetail.contact?.phone ||
+                      'WhatsApp Caller'}
+                  </h2>
+                  {selectedCallDetail.leadTemperature && (
+                    <span
+                      className={`inline-flex items-center gap-1 text-[10px] font-black px-2.5 py-0.5 rounded-full border ${getLeadBadgeClasses(
+                        selectedCallDetail.leadTemperature
+                      )}`}
+                    >
+                      {String(selectedCallDetail.leadTemperature).toUpperCase() === 'HOT' && (
+                        <Flame className="w-3 h-3 text-rose-500" />
+                      )}
+                      <span>
+                        {String(selectedCallDetail.leadTemperature).toUpperCase()}
+                        {selectedCallDetail.leadScore !== null &&
+                        selectedCallDetail.leadScore !== undefined
+                          ? ` • ${selectedCallDetail.leadScore}/100`
+                          : ''}
+                      </span>
+                    </span>
+                  )}
+                </div>
+                <div className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-2 flex-wrap">
+                  <span>{selectedCallDetail.contact?.phone || '—'}</span>
+                  <span>•</span>
+                  <span>{selectedCallDetail.direction === 'INBOUND' ? 'Inbound Call' : 'Outbound Call'}</span>
+                  <span>•</span>
+                  <span className="font-bold text-slate-700 dark:text-slate-200">
+                    {formatDuration(selectedCallDetail.durationSeconds)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {(selectedCallDetail.status === 'IN_PROGRESS' ||
+                  selectedCallDetail.status === 'RINGING') && (
+                  <button
+                    type="button"
+                    disabled={endingCallId === selectedCallDetail.id}
+                    onClick={() => handleEndLiveCall(selectedCallDetail.id)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                  >
+                    {endingCallId === selectedCallDetail.id ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <PhoneOff className="w-3.5 h-3.5" />
+                    )}
+                    <span>End Call</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowDetailDrawer(false)}
+                  className="p-2 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+                  aria-label="Close call details drawer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Drawer Body */}
+            <div className="flex-1 overflow-y-auto p-6 space-y-5">
+              {loadingDetail ? (
+                <div className="py-12 flex flex-col items-center justify-center gap-2 text-xs text-slate-500">
+                  <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
+                  <span>Loading call summary and conversation...</span>
+                </div>
+              ) : detailError ? (
+                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-semibold">
+                  {detailError}
+                </div>
+              ) : (
+                <>
+                  {/* Call Summary Card */}
+                  <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/60 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Call Summary</span>
+                      </span>
+                      {selectedCallDetail.transcriptSummary && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const copyBlock = [
+                              `Caller: ${selectedCallDetail.contact?.name || 'Contact'} (${selectedCallDetail.contact?.phone || ''})`,
+                              selectedCallDetail.leadTemperature
+                                ? `Lead: ${selectedCallDetail.leadTemperature} (${selectedCallDetail.leadScore ?? '-'}/100)`
+                                : '',
+                              `Summary: ${selectedCallDetail.transcriptSummary}`,
+                              selectedCallDetail.nextAction
+                                ? `Next Step: ${selectedCallDetail.nextAction}`
+                                : '',
+                            ]
+                              .filter(Boolean)
+                              .join('\n');
+                            navigator.clipboard?.writeText(copyBlock).catch(() => {});
+                            setCopiedSummary(true);
+                            setTimeout(() => setCopiedSummary(false), 2000);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 cursor-pointer"
+                        >
+                          {copiedSummary ? (
+                            <Check className="w-3 h-3 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                          <span>{copiedSummary ? 'Copied' : 'Copy Summary'}</span>
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-800 dark:text-slate-100 leading-relaxed">
+                      {selectedCallDetail.transcriptSummary ||
+                        'No call summary available for this call.'}
+                    </p>
+                  </div>
+
+                  {/* Next Step */}
+                  {selectedCallDetail.nextAction && (
+                    <div className="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-900/60 space-y-1">
+                      <div className="text-[11px] font-black uppercase tracking-wider text-indigo-800 dark:text-indigo-300">
+                        Recommended Next Step
+                      </div>
+                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 leading-relaxed">
+                        {selectedCallDetail.nextAction}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Extracted Client Details Grid */}
+                  <div className="space-y-2.5">
+                    <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                      Captured Client Details
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {[
+                        {
+                          label: 'Client Name',
+                          value:
+                            selectedCallDetail.extractedDetails?.customerName ||
+                            selectedCallDetail.contact?.name,
+                          icon: UserIcon,
+                        },
+                        {
+                          label: 'Company / Business',
+                          value: selectedCallDetail.extractedDetails?.company,
+                          icon: Building2,
+                        },
+                        {
+                          label: 'Email',
+                          value:
+                            selectedCallDetail.extractedDetails?.email ||
+                            selectedCallDetail.contact?.email,
+                          icon: Mail,
+                        },
+                        {
+                          label: 'Budget',
+                          value: selectedCallDetail.extractedDetails?.budget,
+                          icon: Wallet,
+                        },
+                        {
+                          label: 'Requirement',
+                          value: selectedCallDetail.extractedDetails?.need,
+                          icon: FileText,
+                        },
+                        {
+                          label: 'Timeline',
+                          value: selectedCallDetail.extractedDetails?.timeline,
+                          icon: Calendar,
+                        },
+                        {
+                          label: 'Decision Maker',
+                          value: selectedCallDetail.extractedDetails?.authority,
+                          icon: UserIcon,
+                        },
+                        {
+                          label: 'Language',
+                          value: formatLanguageLabel(
+                            selectedCallDetail.extractedDetails?.languageDetected
+                          ),
+                          icon: MessageSquare,
+                        },
+                        {
+                          label: 'Handled By',
+                          value: selectedCallDetail.agentName,
+                          icon: Bot,
+                        },
+                        {
+                          label: 'Call Outcome',
+                          value: formatEndedReasonLabel(selectedCallDetail.endedReason),
+                          icon: Clock,
+                        },
+                      ]
+                        .filter((item) => Boolean(item.value))
+                        .map((item) => {
+                          const Icon = item.icon;
+                          return (
+                            <div
+                              key={item.label}
+                              className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700"
+                            >
+                              <div className="text-[10px] font-bold uppercase text-slate-400 flex items-center gap-1">
+                                <Icon className="w-3 h-3" />
+                                <span>{item.label}</span>
+                              </div>
+                              <div className="text-xs font-bold text-slate-900 dark:text-white mt-1 break-words">
+                                {item.value}
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+
+                    {Array.isArray(selectedCallDetail.contact?.tags) &&
+                      selectedCallDetail.contact.tags.length > 0 && (
+                        <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                          <span className="text-[10px] font-bold uppercase text-slate-400">
+                            Contact Tags:
+                          </span>
+                          {selectedCallDetail.contact.tags.map((t) => (
+                            <span
+                              key={t.id}
+                              className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700"
+                            >
+                              {t.name}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                  </div>
+
+                  {/* Full Spoken Conversation Transcript */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                        Full Call Conversation
+                      </span>
+                      {Array.isArray(selectedCallDetail.transcriptTurns) &&
+                        selectedCallDetail.transcriptTurns.length > 0 && (
+                          <span className="text-[11px] font-semibold text-slate-400">
+                            {selectedCallDetail.transcriptTurns.length} spoken messages
+                          </span>
+                        )}
+                    </div>
+
+                    {Array.isArray(selectedCallDetail.transcriptTurns) &&
+                    selectedCallDetail.transcriptTurns.length > 0 ? (
+                      <div className="space-y-2.5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 max-h-[420px] overflow-y-auto">
+                        {selectedCallDetail.transcriptTurns.map((turn, idx) => {
+                          const isCaller =
+                            String(turn.speaker || '').toUpperCase() === 'CALLER' ||
+                            String(turn.speaker || '').toUpperCase() === 'USER';
+                          return (
+                            <div
+                              key={`${turn.turnIndex}-${idx}`}
+                              className={`flex ${isCaller ? 'justify-start' : 'justify-end'}`}
+                            >
+                              <div
+                                className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-2xs ${
+                                  isCaller
+                                    ? 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 rounded-tl-sm'
+                                    : 'bg-emerald-600 text-white rounded-tr-sm'
+                                }`}
+                              >
+                                <div
+                                  className={`text-[10px] font-black mb-1 ${
+                                    isCaller ? 'text-slate-500 dark:text-slate-400' : 'text-emerald-100'
+                                  }`}
+                                >
+                                  {isCaller
+                                    ? selectedCallDetail.contact?.name || 'Caller'
+                                    : selectedCallDetail.agentName?.split('—')[0].trim() || 'AI Assistant'}
+                                </div>
+                                <p className="whitespace-pre-wrap">{turn.text}</p>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-950/40 border border-dashed border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500">
+                        No spoken conversation turns were captured for this call.
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Drawer Footer */}
+            <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center justify-between gap-2.5 shrink-0 flex-wrap">
+              <div className="flex items-center gap-2">
+                {selectedCallDetail.conversationId && (
+                  <Link
+                    href={`/dashboard/inbox?conversationId=${encodeURIComponent(
+                      selectedCallDetail.conversationId
+                    )}`}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>Open Inbox Chat</span>
+                  </Link>
+                )}
+                <Link
+                  href="/dashboard/contacts"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-white dark:hover:bg-slate-800"
+                >
+                  <UserIcon className="w-3.5 h-3.5" />
+                  <span>View Contacts</span>
+                </Link>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDetailDrawer(false)}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-white dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>
