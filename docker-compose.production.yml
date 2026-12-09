@@ -87,6 +87,8 @@ services:
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
       RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      TALKNEX_BASE_URL: ${TALKNEX_BASE_URL:-https://talknex.emperorsmartsolutions.com}
+      ESS_ECOSYSTEM_PROVISION_KEY: ${ESS_ECOSYSTEM_PROVISION_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy

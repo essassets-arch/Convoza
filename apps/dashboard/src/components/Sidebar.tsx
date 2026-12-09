@@ -128,6 +128,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
           badgeColor: 'bg-emerald-500 text-slate-950 font-bold border-emerald-400',
         },
         {
+          name: 'AI Chatbot',
+          href: '/dashboard/automations',
+          icon: Bot,
+        },
+        {
           name: 'Bulk Campaigns',
           href: '/dashboard/campaigns',
           icon: Flame,
@@ -175,7 +180,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
       title: 'SYSTEM',
       dividerBefore: true,
       items: [
-        { name: 'AI & Automations', href: '/dashboard/automations', icon: Bot },
         {
           name: 'Billing & Quota',
           href: '/dashboard/billing',

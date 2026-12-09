@@ -42,11 +42,31 @@ export class AiAgentService {
   ) {}
 
   async getConfig(organizationId: string) {
-    const config = await this.prisma.aiAgentConfig.upsert({
+    const existing = await this.prisma.aiAgentConfig.findUnique({
       where: { organizationId },
-      create: { organizationId },
-      update: {},
     });
+
+    let config = existing;
+    if (!config) {
+      const bridge = this.prisma.talkNexBridgeConfig?.findUnique
+        ? await this.prisma.talkNexBridgeConfig
+            .findUnique({
+              where: { organizationId },
+              select: { enabled: true },
+            })
+            .catch(() => null)
+        : null;
+
+      config = await this.prisma.aiAgentConfig.upsert({
+        where: { organizationId },
+        create: {
+          organizationId,
+          providerMode: AiProviderMode.TALKNEX_BRAIN,
+          isEnabled: Boolean(bridge?.enabled),
+        },
+        update: {},
+      });
+    }
 
     return {
       id: config.id,

@@ -1025,7 +1025,7 @@ model AiAgentConfig {
   id                     String         @id @default(uuid())
   organizationId         String         @unique
   isEnabled              Boolean        @default(false)
-  providerMode           AiProviderMode @default(PLATFORM_DEFAULT)
+  providerMode           AiProviderMode @default(TALKNEX_BRAIN)
   endpointUrl            String?
   encryptedApiKey        String?
   encryptedWebhookSecret String?

@@ -300,6 +300,26 @@ describe('CONVOZA Fixed UI Regression Checks (Milestone A)', () => {
     }
   });
 
+  it('promotes AI Chatbot to CORE sidebar and simplifies automations to TalkNex-first Tab #1 with unified Training Docs', () => {
+    const sidebarSrc = readDashboardFile('components/Sidebar.tsx');
+    expect(sidebarSrc).toContain("name: 'AI Chatbot'");
+    expect(sidebarSrc).not.toContain("name: 'AI & Automations'");
+    const coreIdx = sidebarSrc.indexOf("title: 'CORE'");
+    const mgmtIdx = sidebarSrc.indexOf("title: 'MANAGEMENT'");
+    const aiChatbotIdx = sidebarSrc.indexOf("name: 'AI Chatbot'");
+    expect(aiChatbotIdx).toBeGreaterThan(coreIdx);
+    expect(aiChatbotIdx).toBeLessThan(mgmtIdx);
+
+    const autoSrc = readDashboardFile('app/dashboard/automations/page.tsx');
+    expect(autoSrc).toContain("useState<StudioSectionTab>('ai-agent')");
+    expect(autoSrc).toContain("('TALKNEX_BRAIN')");
+    expect(autoSrc).toContain('Activate TalkNex AI (1-Click Setup)');
+    expect(autoSrc).toContain('Business Training Docs');
+    expect(autoSrc).toContain('Advanced Settings');
+    expect(autoSrc).toContain('<TalkNexAgentStudioDrawer');
+    expect(autoSrc).not.toContain('Knowledge Base (${snippets.length})');
+  });
+
   it('contacts/page.tsx formats consent, custom fields, and removes E.164/raw jargon', () => {
     const src = readDashboardFile('app/dashboard/contacts/page.tsx');
     expect(src).toContain('Verified Phone Format');

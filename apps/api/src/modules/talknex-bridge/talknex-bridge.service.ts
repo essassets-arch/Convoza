@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import axios from 'axios';
@@ -19,6 +20,7 @@ import {
   META_CONFIG,
 } from '@convoza/configuration';
 import {
+  AiProviderMode,
   CallDirection,
   CallStatus,
   MessageDirection,
@@ -1843,5 +1845,179 @@ export class TalkNexBridgeService {
       const detail = err.response?.data?.message || err.message || 'Unable to test live lookup tool in TalkNex';
       throw new BadRequestException(detail);
     }
+  }
+
+  /**
+   * 1-Click Zero-Setup TalkNex AI Activation:
+   * Automatically provisions an isolated TalkNex workspace + default AI assistant for this CONVOZA
+   * workspace via platform-signed HMAC handshake and enables TalkNex AI for WhatsApp Chat & Voice.
+   */
+  async autoProvisionTalkNex(organizationId: string, actorEmail?: string) {
+    const provisionKey = String(process.env.ESS_ECOSYSTEM_PROVISION_KEY || '').trim();
+    if (!provisionKey || provisionKey.length < 32) {
+      throw new ServiceUnavailableException(
+        'One-click TalkNex AI activation is not enabled on this server yet. You can link an existing TalkNex account manually under Advanced Settings.'
+      );
+    }
+
+    const [org, existing] = await Promise.all([
+      this.prisma.organization.findUnique({
+        where: { id: organizationId },
+        select: { id: true, name: true, supportEmail: true },
+      }),
+      this.prisma.talkNexBridgeConfig.findUnique({
+        where: { organizationId },
+      }),
+    ]);
+
+    if (!org) {
+      throw new NotFoundException('Workspace not found');
+    }
+
+    const talknexBaseUrl = (
+      existing?.talknexBaseUrl ||
+      process.env.TALKNEX_BASE_URL ||
+      'https://talknex.emperorsmartsolutions.com'
+    )
+      .trim()
+      .replace(/\/+$/, '');
+
+    const targetUrl = `${talknexBaseUrl}/api/v1/integrations/convoza/auto-provision`;
+    const { url: safeUrl } = await assertSafeExternalUrlResolved(targetUrl, {
+      allowHttp: process.env.NODE_ENV !== 'production',
+    });
+
+    const convozaBaseUrl = (
+      process.env.PUBLIC_API_BASE_URL ||
+      process.env.CONVOZA_PUBLIC_URL ||
+      'https://convoza.emperorsmartsolutions.com'
+    )
+      .trim()
+      .replace(/\/api\/v1\/?$/, '')
+      .replace(/\/+$/, '');
+
+    const freshBridgeSecret = crypto.randomBytes(32).toString('hex');
+    const payload = {
+      convozaOrgId: org.id,
+      orgName: org.name,
+      ownerEmail: org.supportEmail || actorEmail || '',
+      convozaBaseUrl,
+      bridgeSecret: freshBridgeSecret,
+    };
+    const rawBody = JSON.stringify(payload);
+    const timestamp = String(Date.now());
+    const nonce = crypto.randomBytes(16).toString('hex');
+    const signature = this.computeBridgeSignature(timestamp, nonce, rawBody, provisionKey);
+
+    let resData: any;
+    try {
+      const res = await axios.post(safeUrl, rawBody, {
+        headers: {
+          'Content-Type': 'application/json',
+          'X-ESS-Provision-Timestamp': timestamp,
+          'X-ESS-Provision-Nonce': nonce,
+          'X-ESS-Provision-Signature': signature,
+        },
+        timeout: 15000,
+        maxRedirects: 0,
+      });
+      resData = res.data?.data ?? res.data;
+    } catch (err: any) {
+      const detail =
+        err.response?.data?.message ||
+        err.message ||
+        'Could not activate TalkNex AI right now. Please try again in a moment.';
+      throw new BadRequestException(detail);
+    }
+
+    const talknexOrgId = String(resData?.talknexOrgId || '').trim();
+    const defaultAgentId = String(resData?.defaultAgentId || '').trim() || null;
+    const defaultAgentName = String(resData?.defaultAgentName || '').trim() || null;
+
+    if (!talknexOrgId) {
+      throw new BadRequestException('TalkNex returned an incomplete activation response.');
+    }
+
+    const encryptedBridgeSecret = encryptSecret(freshBridgeSecret);
+    const now = new Date();
+
+    await this.prisma.talkNexBridgeConfig.upsert({
+      where: { organizationId },
+      create: {
+        organizationId,
+        enabled: true,
+        talknexBaseUrl,
+        talknexOrgId,
+        defaultAgentId,
+        defaultAgentName,
+        encryptedBridgeSecret,
+        autoSyncSummaries: true,
+        autoSendMissedCallTemplate: false,
+        allowInCallBrochureSend: true,
+        lastVerifiedAt: now,
+      },
+      update: {
+        enabled: true,
+        talknexBaseUrl,
+        talknexOrgId,
+        defaultAgentId,
+        defaultAgentName,
+        encryptedBridgeSecret,
+        lastVerifiedAt: now,
+      },
+    });
+
+    await this.prisma.aiAgentConfig.upsert({
+      where: { organizationId },
+      create: {
+        organizationId,
+        isEnabled: true,
+        providerMode: AiProviderMode.TALKNEX_BRAIN,
+      },
+      update: {
+        isEnabled: true,
+        providerMode: AiProviderMode.TALKNEX_BRAIN,
+      },
+    });
+
+    return {
+      ok: true,
+      provisioned: Boolean(resData?.provisioned),
+      reused: Boolean(resData?.reused),
+      talknexOrgId,
+      defaultAgentId: defaultAgentId || '',
+      defaultAgentName: defaultAgentName || 'TalkNex AI Assistant',
+    };
+  }
+
+  /**
+   * Switches the active TalkNex AI Assistant used for both WhatsApp Chat and Voice Calls,
+   * verifying the requested agentId belongs to this workspace's paired TalkNex account.
+   */
+  async switchDefaultAgent(organizationId: string, agentId: string) {
+    const cleanId = String(agentId || '').trim();
+    if (!cleanId) {
+      throw new BadRequestException('Please select a valid AI assistant.');
+    }
+
+    const studio = await this.getAgentStudio(organizationId, cleanId);
+    const verifiedAgent = studio?.agent;
+    if (!verifiedAgent?.id || verifiedAgent.id !== cleanId) {
+      throw new NotFoundException('Selected AI assistant was not found in your linked TalkNex workspace.');
+    }
+
+    await this.prisma.talkNexBridgeConfig.update({
+      where: { organizationId },
+      data: {
+        defaultAgentId: verifiedAgent.id,
+        defaultAgentName: verifiedAgent.name || 'TalkNex AI Assistant',
+      },
+    });
+
+    return {
+      ok: true,
+      defaultAgentId: verifiedAgent.id,
+      defaultAgentName: verifiedAgent.name || 'TalkNex AI Assistant',
+    };
   }
 }

@@ -56,6 +56,24 @@ export class TalkNexBridgeController {
     return this.talknexBridge.testConnectionAndListAgents(org.id);
   }
 
+  @Post('auto-provision')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ORG_OWNER, UserRole.ORG_ADMIN, UserRole.MANAGER)
+  @ApiOperation({
+    summary: 'Automatically create and pair an isolated TalkNex AI Brain for this workspace in 1 click',
+  })
+  async autoProvision(@CurrentOrg() org: any, @CurrentUser() user: any) {
+    return this.talknexBridge.autoProvisionTalkNex(org.id, user?.email);
+  }
+
+  @Put('default-agent')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ORG_OWNER, UserRole.ORG_ADMIN, UserRole.MANAGER)
+  @ApiOperation({ summary: 'Switch the default TalkNex AI Assistant used for WhatsApp Chat & Voice Calls' })
+  async switchDefaultAgent(@CurrentOrg() org: any, @Body() body: { agentId?: string }) {
+    return this.talknexBridge.switchDefaultAgent(org.id, body?.agentId || '');
+  }
+
   @Get('agents')
   @ApiOperation({ summary: 'List active TalkNex AI Voice Agents for the paired workspace' })
   async listAgents(@CurrentOrg() org: any) {
