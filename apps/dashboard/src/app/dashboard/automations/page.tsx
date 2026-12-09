@@ -25,6 +25,7 @@ import {
   Headphones,
 } from 'lucide-react';
 import { apiFetch } from '../../../lib/api';
+import { TalkNexLookupToolsCard } from '../../../components/TalkNexLookupToolsCard';
 
 type StudioSectionTab =
   | 'flows'
@@ -127,7 +128,7 @@ export default function AutomationsPage() {
   // Tab 2: Custom LLM AI Chatbot State
   const [aiEnabled, setAiEnabled] = useState(false);
   const [aiProviderMode, setAiProviderMode] = useState<
-    'PLATFORM_DEFAULT' | 'OPENAI_COMPATIBLE' | 'CUSTOM_WEBHOOK'
+    'TALKNEX_BRAIN' | 'PLATFORM_DEFAULT' | 'OPENAI_COMPATIBLE' | 'CUSTOM_WEBHOOK'
   >('PLATFORM_DEFAULT');
   const [aiEndpointUrl, setAiEndpointUrl] = useState('');
   const [aiApiKey, setAiApiKey] = useState('');
@@ -1311,28 +1312,71 @@ export default function AutomationsPage() {
               </label>
             </div>
 
+            {/* Recommended 1-Click Unified TalkNex AI Brain Card */}
+            <div
+              className={`p-4 rounded-2xl border transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                aiProviderMode === 'TALKNEX_BRAIN'
+                  ? 'bg-emerald-50/80 border-emerald-300 ring-1 ring-emerald-400/30'
+                  : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-emerald-700" />
+                  <span className="text-sm font-black text-slate-900">
+                    Powered by TalkNex AI Brain
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white">
+                    Recommended
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600">
+                  Use one unified AI brain for both WhatsApp Chat and Voice Calls — instant answers from your shared training docs, automatic Hindi/Gujarati/English replies, and live order lookups.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setAiEnabled(true);
+                  setAiProviderMode(
+                    aiProviderMode === 'TALKNEX_BRAIN' ? 'PLATFORM_DEFAULT' : 'TALKNEX_BRAIN'
+                  );
+                }}
+                className={`px-4 py-2 rounded-xl text-xs font-black shrink-0 cursor-pointer transition ${
+                  aiProviderMode === 'TALKNEX_BRAIN'
+                    ? 'bg-emerald-700 text-white hover:bg-emerald-800'
+                    : 'bg-slate-900 text-white hover:bg-slate-800'
+                }`}
+              >
+                {aiProviderMode === 'TALKNEX_BRAIN' ? 'Unified Brain Active' : 'Use Unified Brain'}
+              </button>
+            </div>
+
             <div>
               <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1.5">
-                LLM Provider Mode
+                AI Assistant Engine
               </label>
               <select
                 value={aiProviderMode}
                 onChange={(e) => setAiProviderMode(e.target.value as any)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-semibold"
               >
+                <option value="TALKNEX_BRAIN">
+                  TalkNex Unified AI Brain (Recommended — Shared Chat + Voice Knowledge &amp; Live Order Lookups)
+                </option>
                 <option value="PLATFORM_DEFAULT">
-                  PLATFORM_DEFAULT — Managed CONVOZA Custom LLM / Knowledge Engine
+                  Standard CONVOZA Knowledge Responder
                 </option>
                 <option value="OPENAI_COMPATIBLE">
-                  OPENAI_COMPATIBLE — Bring Your Own /v1/chat/completions Endpoint (vLLM, Ollama, OpenAI, Groq)
+                  Bring Your Own AI Endpoint (Custom Chat Completions URL)
                 </option>
                 <option value="CUSTOM_WEBHOOK">
-                  CUSTOM_WEBHOOK — Emperor Smart Solutions Signed JSON Webhook (X-Convoza-AI-Signature)
+                  Custom Business Automation Webhook
                 </option>
               </select>
             </div>
 
-            {aiProviderMode !== 'PLATFORM_DEFAULT' && (
+            {aiProviderMode !== 'PLATFORM_DEFAULT' && aiProviderMode !== 'TALKNEX_BRAIN' && (
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
                 <div>
                   <label className="block font-bold uppercase text-slate-700 tracking-wider mb-1">
@@ -1484,14 +1528,14 @@ export default function AutomationsPage() {
             </button>
           </form>
 
-          {/* Live AI Reply Sandbox */}
+          {/* Live AI Reply Playground */}
           <div className="lg:col-span-5 bg-slate-900 text-white rounded-3xl p-6 border border-slate-800 space-y-4 text-xs">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-emerald-400" />
-              <h3 className="text-sm font-black">Live Custom LLM Test Sandbox</h3>
+              <h3 className="text-sm font-black">Live AI Reply Playground</h3>
             </div>
             <p className="text-slate-400 leading-relaxed">
-              Test how your configured Custom LLM + Knowledge Base responds to customer queries or human handoff keywords before enabling live replies.
+              Preview how your AI replies using your training knowledge, live order lookups, and human handoff rules before enabling live messages.
             </p>
 
             <form onSubmit={handleTestAiReply} className="space-y-3">
@@ -1532,6 +1576,10 @@ export default function AutomationsPage() {
                 )}
               </div>
             )}
+          </div>
+
+          <div className="lg:col-span-12">
+            <TalkNexLookupToolsCard />
           </div>
         </div>
       )}

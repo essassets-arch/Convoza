@@ -1015,6 +1015,7 @@ model SystemSetting {
 // ==========================================
 
 enum AiProviderMode {
+  TALKNEX_BRAIN
   PLATFORM_DEFAULT
   OPENAI_COMPATIBLE
   CUSTOM_WEBHOOK

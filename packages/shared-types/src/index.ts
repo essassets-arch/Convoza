@@ -539,6 +539,7 @@ export enum SocketEvent {
 // ------------------------------------------
 
 export enum AiProviderMode {
+  TALKNEX_BRAIN = 'TALKNEX_BRAIN',
   PLATFORM_DEFAULT = 'PLATFORM_DEFAULT',
   OPENAI_COMPATIBLE = 'OPENAI_COMPATIBLE',
   CUSTOM_WEBHOOK = 'CUSTOM_WEBHOOK'

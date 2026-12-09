@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import io from 'socket.io-client';
 import { apiFetch, getApiBaseUrl, getApiOrigin } from '../../../lib/api';
+import { TalkNexAgentStudioDrawer } from '../../../components/TalkNexAgentStudioDrawer';
 
 interface TalkNexConfigState {
   configured: boolean;
@@ -230,6 +231,7 @@ export default function VoiceCallsPage() {
   // Slide-Over Drawer 2: TalkNex AI Voice Bridge
   const [talknexCfg, setTalknexCfg] = useState<TalkNexConfigState | null>(null);
   const [showTalkNexDrawer, setShowTalkNexDrawer] = useState(false);
+  const [showAgentStudioDrawer, setShowAgentStudioDrawer] = useState(false);
   const [savingTalkNex, setSavingTalkNex] = useState(false);
   const [testingTalkNex, setTestingTalkNex] = useState(false);
   const [talknexTestResult, setTalknexTestResult] = useState<{
@@ -748,6 +750,15 @@ export default function VoiceCallsPage() {
               <Download className="w-3.5 h-3.5" />
             )}
             <span>Export CSV</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowAgentStudioDrawer(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold rounded-xl shadow-sm shadow-violet-600/20 transition-all cursor-pointer"
+          >
+            <Bot className="w-4 h-4" />
+            <span>AI Pitch &amp; Training</span>
           </button>
 
           <button
@@ -2288,6 +2299,12 @@ export default function VoiceCallsPage() {
           </div>
         </div>
       )}
+
+      <TalkNexAgentStudioDrawer
+        open={showAgentStudioDrawer}
+        onClose={() => setShowAgentStudioDrawer(false)}
+        defaultAgentId={talknexCfg?.defaultAgentId || undefined}
+      />
     </div>
   );
 }

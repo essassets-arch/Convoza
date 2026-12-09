@@ -1,7 +1,10 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  Param,
+  Query,
   Headers,
   HttpCode,
   HttpStatus,
@@ -57,6 +60,94 @@ export class TalkNexBridgeController {
   @ApiOperation({ summary: 'List active TalkNex AI Voice Agents for the paired workspace' })
   async listAgents(@CurrentOrg() org: any) {
     return this.talknexBridge.testConnectionAndListAgents(org.id);
+  }
+
+  @Get('agent-studio')
+  @ApiOperation({ summary: 'Load paired TalkNex AI Voice Agent pitch/speed/prompt settings and training docs' })
+  async getAgentStudio(
+    @CurrentOrg() org: any,
+    @Query('agentId') agentId?: string
+  ) {
+    return this.talknexBridge.getAgentStudio(org.id, agentId);
+  }
+
+  @Put('agent-studio')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ORG_OWNER, UserRole.ORG_ADMIN, UserRole.MANAGER)
+  @ApiOperation({ summary: 'Update paired TalkNex AI Voice Agent pitch, speed, mic comfort, greeting, and prompt' })
+  async updateAgentStudio(
+    @CurrentOrg() org: any,
+    @Body() body: Record<string, any>
+  ) {
+    return this.talknexBridge.updateAgentStudio(org.id, body || {});
+  }
+
+  @Post('agent-studio/knowledge')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ORG_OWNER, UserRole.ORG_ADMIN, UserRole.MANAGER)
+  @ApiOperation({ summary: 'Add a training document/FAQ to the paired TalkNex AI Voice Agent' })
+  async addAgentTrainingDoc(
+    @CurrentOrg() org: any,
+    @Body() body: Record<string, any>
+  ) {
+    return this.talknexBridge.addAgentTrainingDoc(org.id, body || {});
+  }
+
+  @Delete('agent-studio/knowledge/:docId')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ORG_OWNER, UserRole.ORG_ADMIN, UserRole.MANAGER)
+  @ApiOperation({ summary: 'Delete a training document from the paired TalkNex AI Voice Agent' })
+  async deleteAgentTrainingDoc(
+    @CurrentOrg() org: any,
+    @Param('docId') docId: string
+  ) {
+    return this.talknexBridge.deleteAgentTrainingDoc(org.id, docId);
+  }
+
+  @Get('agent-studio/tools')
+  @ApiOperation({ summary: 'List live external lookup tools managed in TalkNex for this workspace' })
+  async listAgentLookupTools(@CurrentOrg() org: any) {
+    return this.talknexBridge.listAgentLookupTools(org.id);
+  }
+
+  @Post('agent-studio/tools')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ORG_OWNER, UserRole.ORG_ADMIN, UserRole.MANAGER)
+  @ApiOperation({ summary: 'Create a Shopify, WooCommerce, or Custom REST live lookup tool in TalkNex' })
+  async createAgentLookupTool(@CurrentOrg() org: any, @Body() body: Record<string, any>) {
+    return this.talknexBridge.createAgentLookupTool(org.id, body || {});
+  }
+
+  @Put('agent-studio/tools/:toolId')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ORG_OWNER, UserRole.ORG_ADMIN, UserRole.MANAGER)
+  @ApiOperation({ summary: 'Update a live lookup tool in TalkNex' })
+  async updateAgentLookupTool(
+    @CurrentOrg() org: any,
+    @Param('toolId') toolId: string,
+    @Body() body: Record<string, any>
+  ) {
+    return this.talknexBridge.updateAgentLookupTool(org.id, toolId, body || {});
+  }
+
+  @Delete('agent-studio/tools/:toolId')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ORG_OWNER, UserRole.ORG_ADMIN, UserRole.MANAGER)
+  @ApiOperation({ summary: 'Delete a live lookup tool in TalkNex' })
+  async deleteAgentLookupTool(@CurrentOrg() org: any, @Param('toolId') toolId: string) {
+    return this.talknexBridge.deleteAgentLookupTool(org.id, toolId);
+  }
+
+  @Post('agent-studio/tools/:toolId/test')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ORG_OWNER, UserRole.ORG_ADMIN, UserRole.MANAGER)
+  @ApiOperation({ summary: 'Test a live lookup tool in TalkNex with sample order/phone inputs' })
+  async testAgentLookupTool(
+    @CurrentOrg() org: any,
+    @Param('toolId') toolId: string,
+    @Body() body: Record<string, any>
+  ) {
+    return this.talknexBridge.testAgentLookupTool(org.id, toolId, body || {});
   }
 
   @Post('trigger-call')

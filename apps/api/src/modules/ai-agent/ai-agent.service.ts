@@ -3,10 +3,12 @@ import {
   BadRequestException,
   NotFoundException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import axios from 'axios';
 import { PrismaService } from '../../prisma/prisma.service';
 import { InboxGateway } from '../inbox/inbox.gateway';
+import { TalkNexBridgeService } from '../talknex-bridge/talknex-bridge.service';
 import {
   UpdateAiAgentConfigDto,
   TestAiReplyDto,
@@ -35,7 +37,8 @@ export class AiAgentService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly inboxGateway: InboxGateway
+    private readonly inboxGateway: InboxGateway,
+    @Optional() private readonly talknexBridge?: TalkNexBridgeService
   ) {}
 
   async getConfig(organizationId: string) {
@@ -201,7 +204,11 @@ export class AiAgentService {
    * Resolve effective LLM provider settings (Tenant BYOK vs Super Admin Platform Default)
    */
   private async resolveProviderConnection(config: any) {
-    if (config.providerMode !== AiProviderMode.PLATFORM_DEFAULT && config.endpointUrl) {
+    if (
+      config.providerMode !== AiProviderMode.PLATFORM_DEFAULT &&
+      config.providerMode !== AiProviderMode.TALKNEX_BRAIN &&
+      config.endpointUrl
+    ) {
       const safeUrl = assertSafeExternalUrl(config.endpointUrl);
       return {
         mode: config.providerMode as AiProviderMode,
@@ -259,6 +266,7 @@ export class AiAgentService {
     organizationId: string,
     input: {
       message: string;
+      conversationId?: string;
       history?: Array<{ role: 'user' | 'assistant'; content: string }>;
       contact?: { id?: string; name?: string | null; phone?: string };
     }
@@ -296,6 +304,38 @@ export class AiAgentService {
         handoffReason: `Keyword matched: "${handoffMatched}"`,
         latencyMs: Date.now() - startMs,
       };
+    }
+
+    // Mode 0: Unified TalkNex AI Brain (Single Source of Truth for Chat + Voice Knowledge & Live API Tools)
+    if (config.providerMode === AiProviderMode.TALKNEX_BRAIN && this.talknexBridge) {
+      try {
+        const unified = await this.talknexBridge.generateChatReplyViaTalkNex(organizationId, {
+          message: input.message,
+          conversationId: input.conversationId,
+          contactPhone: input.contact?.phone,
+          contactName: input.contact?.name,
+          history: input.history,
+          handoffKeywords: config.handoffKeywords || [],
+          handoffMessage: config.handoffMessage || undefined,
+        });
+        if (unified && unified.reply) {
+          return {
+            reply: unified.reply,
+            matchedSnippets: unified.matchedSources,
+            toolsExecuted: unified.toolsExecuted,
+            languageDetected: unified.languageDetected,
+            ragSource: unified.ragSource,
+            providerUsed: `TALKNEX_BRAIN (${unified.agentName})`,
+            handoffTriggered: unified.handoffTriggered,
+            handoffReason: unified.handoffReason,
+            latencyMs: Date.now() - startMs,
+          };
+        }
+      } catch (err: any) {
+        this.logger.warn(
+          `TalkNex AI Brain fallback triggered for org ${organizationId}: ${err?.message || err}`
+        );
+      }
     }
 
     const matched = this.selectRelevantKnowledge(input.message, activeSnippets);
@@ -476,6 +516,7 @@ export class AiAgentService {
 
     const generated = await this.generateReply(params.organizationId, {
       message: params.inboundText,
+      conversationId: params.conversationId,
       history,
       contact: {
         id: params.contactId,

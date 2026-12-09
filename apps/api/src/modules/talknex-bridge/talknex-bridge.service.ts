@@ -1585,4 +1585,263 @@ export class TalkNexBridgeService {
       conversationId: conv.id,
     };
   }
+
+  private async requirePairedTalkNexConfig(organizationId: string) {
+    const cfg = await this.prisma.talkNexBridgeConfig.findUnique({
+      where: { organizationId },
+    });
+    if (!cfg || !cfg.enabled || !cfg.encryptedBridgeSecret) {
+      throw new BadRequestException(
+        'TalkNex AI Voice Bridge is not configured or enabled for this workspace yet.'
+      );
+    }
+    return cfg;
+  }
+
+  async getAgentStudio(organizationId: string, agentId?: string) {
+    const cfg = await this.requirePairedTalkNexConfig(organizationId);
+    try {
+      return await this.postSignedToTalkNex(
+        cfg,
+        '/api/v1/integrations/convoza/agent-studio/get',
+        {
+          convozaOrgId: organizationId,
+          agentId: agentId?.trim() || cfg.defaultAgentId || undefined,
+        }
+      );
+    } catch (err: any) {
+      const detail = err.response?.data?.message || err.message || 'Unable to load AI Voice Studio from TalkNex';
+      throw new BadRequestException(detail);
+    }
+  }
+
+  async updateAgentStudio(organizationId: string, payload: Record<string, any>) {
+    const cfg = await this.requirePairedTalkNexConfig(organizationId);
+    try {
+      const res = await this.postSignedToTalkNex(
+        cfg,
+        '/api/v1/integrations/convoza/agent-studio/update',
+        {
+          convozaOrgId: organizationId,
+          agentId: payload?.agentId || cfg.defaultAgentId || undefined,
+          name: payload?.name,
+          languagePrimary: payload?.languagePrimary,
+          voiceId: payload?.voiceId,
+          greetingMessage: payload?.greetingMessage,
+          systemPrompt: payload?.systemPrompt,
+          voiceConfig: payload?.voiceConfig,
+        }
+      );
+      if (res?.agent?.id && res?.agent?.name && res.agent.id === cfg.defaultAgentId) {
+        await this.prisma.talkNexBridgeConfig
+          .update({
+            where: { organizationId },
+            data: { defaultAgentName: res.agent.name },
+          })
+          .catch(() => {});
+      }
+      return res;
+    } catch (err: any) {
+      const detail = err.response?.data?.message || err.message || 'Unable to save AI Voice settings to TalkNex';
+      throw new BadRequestException(detail);
+    }
+  }
+
+  async addAgentTrainingDoc(organizationId: string, payload: Record<string, any>) {
+    const cfg = await this.requirePairedTalkNexConfig(organizationId);
+    try {
+      return await this.postSignedToTalkNex(
+        cfg,
+        '/api/v1/integrations/convoza/agent-studio/knowledge/add',
+        {
+          convozaOrgId: organizationId,
+          agentId: payload?.agentId || cfg.defaultAgentId || undefined,
+          title: payload?.title,
+          content: payload?.content,
+          sourceType: payload?.sourceType || 'TEXT',
+        },
+        25000
+      );
+    } catch (err: any) {
+      const detail = err.response?.data?.message || err.message || 'Unable to index training document in TalkNex';
+      throw new BadRequestException(detail);
+    }
+  }
+
+  async deleteAgentTrainingDoc(organizationId: string, documentId: string) {
+    const cfg = await this.requirePairedTalkNexConfig(organizationId);
+    try {
+      return await this.postSignedToTalkNex(
+        cfg,
+        '/api/v1/integrations/convoza/agent-studio/knowledge/delete',
+        {
+          convozaOrgId: organizationId,
+          documentId,
+        }
+      );
+    } catch (err: any) {
+      const detail = err.response?.data?.message || err.message || 'Unable to delete training document in TalkNex';
+      throw new BadRequestException(detail);
+    }
+  }
+
+  /**
+   * Route WhatsApp Chat replies & Playground tests through TalkNex's Single AI Brain
+   * (Shared persona + Fast Redis Hybrid RAG + Live Order/CRM API Tools).
+   * Returns null if bridge is not paired/enabled so inbound webhooks fall back cleanly.
+   */
+  async generateChatReplyViaTalkNex(
+    organizationId: string,
+    input: {
+      message: string;
+      conversationId?: string;
+      contactPhone?: string;
+      contactName?: string | null;
+      history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+      handoffKeywords?: string[];
+      handoffMessage?: string;
+      agentId?: string;
+    }
+  ): Promise<{
+    reply: string;
+    agentId: string;
+    agentName: string;
+    languageDetected: string;
+    matchedSources: string[];
+    ragSource?: string;
+    toolsExecuted: Array<{ toolName: string; ok: boolean; durationMs: number }>;
+    handoffTriggered: boolean;
+    handoffReason?: string;
+    latencyMs: number;
+  } | null> {
+    const cfg = await this.prisma.talkNexBridgeConfig.findUnique({
+      where: { organizationId },
+    });
+    if (!cfg || !cfg.enabled || !cfg.talknexOrgId || !cfg.encryptedBridgeSecret) {
+      return null;
+    }
+
+    const res = await this.postSignedToTalkNex(
+      cfg,
+      '/api/v1/integrations/convoza/chat-reply',
+      {
+        convozaOrgId: organizationId,
+        agentId: input.agentId || cfg.defaultAgentId || undefined,
+        conversationId: input.conversationId || undefined,
+        contactPhone: input.contactPhone || undefined,
+        contactName: input.contactName || undefined,
+        message: input.message,
+        history: (input.history || []).slice(-8),
+        handoffKeywords: input.handoffKeywords || [],
+        handoffMessage: input.handoffMessage || undefined,
+      },
+      12000
+    );
+
+    if (!res || !res.reply) {
+      return null;
+    }
+
+    return {
+      reply: String(res.reply),
+      agentId: String(res.agentId || cfg.defaultAgentId || ''),
+      agentName: String(res.agentName || cfg.defaultAgentName || 'TalkNex AI'),
+      languageDetected: String(res.languageDetected || 'en-IN'),
+      matchedSources: Array.isArray(res.matchedSources) ? res.matchedSources : [],
+      ragSource: res.ragSource,
+      toolsExecuted: Array.isArray(res.toolsExecuted) ? res.toolsExecuted : [],
+      handoffTriggered: Boolean(res.handoffTriggered),
+      handoffReason: res.handoffReason || undefined,
+      latencyMs: Number(res.latencyMs || 0),
+    };
+  }
+
+  async listAgentLookupTools(organizationId: string, agentId?: string) {
+    const cfg = await this.requirePairedTalkNexConfig(organizationId);
+    try {
+      return await this.postSignedToTalkNex(
+        cfg,
+        '/api/v1/integrations/convoza/agent-studio/tools/list',
+        {
+          convozaOrgId: organizationId,
+          agentId: agentId?.trim() || undefined,
+        }
+      );
+    } catch (err: any) {
+      const detail = err.response?.data?.message || err.message || 'Unable to load live lookup tools from TalkNex';
+      throw new BadRequestException(detail);
+    }
+  }
+
+  async createAgentLookupTool(organizationId: string, payload: Record<string, any>) {
+    const cfg = await this.requirePairedTalkNexConfig(organizationId);
+    try {
+      return await this.postSignedToTalkNex(
+        cfg,
+        '/api/v1/integrations/convoza/agent-studio/tools/create',
+        {
+          convozaOrgId: organizationId,
+          ...payload,
+        }
+      );
+    } catch (err: any) {
+      const detail = err.response?.data?.message || err.message || 'Unable to create live lookup tool in TalkNex';
+      throw new BadRequestException(detail);
+    }
+  }
+
+  async updateAgentLookupTool(organizationId: string, toolId: string, payload: Record<string, any>) {
+    const cfg = await this.requirePairedTalkNexConfig(organizationId);
+    try {
+      return await this.postSignedToTalkNex(
+        cfg,
+        '/api/v1/integrations/convoza/agent-studio/tools/update',
+        {
+          convozaOrgId: organizationId,
+          toolId,
+          ...payload,
+        }
+      );
+    } catch (err: any) {
+      const detail = err.response?.data?.message || err.message || 'Unable to update live lookup tool in TalkNex';
+      throw new BadRequestException(detail);
+    }
+  }
+
+  async deleteAgentLookupTool(organizationId: string, toolId: string) {
+    const cfg = await this.requirePairedTalkNexConfig(organizationId);
+    try {
+      return await this.postSignedToTalkNex(
+        cfg,
+        '/api/v1/integrations/convoza/agent-studio/tools/delete',
+        {
+          convozaOrgId: organizationId,
+          toolId,
+        }
+      );
+    } catch (err: any) {
+      const detail = err.response?.data?.message || err.message || 'Unable to delete live lookup tool in TalkNex';
+      throw new BadRequestException(detail);
+    }
+  }
+
+  async testAgentLookupTool(organizationId: string, toolId: string, payload: Record<string, any>) {
+    const cfg = await this.requirePairedTalkNexConfig(organizationId);
+    try {
+      return await this.postSignedToTalkNex(
+        cfg,
+        '/api/v1/integrations/convoza/agent-studio/tools/test',
+        {
+          convozaOrgId: organizationId,
+          toolId,
+          arguments: payload?.arguments || {},
+          callerPhone: payload?.callerPhone || '',
+        },
+        15000
+      );
+    } catch (err: any) {
+      const detail = err.response?.data?.message || err.message || 'Unable to test live lookup tool in TalkNex';
+      throw new BadRequestException(detail);
+    }
+  }
 }
