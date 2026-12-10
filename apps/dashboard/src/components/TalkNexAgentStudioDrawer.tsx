@@ -70,8 +70,8 @@ const FALLBACK_DEFAULTS: VoiceConfigState = {
   pitchHz: 2,
   speedPercent: 18,
   micSensitivity: 'NORMAL',
-  speechMinRms: 260,
-  bargeInMinRms: 620,
+  speechMinRms: 85,
+  bargeInMinRms: 240,
   silenceEndMs: 700,
   incompleteHoldMs: 1600,
 };
@@ -233,8 +233,8 @@ export function TalkNexAgentStudioDrawer({ open, onClose, defaultAgentId }: Prop
     setVoiceConfig((prev) => ({
       ...prev,
       micSensitivity: sens,
-      speechMinRms: sens === 'HIGH' ? 180 : sens === 'NOISY_OFFICE' ? 420 : 260,
-      bargeInMinRms: sens === 'HIGH' ? 480 : sens === 'NOISY_OFFICE' ? 880 : 620,
+      speechMinRms: sens === 'HIGH' ? 55 : sens === 'NOISY_OFFICE' ? 135 : 85,
+      bargeInMinRms: sens === 'HIGH' ? 170 : sens === 'NOISY_OFFICE' ? 340 : 240,
     }));
   };
 
@@ -269,9 +269,9 @@ export function TalkNexAgentStudioDrawer({ open, onClose, defaultAgentId }: Prop
           </button>
         </div>
 
-        <div className="px-6 pt-3 pb-2 border-b border-slate-100 dark:border-slate-800 space-y-3 bg-slate-50/70 dark:bg-slate-950/40">
+        <div className="px-4 sm:px-6 pt-3 pb-2 border-b border-slate-100 dark:border-slate-800 space-y-3 bg-slate-50/70 dark:bg-slate-950/40">
           {agents.length > 0 && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 min-w-0">
               <label htmlFor="studio-agent-select" className="text-xs font-bold text-slate-600 dark:text-slate-300 shrink-0">
                 Active AI Agent:
               </label>
@@ -282,7 +282,7 @@ export function TalkNexAgentStudioDrawer({ open, onClose, defaultAgentId }: Prop
                   setSelectedAgentId(e.target.value);
                   loadStudio(e.target.value);
                 }}
-                className="flex-1 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-slate-900 dark:text-white"
+                className="w-full sm:flex-1 min-w-0 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-slate-900 dark:text-white"
               >
                 {agents.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -469,7 +469,7 @@ export function TalkNexAgentStudioDrawer({ open, onClose, defaultAgentId }: Prop
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   <div>
                     <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
-                      Microphone Pickup Comfort
+                      Noise Isolation &amp; Mic Comfort
                     </label>
                     <select
                       value={voiceConfig.micSensitivity}
@@ -478,9 +478,9 @@ export function TalkNexAgentStudioDrawer({ open, onClose, defaultAgentId }: Prop
                       }
                       className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-slate-900 dark:text-white"
                     >
-                      <option value="HIGH">Soft Voice / Quiet Room</option>
-                      <option value="NORMAL">Normal Volume (Recommended)</option>
-                      <option value="NOISY_OFFICE">Noisy Office Filter</option>
+                      <option value="NORMAL">Smart Auto — Metro &amp; Office Ready (Recommended)</option>
+                      <option value="HIGH">Whisper / Quiet Room Boost</option>
+                      <option value="NOISY_OFFICE">Heavy Crowd / Metro Shield</option>
                     </select>
                   </div>
 
@@ -612,15 +612,15 @@ export function TalkNexAgentStudioDrawer({ open, onClose, defaultAgentId }: Prop
           )}
         </div>
 
-        <div className="px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-950/40">
+        <div className="px-4 sm:px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-slate-50/70 dark:bg-slate-950/40">
           <span className="text-[11px] text-slate-500">
             Changes apply immediately to all incoming &amp; outgoing AI WhatsApp calls.
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-end gap-2 shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer whitespace-nowrap"
             >
               Close
             </button>
@@ -629,7 +629,7 @@ export function TalkNexAgentStudioDrawer({ open, onClose, defaultAgentId }: Prop
                 type="submit"
                 form="convoza-studio-voice-form"
                 disabled={saving || loading}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer whitespace-nowrap"
               >
                 {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                 <span>{saving ? 'Saving...' : 'Save Voice Settings'}</span>
