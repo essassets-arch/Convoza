@@ -2,7 +2,7 @@
 
 - **Project Type:** `SAAS_APP` + `WEBSITE`
 - **Primary Stack:** NestJS 10 + Prisma + PostgreSQL 16 + Redis 7.4 + Socket.IO + Next.js 14 + Tailwind CSS
-- **Hosting Target:** Contabo Ubuntu VPS (`95.111.242.173` — Meta App Review **APPROVED** on `2026-12-08` for `whatsapp_business_messaging` & `whatsapp_business_management` on App ID `4558736907726599`)
+- **Hosting Target:** Contabo Ubuntu VPS (`95.111.242.173`) — Primary Live Domain **`https://waignite.com`** (+ `www.waignite.com`, Let's Encrypt SSL via Hostinger DNS) & Dual-Domain Meta/TalkNex Alias **`https://convoza.emperorsmartsolutions.com`** (Meta App Review **APPROVED** on `2026-12-08` for `whatsapp_business_messaging` & `whatsapp_business_management` on App ID `4558736907726599`)
 - **Last Updated:** `2026-12-18`
 
 ## 1. Authoritative Directory Ownership
