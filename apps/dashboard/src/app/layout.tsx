@@ -2,19 +2,17 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'CONVOZA Dashboard — WhatsApp Business Automation',
-  description: 'Enterprise WhatsApp Business Automation SaaS Dashboard',
+  title: 'WA IGNITE Dashboard — WhatsApp Business Automation',
+  description: 'WA IGNITE Workspace by Emperor Smart Solutions',
   icons: {
     icon: [
-      { url: '/icon.svg', type: 'image/svg+xml' },
-      { url: '/favicon.ico', sizes: '32x32' },
-      { url: '/favicon.png', type: 'image/png', sizes: '32x32' },
+      { url: '/wa-ignite/images/wa-ignite-favicon-32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/wa-ignite/images/wa-ignite-favicon-64.png', sizes: '64x64', type: 'image/png' },
     ],
     apple: [
-      { url: '/apple-icon.svg', type: 'image/svg+xml' },
-      { url: '/apple-touch-icon.png', sizes: '32x32' },
+      { url: '/wa-ignite/images/wa-ignite-apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
     ],
-    shortcut: '/icon.svg',
+    shortcut: '/wa-ignite/images/wa-ignite-favicon-32.png',
   },
 };
 
@@ -43,7 +41,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="antialiased min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans">
+      <body className="antialiased min-h-screen bg-[#f4fbf6] dark:bg-[#04190e] text-[#062415] dark:text-[#eef8f1] font-sans">
         {children}
       </body>
     </html>

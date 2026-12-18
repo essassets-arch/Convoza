@@ -2,30 +2,199 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ==========================================================================
+   WA IGNITE Brand Fonts & Global Theme Tokens (Customer Workspace Dashboard)
+   ========================================================================== */
+@font-face {
+  font-family: 'Satoshi';
+  src: url('/wa-ignite/fonts/6a89f57cfdf6770621943257_Satoshi-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Satoshi';
+  src: url('/wa-ignite/fonts/6a89f5825eeb1e728fc204d6_Satoshi-Medium.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Satoshi';
+  src: url('/wa-ignite/fonts/6a8af419193feffbac100d56_Satoshi-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
-  --foreground-rgb: 15, 23, 42;
-  --background: #f8fafc;
+  --foreground-rgb: 6, 36, 21;
+  --background: #f4fbf6;
   --surface-card: #ffffff;
-  --surface-muted: #f8fafc;
-  --border-subtle: #e2e8f0;
+  --surface-muted: #ebf8ef;
+  --border-subtle: #d5e5db;
+  --wa-forest-deep: #04190e;
+  --wa-forest: #062415;
+  --wa-forest-mid: #0b4f24;
+  --wa-emerald: #138a24;
+  --wa-lime: #6ce000;
+  --wa-mint-tint: #ebf8ef;
+  --wa-mint-soft: #f4fbf6;
+  --wa-mint-border: #bfe8cb;
   color-scheme: light;
 }
 
 html.dark {
-  --foreground-rgb: 241, 245, 249;
-  --background: #020617;
-  --surface-card: #0f172a;
-  --surface-muted: #1e293b;
-  --border-subtle: #1e293b;
+  --foreground-rgb: 238, 248, 241;
+  --background: #04190e;
+  --surface-card: #062415;
+  --surface-muted: #0b331d;
+  --border-subtle: rgba(191, 232, 203, 0.16);
   color-scheme: dark;
 }
 
 body {
   color: rgb(var(--foreground-rgb));
   background: var(--background);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: 'Satoshi', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
+}
+
+/* WA IGNITE Signature Editorial Surfaces & 3D Glossy Pill Button */
+.wa-auth-grid-bg {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(6, 36, 21, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(6, 36, 21, 0.045) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 20%, #000 45%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 20%, #000 45%, transparent 100%);
+}
+
+html.dark .wa-auth-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(183, 245, 120, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(183, 245, 120, 0.05) 1px, transparent 1px);
+}
+
+.wa-auth-ambient {
+  position: absolute;
+  top: -120px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(960px, 94vw);
+  height: 460px;
+  border-radius: 999px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(19, 138, 36, 0.14) 0%,
+    rgba(0, 168, 126, 0.06) 45%,
+    transparent 74%
+  );
+  filter: blur(28px);
+}
+
+.wa-primary-pill-btn {
+  border-radius: 999px;
+  background-color: #062415;
+  background-image: linear-gradient(180deg, #138a24 0%, #0b5a1e 62%, #063418 100%);
+  border: 1px solid rgba(108, 224, 0, 0.3);
+  box-shadow:
+    0 3px #042111,
+    0 -1px rgba(183, 245, 120, 0.35) inset,
+    0 8px 20px rgba(6, 52, 24, 0.24);
+  transition: transform 0.18s ease, filter 0.18s ease, box-shadow 0.18s ease;
+}
+
+.wa-primary-pill-btn:hover:not(:disabled) {
+  filter: brightness(1.07);
+  transform: translateY(-1px);
+  box-shadow:
+    0 4px #042111,
+    0 -1px rgba(183, 245, 120, 0.45) inset,
+    0 12px 26px rgba(19, 138, 36, 0.32);
+}
+
+.wa-primary-pill-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.wa-eyebrow-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background-color: #138a24;
+  box-shadow: 0 0 0 3px rgba(19, 138, 36, 0.16);
+}
+
+/* ==========================================================================
+   WA IGNITE Light Mode Global Palette Harmonization (All 13 Dashboard Pages)
+   ========================================================================== */
+html:not(.dark) main .bg-slate-50,
+html:not(.dark) main .bg-slate-50\/80,
+html:not(.dark) main .bg-slate-50\/70,
+html:not(.dark) main .bg-slate-50\/50 {
+  background-color: #f4fbf6;
+}
+
+html:not(.dark) main .bg-slate-100 {
+  background-color: #ebf8ef;
+}
+
+html:not(.dark) main .border-slate-200,
+html:not(.dark) main .border-slate-200\/90,
+html:not(.dark) main .border-slate-200\/80 {
+  border-color: #d5e5db;
+}
+
+html:not(.dark) main .border-slate-100 {
+  border-color: #e4f0e8;
+}
+
+html:not(.dark) main .text-slate-950,
+html:not(.dark) main .text-slate-900 {
+  color: #062415;
+}
+
+html:not(.dark) main .text-slate-800 {
+  color: #0c2619;
+}
+
+html:not(.dark) main .text-slate-700 {
+  color: #1d3629;
+}
+
+html:not(.dark) main .text-slate-600,
+html:not(.dark) main .text-slate-500 {
+  color: #4f6b5b;
+}
+
+html:not(.dark) main .bg-emerald-600 {
+  background-color: #138a24;
+}
+
+html:not(.dark) main .hover\:bg-emerald-700:hover {
+  background-color: #0b5a1e;
+}
+
+html:not(.dark) main .bg-emerald-50,
+html:not(.dark) main .bg-emerald-50\/70,
+html:not(.dark) main .bg-emerald-50\/60 {
+  background-color: #ebf8ef;
+}
+
+html:not(.dark) main .border-emerald-200,
+html:not(.dark) main .border-emerald-200\/80 {
+  border-color: #bfe8cb;
+}
+
+html:not(.dark) main .text-emerald-700,
+html:not(.dark) main .text-emerald-800 {
+  color: #0b4f24;
 }
 
 /* Zero-FOUC buttery theme transition (activated for 250ms on toggle click) */
@@ -36,42 +205,42 @@ html.theme-transition *::after {
   transition: background-color 200ms ease, border-color 200ms ease, color 150ms ease !important;
 }
 
-/* Custom scrollbars (Light + Dark) */
+/* Custom scrollbars (WA IGNITE Mint Light + Deep Forest Dark) */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: #ebf8ef;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #b7cebf;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #7c9686;
 }
 
 html.dark ::-webkit-scrollbar-track,
 html.dark::-webkit-scrollbar-track {
-  background: #0f172a;
+  background: #04190e;
 }
 html.dark ::-webkit-scrollbar-thumb,
 html.dark::-webkit-scrollbar-thumb {
-  background: #334155;
+  background: #1d4d31;
   border-radius: 4px;
 }
 html.dark ::-webkit-scrollbar-thumb:hover,
 html.dark::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #2c6e47;
 }
 
 .shadow-xs {
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  box-shadow: 0 2px 8px rgba(4, 25, 14, 0.04);
 }
 
 html.dark .shadow-xs {
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.35);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
 }
 
 /* WhatsApp Chat Canvas & Bubbles */
@@ -84,17 +253,17 @@ html.dark .shadow-xs {
 html.dark .wa-chat-canvas,
 html.dark .bg-\[\#ECE5DD\],
 html.dark .bg-\[\#ECE5DD\]\/50 {
-  background-color: #0b141a !important;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px) !important;
+  background-color: #051c10 !important;
+  background-image: radial-gradient(rgba(183, 245, 120, 0.06) 1px, transparent 1px) !important;
   background-size: 16px 16px;
 }
 
 html.dark .wa-bubble-out,
 html.dark .bg-\[\#E7FFDB\],
 html.dark .bg-\[\#E7FFDB\]\/60 {
-  background-color: #005c4b !important;
-  color: #e9edef !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
+  background-color: #0b4f24 !important;
+  color: #eef8f1 !important;
+  border-color: rgba(108, 224, 0, 0.18) !important;
 }
 
 html.dark .wa-bubble-out *,
@@ -102,136 +271,134 @@ html.dark .bg-\[\#E7FFDB\] .text-slate-900,
 html.dark .bg-\[\#E7FFDB\] .text-slate-800,
 html.dark .bg-\[\#E7FFDB\]\/60 .text-slate-900,
 html.dark .bg-\[\#E7FFDB\]\/60 .text-slate-800 {
-  color: #e9edef !important;
+  color: #eef8f1 !important;
 }
 
 html.dark .wa-bubble-out .text-slate-400,
 html.dark .bg-\[\#E7FFDB\] .text-slate-400,
 html.dark .bg-\[\#E7FFDB\]\/60 .text-slate-500 {
-  color: rgba(233, 237, 239, 0.72) !important;
+  color: rgba(213, 229, 219, 0.78) !important;
 }
 
 html.dark .wa-bubble-in {
-  background-color: #202c33 !important;
-  color: #e9edef !important;
-  border-color: rgba(255, 255, 255, 0.06) !important;
+  background-color: #0b2d1a !important;
+  color: #eef8f1 !important;
+  border-color: rgba(191, 232, 203, 0.14) !important;
 }
 
 html.dark .wa-bubble-in .text-slate-400 {
-  color: rgba(233, 237, 239, 0.68) !important;
+  color: rgba(183, 206, 191, 0.72) !important;
 }
 
 html.dark .bg-\[\#F0F2F5\] {
-  background-color: #202c33 !important;
-  border-color: #2a3942 !important;
+  background-color: #0b2d1a !important;
+  border-color: rgba(191, 232, 203, 0.16) !important;
 }
 
 /* ==========================================================================
-   Executive Dark Mode Surface, Border, Typography & Form Overrides
-   (Sidebar <aside> remains intentionally dark in both modes)
+   WA IGNITE Deep Forest Dark Mode Surface, Border, Typography & Form Overrides
+   (Sidebar <aside> remains intentionally Deep Forest Obsidian in both modes)
    ========================================================================== */
-
-/* Card & Sub-surface backgrounds */
 html.dark .bg-white:not(aside):not(aside *):not([class*="dark:bg-"]) {
-  background-color: #0f172a;
+  background-color: #062415;
 }
 
 html.dark .bg-white\/90:not(aside):not(aside *):not([class*="dark:bg-"]),
 html.dark .bg-white\/80:not(aside):not(aside *):not([class*="dark:bg-"]) {
-  background-color: rgba(15, 23, 42, 0.92);
+  background-color: rgba(6, 36, 21, 0.94);
 }
 
 html.dark .bg-slate-50:not(body):not(aside):not(aside *):not([class*="dark:bg-"]),
 html.dark .bg-slate-50\/80:not(aside):not(aside *):not([class*="dark:bg-"]),
 html.dark .bg-slate-50\/70:not(aside):not(aside *):not([class*="dark:bg-"]),
 html.dark .bg-slate-50\/50:not(aside):not(aside *):not([class*="dark:bg-"]) {
-  background-color: rgba(30, 41, 59, 0.55);
+  background-color: rgba(11, 51, 29, 0.58);
 }
 
 html.dark .bg-slate-100:not(aside):not(aside *):not([class*="dark:bg-"]) {
-  background-color: rgba(30, 41, 59, 0.88);
+  background-color: rgba(11, 51, 29, 0.88);
 }
 
 html.dark .bg-slate-200:not(aside):not(aside *):not([class*="dark:bg-"]) {
-  background-color: #334155;
+  background-color: #16442a;
 }
 
 html.dark .hover\:bg-slate-50:not(aside):not(aside *):hover,
 html.dark .hover\:bg-slate-50\/80:not(aside):not(aside *):hover {
-  background-color: rgba(30, 41, 59, 0.65);
+  background-color: rgba(11, 51, 29, 0.72);
 }
 
 html.dark .hover\:bg-slate-100:not(aside):not(aside *):hover {
-  background-color: rgba(51, 65, 85, 0.65);
+  background-color: rgba(22, 68, 42, 0.72);
 }
 
 html.dark .hover\:bg-slate-200:not(aside):not(aside *):hover {
-  background-color: #334155;
+  background-color: #1d5736;
 }
 
 /* Light gradients in cards */
 html.dark .from-slate-50:not([class*="dark:from-"]) {
-  --tw-gradient-from: #0f172a var(--tw-gradient-from-position);
-  --tw-gradient-to: rgba(15, 23, 42, 0) var(--tw-gradient-to-position);
+  --tw-gradient-from: #062415 var(--tw-gradient-from-position);
+  --tw-gradient-to: rgba(6, 36, 21, 0) var(--tw-gradient-to-position);
 }
 html.dark .via-white:not([class*="dark:via-"]) {
-  --tw-gradient-stops: var(--tw-gradient-from), #131f35 var(--tw-gradient-via-position), var(--tw-gradient-to);
+  --tw-gradient-stops: var(--tw-gradient-from), #0b331d var(--tw-gradient-via-position), var(--tw-gradient-to);
 }
 html.dark .to-slate-50:not([class*="dark:to-"]) {
-  --tw-gradient-to: #0f172a var(--tw-gradient-to-position);
+  --tw-gradient-to: #062415 var(--tw-gradient-to-position);
 }
 html.dark .from-emerald-50:not([class*="dark:from-"]) {
-  --tw-gradient-from: rgba(6, 78, 59, 0.35) var(--tw-gradient-from-position);
-  --tw-gradient-to: rgba(6, 78, 59, 0) var(--tw-gradient-to-position);
+  --tw-gradient-from: rgba(19, 138, 36, 0.28) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgba(19, 138, 36, 0) var(--tw-gradient-to-position);
 }
 html.dark .via-teal-50:not([class*="dark:via-"]) {
-  --tw-gradient-stops: var(--tw-gradient-from), rgba(19, 78, 74, 0.35) var(--tw-gradient-via-position), var(--tw-gradient-to);
+  --tw-gradient-stops: var(--tw-gradient-from), rgba(0, 125, 95, 0.25) var(--tw-gradient-via-position), var(--tw-gradient-to);
 }
 html.dark .to-emerald-50:not([class*="dark:to-"]) {
-  --tw-gradient-to: rgba(6, 78, 59, 0.35) var(--tw-gradient-to-position);
+  --tw-gradient-to: rgba(19, 138, 36, 0.28) var(--tw-gradient-to-position);
 }
 
 /* Borders & Dividers */
 html.dark .border-slate-100:not(aside):not(aside *):not([class*="dark:border-"]) {
-  border-color: rgba(51, 65, 85, 0.55);
+  border-color: rgba(191, 232, 203, 0.1);
 }
 html.dark .border-slate-200:not(aside):not(aside *):not([class*="dark:border-"]),
 html.dark .border-slate-200\/90:not(aside):not(aside *):not([class*="dark:border-"]),
 html.dark .border-slate-200\/80:not(aside):not(aside *):not([class*="dark:border-"]) {
-  border-color: rgba(51, 65, 85, 0.85);
+  border-color: rgba(191, 232, 203, 0.16);
 }
 html.dark .border-slate-300:not(aside):not(aside *):not([class*="dark:border-"]) {
-  border-color: #334155;
+  border-color: rgba(191, 232, 203, 0.24);
 }
 html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
 html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
-  border-color: rgba(51, 65, 85, 0.65);
+  border-color: rgba(191, 232, 203, 0.14);
 }
 html.dark .ring-white {
-  --tw-ring-color: #0f172a;
+  --tw-ring-color: #062415;
 }
 
 /* Typography */
 html.dark .text-slate-950:not(aside):not(aside *):not([class*="dark:text-"]),
 html.dark .text-slate-900:not(aside):not(aside *):not([class*="dark:text-"]) {
-  color: #f8fafc;
+  color: #f4fbf6;
 }
 html.dark .text-slate-800:not(aside):not(aside *):not([class*="dark:text-"]) {
-  color: #e2e8f0;
+  color: #d5e5db;
 }
 html.dark .text-slate-700:not(aside):not(aside *):not([class*="dark:text-"]) {
-  color: #cbd5e1;
+  color: #b7cebf;
 }
 html.dark .text-slate-600:not(aside):not(aside *):not([class*="dark:text-"]) {
-  color: #94a3b8;
+  color: #8fb09c;
 }
 html.dark .text-slate-500:not(aside):not(aside *):not([class*="dark:text-"]) {
-  color: #94a3b8;
+  color: #7c9686;
 }
 html.dark .hover\:text-slate-950:not(aside):not(aside *):hover,
 html.dark .hover\:text-slate-900:not(aside):not(aside *):hover,
 html.dark .hover\:text-slate-800:not(aside):not(aside *):hover {
-  color: #f8fafc;
+  color: #ffffff;
 }
 
 /* Semantic Pastel Badges, Pills & Alert Panels */
@@ -240,42 +407,42 @@ html.dark .bg-emerald-50\/70:not(aside):not(aside *):not([class*="dark:bg-"]),
 html.dark .bg-emerald-50\/60:not(aside):not(aside *):not([class*="dark:bg-"]),
 html.dark .bg-emerald-50\/50:not(aside):not(aside *):not([class*="dark:bg-"]),
 html.dark .bg-emerald-50\/30:not(aside):not(aside *):not([class*="dark:bg-"]) {
-  background-color: rgba(16, 185, 129, 0.12);
+  background-color: rgba(19, 138, 36, 0.16);
 }
 html.dark .bg-emerald-100:not(aside):not(aside *):not([class*="dark:bg-"]),
 html.dark .bg-emerald-100\/80:not(aside):not(aside *):not([class*="dark:bg-"]),
 html.dark .bg-emerald-100\/70:not(aside):not(aside *):not([class*="dark:bg-"]),
 html.dark .bg-emerald-100\/60:not(aside):not(aside *):not([class*="dark:bg-"]) {
-  background-color: rgba(16, 185, 129, 0.18);
+  background-color: rgba(19, 138, 36, 0.24);
 }
 html.dark .border-emerald-200:not(aside):not(aside *):not([class*="dark:border-"]),
 html.dark .border-emerald-200\/80:not(aside):not(aside *):not([class*="dark:border-"]),
 html.dark .border-emerald-200\/60:not(aside):not(aside *):not([class*="dark:border-"]) {
-  border-color: rgba(16, 185, 129, 0.32);
+  border-color: rgba(108, 224, 0, 0.28);
 }
 html.dark .text-emerald-950:not(aside):not(aside *):not([class*="dark:text-"]),
 html.dark .text-emerald-900:not(aside):not(aside *):not([class*="dark:text-"]),
 html.dark .text-emerald-800:not(aside):not(aside *):not([class*="dark:text-"]) {
-  color: #6ee7b7;
+  color: #b7f578;
 }
 html.dark .text-emerald-700:not(aside):not(aside *):not([class*="dark:text-"]) {
-  color: #34d399;
+  color: #6ce000;
 }
 
 html.dark .bg-amber-50:not(aside):not(aside *):not([class*="dark:bg-"]),
 html.dark .bg-amber-50\/90:not(aside):not(aside *):not([class*="dark:bg-"]),
 html.dark .bg-amber-50\/70:not(aside):not(aside *):not([class*="dark:bg-"]),
 html.dark .bg-amber-50\/50:not(aside):not(aside *):not([class*="dark:bg-"]) {
-  background-color: rgba(245, 158, 11, 0.12);
+  background-color: rgba(245, 158, 11, 0.14);
 }
 html.dark .bg-amber-100:not(aside):not(aside *):not([class*="dark:bg-"]) {
-  background-color: rgba(245, 158, 11, 0.2);
+  background-color: rgba(245, 158, 11, 0.22);
 }
 html.dark .border-amber-200:not(aside):not(aside *):not([class*="dark:border-"]),
 html.dark .border-amber-200\/80:not(aside):not(aside *):not([class*="dark:border-"]),
 html.dark .border-amber-200\/70:not(aside):not(aside *):not([class*="dark:border-"]),
 html.dark .border-amber-300:not(aside):not(aside *):not([class*="dark:border-"]) {
-  border-color: rgba(245, 158, 11, 0.32);
+  border-color: rgba(245, 158, 11, 0.34);
 }
 html.dark .text-amber-950:not(aside):not(aside *):not([class*="dark:text-"]),
 html.dark .text-amber-900:not(aside):not(aside *):not([class*="dark:text-"]),
@@ -286,10 +453,10 @@ html.dark .text-amber-700:not(aside):not(aside *):not([class*="dark:text-"]) {
 
 html.dark .bg-rose-50:not(aside):not(aside *):not([class*="dark:bg-"]),
 html.dark .bg-rose-100:not(aside):not(aside *):not([class*="dark:bg-"]) {
-  background-color: rgba(244, 63, 94, 0.14);
+  background-color: rgba(244, 63, 94, 0.15);
 }
 html.dark .border-rose-200:not(aside):not(aside *):not([class*="dark:border-"]) {
-  border-color: rgba(244, 63, 94, 0.32);
+  border-color: rgba(244, 63, 94, 0.34);
 }
 html.dark .text-rose-800:not(aside):not(aside *):not([class*="dark:text-"]),
 html.dark .text-rose-700:not(aside):not(aside *):not([class*="dark:text-"]) {
@@ -299,11 +466,11 @@ html.dark .text-rose-700:not(aside):not(aside *):not([class*="dark:text-"]) {
 html.dark .bg-sky-50:not(aside):not(aside *):not([class*="dark:bg-"]),
 html.dark .bg-sky-50\/50:not(aside):not(aside *):not([class*="dark:bg-"]),
 html.dark .bg-sky-100:not(aside):not(aside *):not([class*="dark:bg-"]) {
-  background-color: rgba(14, 165, 233, 0.14);
+  background-color: rgba(14, 165, 233, 0.15);
 }
 html.dark .border-sky-200:not(aside):not(aside *):not([class*="dark:border-"]),
 html.dark .border-sky-200\/80:not(aside):not(aside *):not([class*="dark:border-"]) {
-  border-color: rgba(14, 165, 233, 0.32);
+  border-color: rgba(14, 165, 233, 0.34);
 }
 html.dark .text-sky-950:not(aside):not(aside *):not([class*="dark:text-"]),
 html.dark .text-sky-800:not(aside):not(aside *):not([class*="dark:text-"]),
@@ -313,58 +480,58 @@ html.dark .text-sky-700:not(aside):not(aside *):not([class*="dark:text-"]) {
 
 html.dark .bg-purple-50:not(aside):not(aside *):not([class*="dark:bg-"]),
 html.dark .bg-purple-100:not(aside):not(aside *):not([class*="dark:bg-"]) {
-  background-color: rgba(168, 85, 247, 0.15);
+  background-color: rgba(168, 85, 247, 0.16);
 }
 html.dark .border-purple-200:not(aside):not(aside *):not([class*="dark:border-"]) {
-  border-color: rgba(168, 85, 247, 0.32);
+  border-color: rgba(168, 85, 247, 0.34);
 }
 html.dark .text-purple-800:not(aside):not(aside *):not([class*="dark:text-"]),
 html.dark .text-purple-700:not(aside):not(aside *):not([class*="dark:text-"]) {
   color: #d8b4fe;
 }
 
-/* Active dark buttons inside slate-900 cards */
+/* Active dark buttons inside dark forest cards */
 html.dark button.bg-slate-900:not(aside):not(aside *):not([class*="dark:bg-"]),
 html.dark a.bg-slate-900:not(aside):not(aside *):not([class*="dark:bg-"]) {
-  background-color: #1e293b;
-  box-shadow: inset 0 0 0 1px #475569;
-  color: #f8fafc;
+  background-color: #0b4f24;
+  box-shadow: inset 0 0 0 1px rgba(108, 224, 0, 0.3);
+  color: #f4fbf6;
 }
 html.dark button.bg-slate-900:not(aside):not(aside *):not([class*="dark:bg-"]):hover,
 html.dark a.bg-slate-900:not(aside):not(aside *):not([class*="dark:bg-"]):hover {
-  background-color: #334155;
+  background-color: #138a24;
 }
 
 /* Table headers & Form Controls */
 html.dark thead:not([class*="dark:bg-"]) {
-  background-color: rgba(2, 6, 23, 0.55) !important;
-  color: #94a3b8;
-  border-color: rgba(51, 65, 85, 0.8);
+  background-color: rgba(4, 25, 14, 0.72) !important;
+  color: #8fb09c;
+  border-color: rgba(191, 232, 203, 0.14);
 }
 
 html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 html.dark select,
 html.dark textarea {
-  background-color: #0b1120;
-  color: #f8fafc;
-  border-color: #334155;
+  background-color: #04190e;
+  color: #f4fbf6;
+  border-color: rgba(191, 232, 203, 0.22);
 }
 
 html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"])::placeholder,
 html.dark textarea::placeholder {
-  color: #64748b;
+  color: #60806d;
 }
 
 html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
 html.dark select:focus,
 html.dark textarea:focus {
-  background-color: #0f172a;
-  border-color: #10b981;
+  background-color: #062415;
+  border-color: #138a24;
 }
 
 html.dark select option {
-  background-color: #0f172a;
-  color: #f8fafc;
+  background-color: #062415;
+  color: #f4fbf6;
 }
 
 /* Clean print layout for GST Tax Invoices */
@@ -377,6 +544,6 @@ html.dark select option {
   body,
   html.dark body {
     background: #ffffff !important;
-    color: #0f172a !important;
+    color: #062415 !important;
   }
 }

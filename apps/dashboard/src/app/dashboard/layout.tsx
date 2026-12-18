@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
+import { buildLoginRedirectWithNext } from '@convoza/shared-types';
 import { Sidebar } from '../../components/Sidebar';
 import { TopNav } from '../../components/TopNav';
 import {
@@ -43,7 +44,8 @@ export default function DashboardLayout({
         if (!me?.id) {
           authVerifiedRef.current = false;
           clearWorkspaceSessionUiState();
-          window.location.replace('/dashboard/login');
+          const currentTarget = `${window.location.pathname}${window.location.search}`;
+          window.location.replace(buildLoginRedirectWithNext(currentTarget, 'dashboard'));
           return;
         }
         const storedOrgId = localStorage.getItem('convoza_org_id') || '';
@@ -72,7 +74,8 @@ export default function DashboardLayout({
         if (status === 401 || status === 403) {
           authVerifiedRef.current = false;
           clearWorkspaceSessionUiState();
-          window.location.replace('/dashboard/login');
+          const currentTarget = `${window.location.pathname}${window.location.search}`;
+          window.location.replace(buildLoginRedirectWithNext(currentTarget, 'dashboard'));
           return;
         }
         // Transient 429 / 5xx / network hiccup — do NOT clear session or auto-logout
@@ -94,14 +97,14 @@ export default function DashboardLayout({
 
   if (sessionRetryError && !authChecked) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center p-6 text-center gap-4">
-        <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 max-w-md">
+      <div className="min-h-screen bg-[#f4fbf6] dark:bg-[#04190e] flex flex-col items-center justify-center p-6 text-center gap-4">
+        <p className="text-sm font-semibold text-[#395244] dark:text-[#d5e5db] max-w-md">
           {sessionRetryError}
         </p>
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors"
+          className="wa-primary-pill-btn px-5 py-2.5 text-white text-xs font-semibold cursor-pointer"
         >
           Retry Connection
         </button>
@@ -110,11 +113,11 @@ export default function DashboardLayout({
   }
 
   if (!authChecked) {
-    return <div className="min-h-screen bg-slate-50 dark:bg-slate-950" />;
+    return <div className="min-h-screen bg-[#f4fbf6] dark:bg-[#04190e]" />;
   }
 
   return (
-    <div className="flex h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-hidden font-sans">
+    <div className="flex h-screen bg-[#f4fbf6] dark:bg-[#04190e] text-[#062415] dark:text-[#eef8f1] overflow-hidden font-sans">
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <TopNav onToggleSidebar={() => setSidebarOpen(!sidebarOpen)} />

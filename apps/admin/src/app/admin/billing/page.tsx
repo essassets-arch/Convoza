@@ -78,7 +78,7 @@ export default function AdminBillingPage() {
   const [llmForm, setLlmForm] = useState({
     providerMode: 'OPENAI_COMPATIBLE',
     endpointUrl: '',
-    modelName: 'convoza-llm-v1',
+    modelName: 'wa-ignite-llm-v1',
     apiKey: '',
     webhookSecret: '',
   });
@@ -140,7 +140,7 @@ export default function AdminBillingPage() {
       setLlmForm({
         providerMode: s.PLATFORM_LLM_PROVIDER_MODE || 'OPENAI_COMPATIBLE',
         endpointUrl: s.PLATFORM_LLM_ENDPOINT_URL || '',
-        modelName: s.PLATFORM_LLM_MODEL || 'convoza-llm-v1',
+        modelName: s.PLATFORM_LLM_MODEL || 'wa-ignite-llm-v1',
         apiKey: s.PLATFORM_LLM_API_KEY || '',
         webhookSecret: s.PLATFORM_LLM_WEBHOOK_SECRET || '',
       });
@@ -533,7 +533,7 @@ export default function AdminBillingPage() {
             <button
               type="submit"
               disabled={savingRates}
-              className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-md cursor-pointer disabled:opacity-60"
+              className="wa-primary-pill-btn px-5 py-2.5 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
             >
               {savingRates ? 'Saving Rate Card...' : 'Save Rate Card & GST Settings'}
             </button>
@@ -543,6 +543,7 @@ export default function AdminBillingPage() {
         {/* SECTION 2: Razorpay Payment Gateway Configuration */}
         <form
           onSubmit={handleSaveGateway}
+          autoComplete="off"
           className="xl:col-span-4 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-6 shadow-xs flex flex-col justify-between space-y-5"
         >
           <div className="space-y-4">
@@ -565,15 +566,32 @@ export default function AdminBillingPage() {
             </div>
 
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              Paste your live or test Razorpay API keys (`rzp_live_...` or `rzp_test_...`) to enable instant self-serve UPI, Card, and NetBanking wallet top-ups & SaaS subscriptions.
+              Paste your live or test Razorpay API keys (
+              <code className="px-1 py-0.5 rounded bg-slate-100 dark:bg-[#0b331d] font-mono text-[11px]">
+                rzp_live_...
+              </code>{' '}
+              or{' '}
+              <code className="px-1 py-0.5 rounded bg-slate-100 dark:bg-[#0b331d] font-mono text-[11px]">
+                rzp_test_...
+              </code>
+              ) to enable instant self-serve UPI, Card, and NetBanking wallet top-ups &amp; SaaS subscriptions.
             </p>
 
             <div>
-              <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-300 mb-1">
+              <label
+                htmlFor="wa-admin-rzp-key-id"
+                className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-300 mb-1"
+              >
                 RAZORPAY_KEY_ID
               </label>
               <input
+                id="wa-admin-rzp-key-id"
+                name="wa_admin_rzp_key_id"
                 type="text"
+                autoComplete="off"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                spellCheck={false}
                 placeholder="rzp_live_xxxxxxxxxxxxxx"
                 value={gatewayForm.razorpayKeyId}
                 onChange={(e) =>
@@ -584,11 +602,19 @@ export default function AdminBillingPage() {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-300 mb-1">
+              <label
+                htmlFor="wa-admin-rzp-key-secret"
+                className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-300 mb-1"
+              >
                 RAZORPAY_KEY_SECRET
               </label>
               <input
+                id="wa-admin-rzp-key-secret"
+                name="wa_admin_rzp_key_secret"
                 type="password"
+                autoComplete="new-password"
+                data-lpignore="true"
+                data-1p-ignore="true"
                 placeholder="Paste new secret to update"
                 value={gatewayForm.razorpayKeySecret}
                 onChange={(e) =>
@@ -606,7 +632,7 @@ export default function AdminBillingPage() {
             <button
               type="submit"
               disabled={savingGateway}
-              className="w-full py-2.5 px-4 rounded-xl bg-slate-900 dark:bg-sky-600 hover:opacity-95 text-white text-xs font-bold shadow-md cursor-pointer disabled:opacity-60"
+              className="wa-primary-pill-btn w-full py-2.5 px-4 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
             >
               {savingGateway ? 'Updating Gateway...' : 'Save Razorpay Credentials'}
             </button>
@@ -672,6 +698,7 @@ export default function AdminBillingPage() {
 
         <form
           onSubmit={handleSavePlatformLlm}
+          autoComplete="off"
           className="xl:col-span-5 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-6 shadow-xs space-y-3 text-xs"
         >
           <div className="pb-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
@@ -684,10 +711,15 @@ export default function AdminBillingPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+              <label
+                htmlFor="wa-admin-llm-mode"
+                className="block text-[10px] font-bold uppercase text-slate-500 mb-1"
+              >
                 Adapter Mode
               </label>
               <select
+                id="wa-admin-llm-mode"
+                name="wa_admin_llm_mode"
                 value={llmForm.providerMode}
                 onChange={(e) => setLlmForm({ ...llmForm, providerMode: e.target.value })}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-bold"
@@ -697,11 +729,17 @@ export default function AdminBillingPage() {
               </select>
             </div>
             <div>
-              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+              <label
+                htmlFor="wa-admin-llm-model"
+                className="block text-[10px] font-bold uppercase text-slate-500 mb-1"
+              >
                 Model Name
               </label>
               <input
+                id="wa-admin-llm-model"
+                name="wa_admin_llm_model"
                 type="text"
+                autoComplete="off"
                 value={llmForm.modelName}
                 onChange={(e) => setLlmForm({ ...llmForm, modelName: e.target.value })}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono"
@@ -710,11 +748,20 @@ export default function AdminBillingPage() {
           </div>
 
           <div>
-            <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+            <label
+              htmlFor="wa-admin-llm-endpoint"
+              className="block text-[10px] font-bold uppercase text-slate-500 mb-1"
+            >
               HTTPS Endpoint URL
             </label>
             <input
+              id="wa-admin-llm-endpoint"
+              name="wa_admin_llm_endpoint"
               type="url"
+              autoComplete="off"
+              data-lpignore="true"
+              data-1p-ignore="true"
+              spellCheck={false}
               value={llmForm.endpointUrl}
               onChange={(e) => setLlmForm({ ...llmForm, endpointUrl: e.target.value })}
               placeholder="https://llm.emperorsmartsolutions.com/v1/chat/completions"
@@ -724,11 +771,19 @@ export default function AdminBillingPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+              <label
+                htmlFor="wa-admin-llm-api-key"
+                className="block text-[10px] font-bold uppercase text-slate-500 mb-1"
+              >
                 Bearer API Key
               </label>
               <input
+                id="wa-admin-llm-api-key"
+                name="wa_admin_llm_api_key"
                 type="password"
+                autoComplete="new-password"
+                data-lpignore="true"
+                data-1p-ignore="true"
                 value={llmForm.apiKey}
                 onChange={(e) => setLlmForm({ ...llmForm, apiKey: e.target.value })}
                 placeholder="sk-..."
@@ -736,11 +791,19 @@ export default function AdminBillingPage() {
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+              <label
+                htmlFor="wa-admin-llm-webhook-secret"
+                className="block text-[10px] font-bold uppercase text-slate-500 mb-1"
+              >
                 Webhook Secret
               </label>
               <input
+                id="wa-admin-llm-webhook-secret"
+                name="wa_admin_llm_webhook_secret"
                 type="password"
+                autoComplete="new-password"
+                data-lpignore="true"
+                data-1p-ignore="true"
                 value={llmForm.webhookSecret}
                 onChange={(e) => setLlmForm({ ...llmForm, webhookSecret: e.target.value })}
                 placeholder="whsec_..."
@@ -752,7 +815,7 @@ export default function AdminBillingPage() {
           <button
             type="submit"
             disabled={savingLlm}
-            className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer disabled:opacity-60"
+            className="wa-primary-pill-btn w-full py-2.5 text-white font-bold cursor-pointer disabled:opacity-60"
           >
             {savingLlm ? 'Saving...' : 'Save Platform Default Custom LLM'}
           </button>

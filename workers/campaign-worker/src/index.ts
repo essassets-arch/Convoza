@@ -6,10 +6,26 @@ const prisma = new PrismaClient();
 let isRunning = true;
 let lastMaintenanceAt = 0;
 
+if (
+  process.env.NODE_ENV === 'production' &&
+  (!process.env.CREDENTIALS_ENCRYPTION_KEY || process.env.CREDENTIALS_ENCRYPTION_KEY.length < 24)
+) {
+  throw new Error('FATAL: CREDENTIALS_ENCRYPTION_KEY must be >=24 chars in production campaign-worker.');
+}
+
+let cachedSettingsMap: Record<string, string> | null = null;
+let cachedSettingsExpiresAt = 0;
+
 async function getCategoryCostAndRate(org: any, category: string) {
-  const settings = await prisma.systemSetting.findMany();
-  const map: Record<string, string> = {};
-  for (const s of settings) map[s.key] = s.value;
+  const now = Date.now();
+  let map = cachedSettingsMap;
+  if (!map || now >= cachedSettingsExpiresAt) {
+    const settings = await prisma.systemSetting.findMany();
+    map = {};
+    for (const s of settings) map[s.key] = s.value;
+    cachedSettingsMap = map;
+    cachedSettingsExpiresAt = now + 30_000;
+  }
 
   const cat = String(category || 'MARKETING').toUpperCase();
   const metaPaise =
@@ -112,24 +128,28 @@ async function processCampaignBatch(job: any) {
         try {
           if (campaign.organization.billingMode === 'PREPAID_WALLET' && sellPaise > 0) {
             const debited = await prisma.$transaction(async (tx) => {
+              const updated = await tx.organization.updateMany({
+                where: {
+                  id: campaign.organizationId,
+                  walletBalancePaise: { gte: sellPaise },
+                },
+                data: {
+                  walletBalancePaise: { decrement: sellPaise },
+                },
+              });
+              if (updated.count === 0) {
+                return false;
+              }
               const curOrg = await tx.organization.findUnique({
                 where: { id: campaign.organizationId },
                 select: { walletBalancePaise: true },
-              });
-              if (!curOrg || curOrg.walletBalancePaise < sellPaise) {
-                return false;
-              }
-              const nextBal = curOrg.walletBalancePaise - sellPaise;
-              await tx.organization.update({
-                where: { id: campaign.organizationId },
-                data: { walletBalancePaise: nextBal },
               });
               await tx.walletTransaction.create({
                 data: {
                   organizationId: campaign.organizationId,
                   type: 'DEBIT_MESSAGE',
                   amountPaise: sellPaise,
-                  balanceAfterPaise: nextBal,
+                  balanceAfterPaise: curOrg?.walletBalancePaise ?? 0,
                   description: `Campaign "${campaign.name}" to ${r.contact.phone}`,
                   referenceId: campaign.id,
                 },

@@ -566,6 +566,39 @@ export class RedisSecurityService implements OnModuleDestroy {
     return true;
   }
 
+  /**
+   * Short-TTL Redis JSON cache helpers for high-frequency read paths (system settings, plans, analytics).
+   * Gracefully degrades to cache-miss if Redis is unavailable so availability is never impacted.
+   */
+  async getCachedJson<T>(cacheKey: string): Promise<T | null> {
+    if (!this.redis || !this.isRedisHealthy) return null;
+    try {
+      const raw = await this.redis.get(cacheKey);
+      if (!raw) return null;
+      return JSON.parse(raw) as T;
+    } catch {
+      return null;
+    }
+  }
+
+  async setCachedJson(cacheKey: string, value: unknown, ttlSeconds = 30): Promise<void> {
+    if (!this.redis || !this.isRedisHealthy) return;
+    try {
+      await this.redis.set(cacheKey, JSON.stringify(value), 'EX', Math.max(1, Math.floor(ttlSeconds)));
+    } catch {
+      // Best-effort cache write
+    }
+  }
+
+  async deleteCacheKeys(...keys: string[]): Promise<void> {
+    if (!this.redis || !this.isRedisHealthy || keys.length === 0) return;
+    try {
+      await this.redis.del(...keys);
+    } catch {
+      // Best-effort invalidation
+    }
+  }
+
   async onModuleDestroy(): Promise<void> {
     if (this.cleanupTimer) clearInterval(this.cleanupTimer);
     if (this.redis) {

@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Script from 'next/script';
-import { WhatsAppIcon } from '../../components/WhatsAppIcon';
+import { WaIgniteAuthShell } from '../../components/WaIgniteAuthShell';
 import {
   getApiBaseUrl,
   buildDashboardRedirectUrl,
@@ -21,6 +21,9 @@ import {
   EyeOff,
   ShieldCheck,
   KeyRound,
+  MessageSquare,
+  PhoneCall,
+  Users,
 } from 'lucide-react';
 
 export default function LoginPage() {
@@ -105,9 +108,14 @@ export default function LoginPage() {
         csrfToken: json.data.csrfToken,
       });
 
+      const rawNext =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('next')
+          : null;
       window.location.href = buildDashboardRedirectUrl({
         orgId: primaryOrg?.id,
         orgName: primaryOrg?.name,
+        nextPath: rawNext,
       });
     } catch (err: any) {
       setError(err.message || 'Unable to reach sign-in service');
@@ -146,9 +154,14 @@ export default function LoginPage() {
         csrfToken: json.data.csrfToken,
       });
 
+      const rawNext =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('next')
+          : null;
       window.location.href = buildDashboardRedirectUrl({
         orgId: primaryOrg?.id,
         orgName: primaryOrg?.name,
+        nextPath: rawNext,
       });
     } catch (err: any) {
       setError(err.message || 'Could not verify code');
@@ -189,7 +202,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:py-16 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
+    <WaIgniteAuthShell mode="login">
       {siteKey && (
         <Script
           src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
@@ -197,224 +210,343 @@ export default function LoginPage() {
         />
       )}
 
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[400px] bg-emerald-500/8 rounded-full blur-3xl pointer-events-none" />
-
-      <div className="max-w-md w-full mx-auto relative z-10">
-        <div className="text-center mb-8">
-          <Link href="/" className="inline-flex items-center gap-2 group">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#25D366] via-emerald-600 to-[#128C7E] flex items-center justify-center text-white shadow-lg shadow-emerald-500/25 group-hover:scale-105 transition-transform">
-              <WhatsAppIcon className="w-7 h-7 fill-white" />
-            </div>
-          </Link>
-          <div className="mt-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[10.5px] font-bold uppercase tracking-wider">
-            <WhatsAppIcon className="w-3.5 h-3.5 fill-[#25D366]" />
-            <span>Official Meta Cloud Platform</span>
-          </div>
-          <h1 className="mt-3 text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-            {mfaChallengeToken ? 'Two-Step Verification' : 'Sign in to CONVOZA'}
-          </h1>
-          <p className="mt-1.5 text-xs sm:text-sm text-slate-600">
-            {mfaChallengeToken
-              ? 'Enter the 6-digit code from your authenticator app or a backup code'
-              : 'Access your team inbox, broadcasts, and WhatsApp automations'}
-          </p>
-        </div>
-
-        <div className="bg-white rounded-[28px] border border-slate-200/90 p-7 sm:p-9 shadow-[0_12px_45px_rgba(0,0,0,0.05)] relative">
-          {error && (
-            <div className="mb-5 p-3.5 bg-rose-50 border border-rose-200 rounded-2xl flex items-center gap-2.5 text-rose-700 text-xs">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
-              <span className="font-medium">{error}</span>
-            </div>
-          )}
-
-          {mfaChallengeToken ? (
-            <form onSubmit={handleVerifyMfa} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1.5">
-                  Verification or Backup Code
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                    <KeyRound className="w-4 h-4" />
-                  </div>
-                  <input
-                    type="text"
-                    required
-                    autoFocus
-                    value={mfaCode}
-                    onChange={(e) => setMfaCode(e.target.value)}
-                    placeholder="123456 or ABCD-EFGH"
-                    className="w-full pl-10 pr-4 py-3 rounded-2xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-bold tracking-widest text-slate-800"
-                  />
-                </div>
+      <div className="max-w-[1120px] w-full mx-auto">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
+          {/* Left Column: Crisp White WA IGNITE Sign-In Card (7 cols) */}
+          <div className="lg:col-span-7 flex flex-col justify-center">
+            <div className="bg-white rounded-[28px] border border-[#bfe8cb] p-6 sm:p-10 shadow-[0_24px_70px_rgba(4,25,14,0.09)]">
+              {/* Eyebrow Dot */}
+              <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-[#f4fbf6] border border-[#bfe8cb] mb-5">
+                <span className="wa-eyebrow-dot" aria-hidden="true" />
+                <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#0b4f24]">
+                  {mfaChallengeToken ? 'Two-Step Verification' : 'Workspace Sign In'}
+                </span>
               </div>
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-[#128C7E] text-white font-bold text-sm shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 disabled:opacity-70 cursor-pointer"
-              >
-                {loading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Verifying...</span>
-                  </>
+              <h1 className="text-2xl sm:text-[2rem] font-bold text-[#062415] tracking-[-0.025em] leading-[1.15]">
+                {mfaChallengeToken ? (
+                  'Verify your identity'
                 ) : (
                   <>
-                    <span>Verify &amp; Continue</span>
-                    <ArrowRight className="w-4 h-4" />
+                    Welcome back to <span className="text-[#138a24]">WA IGNITE</span>
                   </>
                 )}
-              </button>
+              </h1>
+              <p className="mt-2 text-sm text-[#4f6b5b] leading-relaxed">
+                {mfaChallengeToken
+                  ? 'Enter the 6-digit code from your authenticator app or one of your backup codes.'
+                  : 'Sign in to access your shared inbox, multilingual AI chatbot, bulk broadcasts, and voice calls.'}
+              </p>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setMfaChallengeToken(null);
-                  setMfaCode('');
-                  setError(null);
-                }}
-                className="w-full text-center text-xs font-bold text-slate-500 hover:text-slate-800 pt-1 cursor-pointer"
-              >
-                ← Use a different account
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handleLogin} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1.5">
-                  Work Email
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                    <Mail className="w-4 h-4" />
-                  </div>
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="founder@emperorsmartsolutions.com"
-                    className="w-full pl-10 pr-4 py-3 rounded-2xl border border-slate-200 bg-slate-50/50 hover:bg-white focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-medium text-slate-800"
-                  />
+              {error && (
+                <div
+                  role="alert"
+                  className="mt-5 p-3.5 bg-rose-50 border border-rose-200 rounded-2xl flex items-center gap-2.5 text-rose-800 text-xs"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                  <span className="font-semibold">{error}</span>
                 </div>
-              </div>
+              )}
 
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-bold uppercase text-slate-700 tracking-wider">
-                    Password
-                  </label>
+              {mfaChallengeToken ? (
+                <form onSubmit={handleVerifyMfa} className="mt-6 space-y-5">
+                  <div>
+                    <label
+                      htmlFor="loginMfaCode"
+                      className="block text-xs font-bold uppercase text-[#395244] tracking-wider mb-2"
+                    >
+                      Verification or Backup Code
+                    </label>
+                    <div className="relative">
+                      <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[#7c9686]">
+                        <KeyRound className="w-4 h-4" />
+                      </div>
+                      <input
+                        id="loginMfaCode"
+                        type="text"
+                        required
+                        autoFocus
+                        value={mfaCode}
+                        onChange={(e) => setMfaCode(e.target.value)}
+                        placeholder="123456 or ABCD-EFGH"
+                        className="w-full pl-11 pr-4 py-3.5 rounded-2xl border border-[#d5e5db] bg-[#f6fbf8] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#138a24]/30 focus:border-[#138a24] text-sm font-bold tracking-widest text-[#062415] transition-colors"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="wa-primary-pill-btn w-full py-3.5 px-5 text-white font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-70 cursor-pointer"
+                  >
+                    {loading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Verifying...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Verify &amp; Continue</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => {
-                      setForgotEmail(email);
-                      setForgotMessage(null);
-                      setShowForgot(true);
+                      setMfaChallengeToken(null);
+                      setMfaCode('');
+                      setError(null);
                     }}
-                    className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer"
+                    className="w-full text-center text-xs font-semibold text-[#4f6b5b] hover:text-[#062415] pt-1 cursor-pointer"
                   >
-                    Forgot password?
+                    ← Use a different account
                   </button>
-                </div>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                    <Lock className="w-4 h-4" />
+                </form>
+              ) : (
+                <form onSubmit={handleLogin} className="mt-6 space-y-5">
+                  <div>
+                    <label
+                      htmlFor="loginEmail"
+                      className="block text-xs font-bold uppercase text-[#395244] tracking-wider mb-2"
+                    >
+                      Work Email
+                    </label>
+                    <div className="relative">
+                      <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[#7c9686]">
+                        <Mail className="w-4 h-4" />
+                      </div>
+                      <input
+                        id="loginEmail"
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="you@company.com"
+                        className="w-full pl-11 pr-4 py-3.5 rounded-2xl border border-[#d5e5db] bg-[#f6fbf8] hover:bg-white focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#138a24]/30 focus:border-[#138a24] text-sm font-medium text-[#062415] placeholder:text-[#7c9686] transition-colors"
+                      />
+                    </div>
                   </div>
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••••••"
-                    className="w-full pl-10 pr-11 py-3 rounded-2xl border border-slate-200 bg-slate-50/50 hover:bg-white focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-medium text-slate-800"
-                  />
-                  <button
-                    type="button"
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <label
+                        htmlFor="loginPassword"
+                        className="block text-xs font-bold uppercase text-[#395244] tracking-wider"
+                      >
+                        Password
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setForgotEmail(email);
+                          setForgotMessage(null);
+                          setShowForgot(true);
+                        }}
+                        className="text-xs font-semibold text-[#138a24] hover:text-[#0b4f24] hover:underline cursor-pointer"
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[#7c9686]">
+                        <Lock className="w-4 h-4" />
+                      </div>
+                      <input
+                        id="loginPassword"
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Enter your password"
+                        className="w-full pl-11 pr-12 py-3.5 rounded-2xl border border-[#d5e5db] bg-[#f6fbf8] hover:bg-white focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#138a24]/30 focus:border-[#138a24] text-sm font-medium text-[#062415] placeholder:text-[#7c9686] transition-colors"
+                      />
+                      <button
+                        type="button"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute inset-y-0 right-0 pr-4 flex items-center text-[#7c9686] hover:text-[#062415] cursor-pointer"
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {siteKey && <div ref={turnstileRef} className="pt-1" />}
+
+                  <div className="pt-1">
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="wa-primary-pill-btn w-full py-3.5 px-5 text-white font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-70 cursor-pointer"
+                    >
+                      {loading ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>Signing in...</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>Sign In to Workspace</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              <div className="mt-7 pt-5 border-t border-[#e4f0e8] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#4f6b5b]">
+                <span>Don&apos;t have a workspace yet?</span>
+                <Link
+                  href="/register"
+                  className="font-bold text-[#138a24] hover:text-[#0b4f24] hover:underline inline-flex items-center gap-1"
+                >
+                  <span>Start 14-day free trial</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-center justify-center gap-2 text-xs text-[#4f6b5b]">
+              <ShieldCheck className="w-4 h-4 text-[#138a24] shrink-0" />
+              <span>Protected with smart login verification &amp; two-step security</span>
+            </div>
+          </div>
+
+          {/* Right Column: Deep Forest Editorial WA IGNITE Brand Panel (5 cols) */}
+          <div className="lg:col-span-5 flex">
+            <div className="w-full rounded-[28px] bg-gradient-to-br from-[#04190e] via-[#062415] to-[#0b4f24] border border-[#6ce000]/20 p-7 sm:p-9 text-white shadow-[0_28px_80px_rgba(4,25,14,0.22)] flex flex-col justify-between relative overflow-hidden">
+              <div
+                className="absolute -top-24 -right-24 w-64 h-64 rounded-full bg-[#6ce000]/15 blur-3xl pointer-events-none"
+                aria-hidden="true"
+              />
+              <div
+                className="absolute -bottom-24 -left-16 w-56 h-56 rounded-full bg-[#00a87e]/15 blur-3xl pointer-events-none"
+                aria-hidden="true"
+              />
+
+              <div className="relative z-10">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-[#b7f578]/25 text-[#b7f578] text-[11px] font-bold uppercase tracking-[0.12em]">
+                  <span className="w-2 h-2 rounded-full bg-[#6ce000] animate-pulse" aria-hidden="true" />
+                  <span>One Centralized Workspace</span>
+                </div>
+
+                <h2 className="mt-5 text-2xl sm:text-[1.9rem] font-bold tracking-[-0.025em] leading-[1.15]">
+                  Ignite Conversations.
+                  <br />
+                  <span className="text-white/75">Automate</span>{' '}
+                  <span className="text-[#6ce000]">Growth.</span>
+                </h2>
+
+                <p className="mt-3 text-sm text-[#d5e5db]/85 leading-relaxed">
+                  Everything your team needs to reply faster, qualify leads automatically, and close more sales on WhatsApp.
+                </p>
+
+                <div className="mt-7 space-y-3.5">
+                  <div className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-white/[0.06] border border-white/10">
+                    <div className="w-9 h-9 rounded-xl bg-[#138a24]/30 border border-[#6ce000]/30 text-[#b7f578] flex items-center justify-center shrink-0">
+                      <MessageSquare className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-white">Multilingual 24/7 AI Chatbot</div>
+                      <p className="text-xs text-[#d5e5db]/80 mt-0.5 leading-relaxed">
+                        Answers product, pricing &amp; order questions in Hindi, Hinglish, Gujarati &amp; English.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-white/[0.06] border border-white/10">
+                    <div className="w-9 h-9 rounded-xl bg-[#00a87e]/25 border border-[#00a87e]/40 text-[#b7f578] flex items-center justify-center shrink-0">
+                      <Users className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-white">Shared Team Inbox &amp; CRM</div>
+                      <p className="text-xs text-[#d5e5db]/80 mt-0.5 leading-relaxed">
+                        Smart agent routing, private team notes, drip sequences &amp; UPI payment links.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-white/[0.06] border border-white/10">
+                    <div className="w-9 h-9 rounded-xl bg-[#138a24]/30 border border-[#6ce000]/30 text-[#b7f578] flex items-center justify-center shrink-0">
+                      <PhoneCall className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-white">WhatsApp AI Voice Calling</div>
+                      <p className="text-xs text-[#d5e5db]/80 mt-0.5 leading-relaxed">
+                        Natural voice follow-ups with automatic call summaries and instant lead updates.
+                      </p>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {siteKey && <div ref={turnstileRef} className="pt-1" />}
-
-              <div className="pt-2">
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-[#128C7E] hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-sm shadow-lg shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 disabled:opacity-70 cursor-pointer"
-                >
-                  {loading ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Signing in...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Sign In to Workspace</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
+              <div className="relative z-10 mt-8 pt-5 border-t border-white/15 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="bg-white rounded-xl px-2.5 py-1.5 shadow-sm">
+                    <img
+                      src="/wa-ignite/images/wa-ignite-logo.png"
+                      width={500}
+                      height={400}
+                      alt="WA IGNITE"
+                      className="h-7 w-auto object-contain block"
+                    />
+                  </div>
+                  <span className="text-xs text-[#d5e5db]/85 font-medium">By Emperor Smart Solutions</span>
+                </div>
+                <span className="text-[11px] font-semibold text-[#b7f578]">4 Languages</span>
               </div>
-            </form>
-          )}
-
-          <div className="mt-6 pt-5 border-t border-slate-100 text-center">
-            <p className="text-xs text-slate-600">
-              Don&apos;t have a workspace yet?{' '}
-              <Link href="/register" className="font-bold text-emerald-700 hover:underline">
-                Start 14-day free trial →
-              </Link>
-            </p>
+            </div>
           </div>
-        </div>
-
-        <div className="mt-5 flex items-center justify-center gap-2 text-[11px] text-slate-500">
-          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-          <span>Protected with smart bot defense &amp; two-step account security</span>
         </div>
       </div>
 
+      {/* Reset Password Modal (WA IGNITE Styled) */}
       {showForgot && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4">
-            <h2 className="text-lg font-black text-slate-900">Reset Your Password</h2>
-            <p className="text-xs text-slate-600">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="waForgotTitle"
+          className="fixed inset-0 z-50 bg-[#04190e]/65 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-[28px] border border-[#bfe8cb] max-w-md w-full p-6 sm:p-7 shadow-[0_28px_80px_rgba(4,25,14,0.28)] space-y-4">
+            <h2 id="waForgotTitle" className="text-xl font-bold text-[#062415] tracking-tight">
+              Reset Your Password
+            </h2>
+            <p className="text-xs text-[#4f6b5b] leading-relaxed">
               Enter your work email and we&apos;ll send a one-time link valid for 20 minutes to reset your password.
             </p>
             {forgotMessage && (
-              <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-                <span>{forgotMessage}</span>
+              <div className="p-3.5 rounded-2xl bg-[#ebf8ef] border border-[#bfe8cb] text-[#0b4f24] text-xs flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-[#138a24]" />
+                <span className="font-medium">{forgotMessage}</span>
               </div>
             )}
-            <form onSubmit={handleForgotSubmit} className="space-y-3">
+            <form onSubmit={handleForgotSubmit} className="space-y-4">
               <input
                 type="email"
                 required
                 value={forgotEmail}
                 onChange={(e) => setForgotEmail(e.target.value)}
                 placeholder="you@company.com"
-                className="w-full px-4 py-3 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-4 py-3 rounded-2xl border border-[#d5e5db] bg-[#f6fbf8] focus:bg-white text-sm text-[#062415] focus:outline-none focus:ring-2 focus:ring-[#138a24]/30 focus:border-[#138a24]"
               />
               <div className="flex items-center justify-end gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setShowForgot(false)}
-                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                  className="px-4 py-2.5 rounded-full text-xs font-semibold text-[#4f6b5b] hover:bg-[#f4fbf6] cursor-pointer"
                 >
                   Close
                 </button>
                 <button
                   type="submit"
                   disabled={forgotSending}
-                  className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-60 cursor-pointer"
+                  className="wa-primary-pill-btn px-5 py-2.5 text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
                 >
                   {forgotSending ? 'Sending...' : 'Send Reset Link'}
                 </button>
@@ -423,6 +555,6 @@ export default function LoginPage() {
           </div>
         </div>
       )}
-    </div>
+    </WaIgniteAuthShell>
   );
 }

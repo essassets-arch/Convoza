@@ -1,3 +1,5 @@
+import { buildLoginRedirectWithNext } from '@convoza/shared-types';
+
 export function getAdminApiBaseUrl(): string {
   if (process.env.NEXT_PUBLIC_API_URL) {
     return process.env.NEXT_PUBLIC_API_URL.replace(/\/$/, '');
@@ -13,6 +15,9 @@ export function getAdminApiBaseUrl(): string {
 }
 
 export function getUserDashboardUrl(): string {
+  if (process.env.NEXT_PUBLIC_DASHBOARD_URL) {
+    return process.env.NEXT_PUBLIC_DASHBOARD_URL.replace(/\/$/, '');
+  }
   if (typeof window !== 'undefined') {
     const { protocol, hostname, port } = window.location;
     if (port === '3002') {
@@ -204,7 +209,8 @@ export async function adminFetch<T = any>(path: string, init?: RequestInit): Pro
   if (res.status === 401 || res.status === 403) {
     if (typeof window !== 'undefined' && !path.includes('/auth/login')) {
       clearAdminSessionUiState();
-      window.location.replace('/admin/login');
+      const currentTarget = `${window.location.pathname}${window.location.search}`;
+      window.location.replace(buildLoginRedirectWithNext(currentTarget, 'admin'));
     }
     const authErr: any = new Error('Super Admin authentication required');
     authErr.status = res.status;

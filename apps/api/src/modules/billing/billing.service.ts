@@ -7,6 +7,8 @@ import {
 import axios from 'axios';
 import * as crypto from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
+import { RedisSecurityService } from '../../common/security/redis-security.service';
+import { decryptSecret } from '@convoza/configuration';
 import {
   CreateCheckoutDto,
   VerifyPaymentDto,
@@ -18,25 +20,38 @@ import {
   BillingInterval,
 } from '@convoza/shared-types';
 
+const CACHE_KEY_SYSTEM_SETTINGS = 'cache:billing:system-settings';
+const CACHE_KEY_ACTIVE_PLANS = 'cache:billing:active-plans';
+
 @Injectable()
 export class BillingService {
   private readonly logger = new Logger(BillingService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redisSecurity?: RedisSecurityService
+  ) {}
 
   async getSystemSettingsMap(): Promise<Record<string, string>> {
+    const cached = await this.redisSecurity?.getCachedJson<Record<string, string>>(
+      CACHE_KEY_SYSTEM_SETTINGS
+    );
+    if (cached) return cached;
+
     const rows = await this.prisma.systemSetting.findMany();
     const map: Record<string, string> = {};
     for (const r of rows) {
       map[r.key] = r.value;
     }
+    await this.redisSecurity?.setCachedJson(CACHE_KEY_SYSTEM_SETTINGS, map, 30);
     return map;
   }
 
   private async getRazorpayCredentials(): Promise<{ keyId: string; keySecret: string }> {
     const settings = await this.getSystemSettingsMap();
     const keyId = (settings['RAZORPAY_KEY_ID'] || process.env.RAZORPAY_KEY_ID || '').trim();
-    const keySecret = (settings['RAZORPAY_KEY_SECRET'] || process.env.RAZORPAY_KEY_SECRET || '').trim();
+    const rawSecret = (settings['RAZORPAY_KEY_SECRET'] || process.env.RAZORPAY_KEY_SECRET || '').trim();
+    const keySecret = rawSecret ? decryptSecret(rawSecret).trim() : '';
 
     if (
       !keyId ||
@@ -54,10 +69,22 @@ export class BillingService {
   }
 
   async getRateCard(organizationId?: string) {
-    const settings = await this.getSystemSettingsMap();
-    const org = organizationId
-      ? await this.prisma.organization.findUnique({ where: { id: organizationId } })
-      : null;
+    const [settings, org] = await Promise.all([
+      this.getSystemSettingsMap(),
+      organizationId
+        ? this.prisma.organization.findUnique({
+            where: { id: organizationId },
+            select: {
+              billingMode: true,
+              walletBalancePaise: true,
+              rateMarketingPaise: true,
+              rateUtilityPaise: true,
+              rateAuthPaise: true,
+              rateServicePaise: true,
+            },
+          })
+        : Promise.resolve(null),
+    ]);
 
     const metaMarketingPaise = Number(settings['META_COST_MARKETING_PAISE'] ?? 79);
     const metaUtilityPaise = Number(settings['META_COST_UTILITY_PAISE'] ?? 12);
@@ -116,25 +143,33 @@ export class BillingService {
       };
     }
 
-    // Atomic wallet balance check & debit
+    // Atomic race-proof wallet balance check & debit (conditional UPDATE acquires row lock)
     await this.prisma.$transaction(async (tx) => {
-      const org = await tx.organization.findUnique({
-        where: { id: organizationId },
-        select: { walletBalancePaise: true },
+      const debited = await tx.organization.updateMany({
+        where: {
+          id: organizationId,
+          walletBalancePaise: { gte: sellPaise },
+        },
+        data: {
+          walletBalancePaise: { decrement: sellPaise },
+        },
       });
 
-      if (!org || org.walletBalancePaise < sellPaise) {
+      if (debited.count === 0) {
+        const org = await tx.organization.findUnique({
+          where: { id: organizationId },
+          select: { walletBalancePaise: true },
+        });
         const balInr = ((org?.walletBalancePaise || 0) / 100).toFixed(2);
         const reqInr = (sellPaise / 100).toFixed(2);
         throw new BadRequestException(
-          `Insufficient Convoza Prepaid Wallet balance (₹${balInr} available, ₹${reqInr} required for ${category} template). Please top up your wallet in Billing & Quota.`
+          `Insufficient WA IGNITE Prepaid Wallet balance (₹${balInr} available, ₹${reqInr} required for ${category} template). Please top up your wallet in Billing & Quota.`
         );
       }
 
-      const newBalance = org.walletBalancePaise - sellPaise;
-      await tx.organization.update({
+      const updatedOrg = await tx.organization.findUnique({
         where: { id: organizationId },
-        data: { walletBalancePaise: newBalance },
+        select: { walletBalancePaise: true },
       });
 
       await tx.walletTransaction.create({
@@ -142,7 +177,7 @@ export class BillingService {
           organizationId,
           type: 'DEBIT_MESSAGE',
           amountPaise: sellPaise,
-          balanceAfterPaise: newBalance,
+          balanceAfterPaise: updatedOrg?.walletBalancePaise ?? 0,
           description: referenceDescription,
         },
       });
@@ -157,23 +192,36 @@ export class BillingService {
   }
 
   /**
-   * Automatically refunds wallet if Meta webhook reports FAILED delivery
+   * Automatically refunds wallet if Meta webhook reports FAILED delivery (atomic single-claim guard)
    */
   async refundFailedMessageIfCharged(messageId: string) {
     await this.prisma.$transaction(async (tx) => {
-      const msg = await tx.message.findUnique({ where: { id: messageId } });
+      const msg = await tx.message.findUnique({
+        where: { id: messageId },
+        select: { id: true, organizationId: true, chargedPaise: true, walletRefunded: true },
+      });
       if (!msg || msg.chargedPaise <= 0 || msg.walletRefunded) {
+        return;
+      }
+
+      // Atomic conditional claim prevents concurrent duplicate FAILED webhooks from double-refunding
+      const claimed = await tx.message.updateMany({
+        where: {
+          id: messageId,
+          walletRefunded: false,
+          chargedPaise: { gt: 0 },
+        },
+        data: { walletRefunded: true, metaCostPaise: 0, isBillable: false },
+      });
+
+      if (claimed.count === 0) {
         return;
       }
 
       const org = await tx.organization.update({
         where: { id: msg.organizationId },
         data: { walletBalancePaise: { increment: msg.chargedPaise } },
-      });
-
-      await tx.message.update({
-        where: { id: messageId },
-        data: { walletRefunded: true, metaCostPaise: 0, isBillable: false },
+        select: { walletBalancePaise: true },
       });
 
       await tx.walletTransaction.create({
@@ -190,10 +238,15 @@ export class BillingService {
   }
 
   async getPlans() {
-    return this.prisma.plan.findMany({
+    const cached = await this.redisSecurity?.getCachedJson<any[]>(CACHE_KEY_ACTIVE_PLANS);
+    if (cached) return cached;
+
+    const plans = await this.prisma.plan.findMany({
       where: { isActive: true },
       orderBy: { priceMonthly: 'asc' },
     });
+    await this.redisSecurity?.setCachedJson(CACHE_KEY_ACTIVE_PLANS, plans, 60);
+    return plans;
   }
 
   async getSubscription(organizationId: string) {

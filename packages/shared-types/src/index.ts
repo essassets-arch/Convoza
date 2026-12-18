@@ -740,4 +740,79 @@ export interface ChatbotFlowNode {
   nextNodeId?: string;
 }
 
+// ------------------------------------------
+// Auth Portal Redirect Helpers (CWE-601 Safe)
+// ------------------------------------------
+
+export type AuthRedirectSurface = 'dashboard' | 'admin';
+
+/**
+ * Validate a post-login `?next=` target strictly against same-origin portal prefixes.
+ * Blocks protocol-relative URLs (`//evil.com`), external schemes, backslashes, traversal,
+ * control characters, cross-surface paths, and login-loop paths.
+ */
+export function resolveSafePostLoginPath(
+  rawNext: string | null | undefined,
+  surface: AuthRedirectSurface
+): string {
+  const rootPath = surface === 'admin' ? '/admin' : '/dashboard';
+  const loginPath = `${rootPath}/login`;
+
+  if (typeof rawNext !== 'string') return rootPath;
+  const trimmed = rawNext.trim();
+  if (!trimmed || trimmed.length > 512) return rootPath;
+
+  // Reject control characters, backslashes, protocol-relative URLs, or explicit schemes
+  if (
+    /[\x00-\x1f\x7f\\]/.test(trimmed) ||
+    !trimmed.startsWith('/') ||
+    trimmed.startsWith('//') ||
+    trimmed.includes('..')
+  ) {
+    return rootPath;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed, 'https://convoza.local');
+  } catch {
+    return rootPath;
+  }
+
+  if (parsed.origin !== 'https://convoza.local') {
+    return rootPath;
+  }
+
+  const normalizedPath = parsed.pathname;
+  const inSurface =
+    normalizedPath === rootPath || normalizedPath.startsWith(`${rootPath}/`);
+  const isLoginLoop =
+    normalizedPath === loginPath || normalizedPath.startsWith(`${loginPath}/`);
+
+  if (!inSurface || isLoginLoop) {
+    return rootPath;
+  }
+
+  return `${normalizedPath}${parsed.search}${parsed.hash}`;
+}
+
+/**
+ * Build a login redirect URL that safely preserves the requested workspace/admin shortcut
+ * via `?next=...` so users land directly on the target page after signing in.
+ */
+export function buildLoginRedirectWithNext(
+  currentPathWithSearch: string | null | undefined,
+  surface: AuthRedirectSurface
+): string {
+  const rootPath = surface === 'admin' ? '/admin' : '/dashboard';
+  const loginPath = `${rootPath}/login`;
+  const safeTarget = resolveSafePostLoginPath(currentPathWithSearch, surface);
+
+  if (safeTarget === rootPath) {
+    return loginPath;
+  }
+  return `${loginPath}?next=${encodeURIComponent(safeTarget)}`;
+}
+
+
 

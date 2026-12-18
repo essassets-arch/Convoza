@@ -1,3 +1,5 @@
+import { buildLoginRedirectWithNext } from '@convoza/shared-types';
+
 export function getApiOrigin(): string {
   if (process.env.NEXT_PUBLIC_API_ORIGIN) {
     return process.env.NEXT_PUBLIC_API_ORIGIN.replace(/\/$/, '');
@@ -248,7 +250,8 @@ export async function apiFetch<T = any>(path: string, init?: RequestInit): Promi
 
     if (res.status === 401 && !path.includes('/auth/me')) {
       clearWorkspaceSessionUiState();
-      window.location.href = '/dashboard/login';
+      const currentTarget = `${window.location.pathname}${window.location.search}`;
+      window.location.href = buildLoginRedirectWithNext(currentTarget, 'dashboard');
       const authErr: any = new Error('Your session has ended. Please sign in again.');
       authErr.status = 401;
       throw authErr;

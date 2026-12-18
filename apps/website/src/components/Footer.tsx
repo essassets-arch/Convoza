@@ -42,51 +42,51 @@ export const Footer = () => {
   const embedUrl = 'https://maps.google.com/maps?q=Shitiratna%20Complex,%20202,%20Panchavati%20Rd,%20near%20Radisson%20Hotel,%20Ellisbridge,%20Ahmedabad,%20Gujarat%20380006&t=&z=16&ie=UTF8&iwloc=&output=embed';
 
   return (
-    <footer className="bg-[#021812] text-slate-400 pt-16 sm:pt-20 pb-10 border-t border-emerald-900/40 relative overflow-hidden">
+    <footer className="bg-[#04190e] text-[#b7cebf] pt-16 sm:pt-20 pb-10 border-t border-[#6ce000]/15 relative overflow-hidden">
       
       {/* Ambient Top Glow */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-36 bg-emerald-500/8 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-0 right-10 w-[500px] h-48 bg-teal-500/5 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-36 bg-[#138a24]/15 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute bottom-0 right-10 w-[500px] h-48 bg-[#00a87e]/10 rounded-full blur-3xl pointer-events-none" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         
         {/* Main 5-Column Navigation Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-8 pb-14 border-b border-emerald-900/40">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-8 pb-14 border-b border-white/10">
           
           {/* Brand Info & Trust (4 cols on desktop) */}
           <div className="lg:col-span-4 space-y-5">
-            <Link href="/" className="inline-flex items-center gap-2.5 group">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-500 to-emerald-400 flex items-center justify-center text-slate-950 shadow-md shadow-emerald-500/20 group-hover:scale-105 transition-transform font-bold">
-                <WhatsAppIcon className="w-6 h-6 fill-slate-950" />
+            <a href="/" className="inline-flex items-center gap-3 group">
+              <div className="bg-white rounded-2xl px-3 py-2 shadow-md group-hover:scale-[1.02] transition-transform">
+                <img
+                  src="/wa-ignite/images/wa-ignite-logo.png"
+                  width={500}
+                  height={400}
+                  alt="WA IGNITE"
+                  className="h-11 w-auto object-contain block"
+                />
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xl font-black tracking-tight text-white">CONVOZA</span>
-                <span className="text-[10px] font-bold text-emerald-300 bg-emerald-950/90 px-2 py-0.5 rounded-full border border-emerald-800/80 uppercase tracking-wider">
-                  Cloud API
-                </span>
-              </div>
-            </Link>
+            </a>
 
-            <p className="text-xs sm:text-[13px] text-slate-400 max-w-sm leading-relaxed">
-              Enterprise-grade WhatsApp Business Automation platform for high-growth brands, e-commerce retailers, and multi-agent customer service teams. Built exclusively on the official Meta WhatsApp Cloud API.
+            <p className="text-xs sm:text-[13px] text-[#b7cebf]/90 max-w-sm leading-relaxed">
+              WA IGNITE by Emperor Smart Solutions is an AI-powered WhatsApp Business automation platform for AI chatbots, bulk messaging, shared team inbox, AI voice calling, and UPI payment links.
             </p>
 
-            {/* Official Cloud API Pill */}
-            <div className="inline-flex items-center gap-2 text-xs text-emerald-300 bg-emerald-950/80 border border-emerald-800/60 px-3.5 py-1.5 rounded-full shadow-2xs">
-              <WhatsAppIcon className="w-3.5 h-3.5 fill-emerald-400 shrink-0" />
-              <span className="font-bold">Official WhatsApp Cloud API</span>
-              <span className="text-emerald-600">•</span>
-              <span className="text-emerald-400/80 font-medium">Official Meta WhatsApp</span>
+            {/* Official Platform Pill */}
+            <div className="inline-flex items-center gap-2 text-xs text-[#b7f578] bg-[#062415] border border-[#6ce000]/25 px-3.5 py-1.5 rounded-full">
+              <span className="w-2 h-2 rounded-full bg-[#6ce000] shrink-0" />
+              <span className="font-bold">Official WhatsApp Business</span>
+              <span className="text-[#6ce000]/50">•</span>
+              <span className="text-[#d5e5db] font-medium">4 Languages</span>
             </div>
 
             {/* Direct Support Desk CTA */}
             <div className="pt-1">
               <Link
                 href="/contact"
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-800/60 hover:border-emerald-600 text-xs font-bold text-emerald-300 transition-all group"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#0b4f24]/60 hover:bg-[#138a24]/70 border border-[#6ce000]/25 text-xs font-bold text-white transition-all group"
               >
-                <WhatsAppIcon className="w-3.5 h-3.5 fill-[#25D366]" />
-                <span>Talk to WhatsApp Solution Engineer</span>
+                <WhatsAppIcon className="w-3.5 h-3.5 fill-[#6ce000]" />
+                <span>Talk to WA IGNITE Team</span>
                 <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
               </Link>
             </div>
@@ -209,7 +209,7 @@ export const Footer = () => {
               </li>
               <li>
                 <Link href="/about" className="hover:text-emerald-400 transition-colors">
-                  About CONVOZA
+                  About WA IGNITE
                 </Link>
               </li>
               <li>
@@ -378,10 +378,10 @@ export const Footer = () => {
           
           <div className="space-y-1 text-center md:text-left max-w-2xl">
             <div className="flex items-center justify-center md:justify-start gap-2">
-              <span>© {new Date().getFullYear()} Emperor Smart Solutions. All rights reserved.</span>
+              <span>© {new Date().getFullYear()} WA IGNITE by Emperor Smart Solutions. All rights reserved.</span>
             </div>
-            <p className="text-[11px] text-slate-500 leading-relaxed">
-              CONVOZA is an independent business software platform operated by Emperor Smart Solutions and is not affiliated with, endorsed by, or sponsored by WhatsApp LLC or Meta Platforms, Inc. WhatsApp™ is a registered trademark of WhatsApp LLC.
+            <p className="text-[11px] text-[#7c9686] leading-relaxed">
+              WA IGNITE is an independent business communication platform operated by Emperor Smart Solutions and is not affiliated with, endorsed by, or sponsored by WhatsApp LLC or Meta Platforms, Inc. WhatsApp™ is a registered trademark of WhatsApp LLC.
             </p>
           </div>
 

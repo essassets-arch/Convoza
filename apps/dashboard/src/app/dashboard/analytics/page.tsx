@@ -443,7 +443,7 @@ export default function AnalyticsPage() {
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Inbound leads captured from Facebook &amp; Instagram Click-to-WhatsApp Ads with <code>ctwa_clid</code> attribution
+              Inbound leads captured from Facebook &amp; Instagram Click-to-WhatsApp Ads with automatic campaign attribution
             </p>
           </div>
 
@@ -461,7 +461,7 @@ export default function AnalyticsPage() {
 
         {ctwaData.sources.length === 0 ? (
           <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600">
-            No Click-to-WhatsApp Ad leads recorded yet. When customers tap a Facebook or Instagram Click-to-WhatsApp Ad, CONVOZA automatically captures <code>ctwa_clid</code>, ad headline, and source ID, and lets agents fire <strong>Lead / Purchase</strong> conversions back to Meta Conversions API (CAPI).
+            No Click-to-WhatsApp Ad leads recorded yet. When customers tap a Facebook or Instagram Click-to-WhatsApp Ad, WA IGNITE automatically tracks the ad click, headline, and campaign source, and lets agents send <strong>Lead / Purchase</strong> conversions back to Meta Ads.
           </div>
         ) : (
           <div className="overflow-x-auto">

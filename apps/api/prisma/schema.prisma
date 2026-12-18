@@ -71,6 +71,7 @@ model Session {
   updatedAt         DateTime  @updatedAt
 
   @@index([userId])
+  @@index([userId, revokedAt, expiresAt])
   @@index([familyId])
   @@index([previousTokenHash])
   @@map("sessions")
@@ -477,6 +478,8 @@ model Contact {
 
   @@unique([organizationId, phone])
   @@index([organizationId])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, consentStatus])
   @@index([phone])
   @@map("contacts")
 }
@@ -661,6 +664,9 @@ model Conversation {
 
   @@unique([organizationId, phoneNumberId, contactId])
   @@index([organizationId])
+  @@index([organizationId, lastMessageAt])
+  @@index([organizationId, status, lastMessageAt])
+  @@index([organizationId, phoneNumberId, lastMessageAt])
   @@index([assignedToUserId])
   @@index([status])
   @@map("conversations")
@@ -715,7 +721,10 @@ model Message {
   statusEvents       MessageStatusEvent[]
 
   @@index([organizationId])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, status, createdAt])
   @@index([conversationId])
+  @@index([conversationId, createdAt])
   @@index([status])
   @@index([createdAt])
   @@map("messages")
@@ -778,6 +787,8 @@ model Campaign {
   recipients       CampaignRecipient[]
 
   @@index([organizationId])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, status])
   @@index([status])
   @@map("campaigns")
 }
@@ -811,6 +822,8 @@ model CampaignRecipient {
 
   @@unique([campaignId, contactId])
   @@index([campaignId])
+  @@index([campaignId, status])
+  @@index([status, nextRetryAt])
   @@map("campaign_recipients")
 }
 
@@ -996,8 +1009,10 @@ model AuditLog {
   user           User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([organizationId])
+  @@index([organizationId, createdAt])
   @@index([userId])
   @@index([action])
+  @@index([createdAt])
   @@map("audit_logs")
 }
 

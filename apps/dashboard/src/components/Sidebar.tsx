@@ -203,29 +203,35 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-slate-950 border-r border-slate-800/80 flex flex-col justify-between shrink-0 text-slate-300 select-none shadow-2xl lg:shadow-xl transform transition-transform duration-200 ease-in-out lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-[#04190e] border-r border-[#bfe8cb]/15 flex flex-col justify-between shrink-0 text-[#b7cebf] select-none shadow-2xl lg:shadow-xl transform transition-transform duration-200 ease-in-out lg:static lg:translate-x-0 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         <div className="overflow-y-auto">
           {/* Brand Header */}
-          <div className="h-16 flex items-center justify-between px-5 border-b border-slate-800/80 bg-slate-950/60 sticky top-0 backdrop-blur z-10">
+          <div className="h-16 flex items-center justify-between px-4 border-b border-white/10 bg-[#04190e]/95 sticky top-0 backdrop-blur z-10">
             <Link
               href="/dashboard"
               onClick={onClose}
-              className="flex items-center gap-3 group"
+              className="flex items-center gap-2.5 group min-w-0"
             >
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-600 via-emerald-500 to-teal-400 flex items-center justify-center text-slate-950 shadow-lg shadow-emerald-500/20 group-hover:scale-105 transition-transform duration-200">
-                <WhatsAppIcon className="w-5 h-5 fill-slate-950" />
+              <div className="bg-white rounded-xl px-2 py-1 shadow-md shrink-0 group-hover:scale-[1.03] transition-transform duration-200">
+                <img
+                  src="/wa-ignite/images/wa-ignite-logo.png"
+                  width={500}
+                  height={400}
+                  alt="WA IGNITE"
+                  className="h-7 w-auto object-contain block"
+                />
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-base font-extrabold tracking-tight text-white font-sans">CONVOZA</span>
-                  <span className="text-[9px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-400 px-1.5 py-0.5 rounded border border-emerald-500/30">
-                    Official
+                  <span className="text-sm font-extrabold tracking-tight text-white">WA IGNITE</span>
+                  <span className="text-[9px] font-bold uppercase tracking-wider bg-[#138a24]/30 text-[#b7f578] px-1.5 py-0.5 rounded-full border border-[#6ce000]/30">
+                    Live
                   </span>
                 </div>
-                <span className="block text-[10px] text-slate-400 font-medium tracking-wide truncate max-w-[140px]">
+                <span className="block text-[10px] text-[#8fb09c] font-medium tracking-wide truncate max-w-[116px]">
                   {orgName}
                 </span>
               </div>
@@ -235,7 +241,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
             <button
               type="button"
               onClick={onClose}
-              className="lg:hidden p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-900 transition-colors cursor-pointer"
+              className="lg:hidden p-1.5 rounded-xl text-[#8fb09c] hover:text-white hover:bg-[#0b331d] transition-colors cursor-pointer"
               aria-label="Close sidebar"
             >
               <X className="w-5 h-5" />
@@ -247,9 +253,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
             {navSections.map((section, idx) => (
               <div
                 key={idx}
-                className={`space-y-1 ${section.dividerBefore ? 'pt-3 border-t border-slate-800/80' : ''}`}
+                className={`space-y-1 ${section.dividerBefore ? 'pt-3 border-t border-white/10' : ''}`}
               >
-                <div className="px-3 pb-1 text-[10px] font-bold text-slate-500 tracking-wider">
+                <div className="px-3 pb-1 text-[10px] font-bold text-[#7c9686] tracking-wider">
                   {section.title}
                 </div>
                 {section.items.map((item) => {
@@ -266,14 +272,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
                       onClick={onClose}
                       className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group ${
                         isActive
-                          ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/25'
-                          : 'text-slate-400 hover:text-white hover:bg-slate-900/90'
+                          ? 'bg-gradient-to-r from-[#138a24] to-[#0b5a1e] text-white border border-[#6ce000]/30 shadow-[0_6px_18px_rgba(19,138,36,0.32)]'
+                          : 'text-[#b7cebf]/85 hover:text-white hover:bg-[#0b331d]/70'
                       }`}
                     >
                       <div className="flex items-center gap-2.5">
                         <Icon
                           className={`w-4 h-4 transition-colors ${
-                            isActive ? 'text-white' : 'text-slate-400 group-hover:text-emerald-400'
+                            isActive ? 'text-[#b7f578]' : 'text-[#8fb09c] group-hover:text-[#6ce000]'
                           }`}
                         />
                         <span>{item.name}</span>
@@ -282,7 +288,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
                       {item.badge && (
                         <span
                           className={`text-[9px] px-1.5 py-0.5 rounded-full border ${
-                            item.badgeColor || 'bg-slate-800 text-slate-300 border-slate-700'
+                            item.badgeColor || 'bg-[#0b331d] text-[#d5e5db] border-white/15'
                           }`}
                         >
                           {item.badge}
@@ -297,23 +303,23 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
         </div>
 
         {/* Footer Info & Quality Tier Pill */}
-        <div className="p-3.5 border-t border-slate-800/80 bg-slate-950/80 space-y-2">
+        <div className="p-3.5 border-t border-white/10 bg-[#03120a]/80 space-y-2">
           <Link
             href="/dashboard/whatsapp"
             onClick={onClose}
-            className="flex items-center justify-between text-xs bg-slate-900/90 hover:bg-slate-900 border border-slate-800 rounded-xl p-2.5 transition-colors"
+            className="flex items-center justify-between text-xs bg-[#062415] hover:bg-[#0b331d] border border-[#bfe8cb]/15 rounded-xl p-2.5 transition-colors"
           >
             <div className="flex items-center gap-2 min-w-0">
               <span
                 className={`w-2 h-2 rounded-full shrink-0 ${
-                  hasConnectedPhone ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'
+                  hasConnectedPhone ? 'bg-[#6ce000] animate-pulse' : 'bg-[#7c9686]'
                 }`}
               />
               <div className="leading-none min-w-0">
-                <span className="text-[11px] font-bold text-slate-200 block truncate">{phoneDisplay}</span>
+                <span className="text-[11px] font-bold text-white block truncate">{phoneDisplay}</span>
                 <span
                   className={`text-[9px] font-medium block mt-0.5 truncate ${
-                    hasConnectedPhone ? 'text-emerald-400' : 'text-slate-400'
+                    hasConnectedPhone ? 'text-[#b7f578]' : 'text-[#8fb09c]'
                   }`}
                 >
                   {phoneTier}
@@ -321,16 +327,16 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
               </div>
             </div>
             <ShieldCheck
-              className={`w-4 h-4 shrink-0 ${hasConnectedPhone ? 'text-emerald-400' : 'text-slate-500'}`}
+              className={`w-4 h-4 shrink-0 ${hasConnectedPhone ? 'text-[#6ce000]' : 'text-[#7c9686]'}`}
             />
           </Link>
 
-          <div className="flex items-center justify-between px-1 text-[10px] text-slate-500">
-            <span>Official WhatsApp • Live</span>
-            <span className="text-emerald-400/80 flex items-center gap-1 font-medium">
+          <div className="flex items-center justify-between px-1 text-[10px] text-[#7c9686]">
+            <span>WA IGNITE • Live</span>
+            <span className="text-[#b7f578] flex items-center gap-1 font-medium">
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
-                  hasConnectedPhone ? 'bg-emerald-400' : 'bg-slate-500'
+                  hasConnectedPhone ? 'bg-[#6ce000]' : 'bg-[#7c9686]'
                 }`}
               />
               {hasConnectedPhone ? 'Connected' : 'Standby'}

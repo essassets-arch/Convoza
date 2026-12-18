@@ -7,15 +7,23 @@
 @tailwind utilities;
 
 :root {
-  --foreground-rgb: 15, 23, 42;
-  --background-start-rgb: 248, 250, 252;
+  --foreground-rgb: 6, 36, 21;
+  --background-start-rgb: 244, 251, 246;
   --background-end-rgb: 255, 255, 255;
+  --wa-forest-deep: #04190e;
+  --wa-forest: #062415;
+  --wa-forest-mid: #0b4f24;
+  --wa-emerald: #138a24;
+  --wa-lime: #6ce000;
+  --wa-mint-tint: #ebf8ef;
+  --wa-mint-soft: #f4fbf6;
+  --wa-mint-border: #bfe8cb;
 }
 
 body {
-  color: rgb(var(--foreground-rgb));
-  background: #f8fafc;
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: #062415;
+  background: #f4fbf6;
+  font-family: 'Satoshi', 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -272,3 +280,96 @@ body {
   -ms-overflow-style: none !important;
   scrollbar-width: none !important;
 }
+
+/* ==========================================================================
+   WA IGNITE Auth UI Design System (Matched Pixel-for-Pixel to /wa-ignite/)
+   ========================================================================== */
+@font-face {
+  font-family: 'Satoshi';
+  src: url('/wa-ignite/fonts/6a89f57cfdf6770621943257_Satoshi-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Satoshi';
+  src: url('/wa-ignite/fonts/6a89f5825eeb1e728fc204d6_Satoshi-Medium.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Satoshi';
+  src: url('/wa-ignite/fonts/6a8af419193feffbac100d56_Satoshi-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+.wa-auth-shell {
+  font-family: 'Satoshi', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+.wa-auth-grid-bg {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(6, 36, 21, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(6, 36, 21, 0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 20%, #000 45%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 20%, #000 45%, transparent 100%);
+}
+
+.wa-auth-ambient {
+  position: absolute;
+  top: -120px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(960px, 94vw);
+  height: 460px;
+  border-radius: 999px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(19, 138, 36, 0.13) 0%,
+    rgba(0, 168, 126, 0.06) 45%,
+    transparent 74%
+  );
+  filter: blur(28px);
+}
+
+.wa-primary-pill-btn {
+  border-radius: 999px;
+  background-color: #062415;
+  background-image: linear-gradient(180deg, #138a24 0%, #0b5a1e 62%, #063418 100%);
+  border: 1px solid rgba(108, 224, 0, 0.3);
+  box-shadow:
+    0 3px #042111,
+    0 -1px rgba(183, 245, 120, 0.35) inset,
+    0 10px 24px rgba(6, 52, 24, 0.24);
+  transition: transform 0.18s ease, filter 0.18s ease, box-shadow 0.18s ease;
+}
+
+.wa-primary-pill-btn:hover:not(:disabled) {
+  filter: brightness(1.07);
+  transform: translateY(-1px);
+  box-shadow:
+    0 4px #042111,
+    0 -1px rgba(183, 245, 120, 0.45) inset,
+    0 14px 30px rgba(19, 138, 36, 0.32);
+}
+
+.wa-primary-pill-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.wa-eyebrow-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background-color: #138a24;
+  box-shadow: 0 0 0 3px rgba(19, 138, 36, 0.16);
+}
+

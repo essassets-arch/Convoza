@@ -41,18 +41,18 @@ export const ThemeToggle: React.FC<{ className?: string }> = ({ className = '' }
       onClick={toggleTheme}
       title={mounted ? `Switch to ${theme === 'dark' ? 'Light' : 'Dark'} mode` : 'Toggle theme'}
       aria-label="Toggle color theme"
-      className={`relative inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer overflow-hidden ${className}`}
+      className={`relative inline-flex items-center justify-center w-9 h-9 rounded-full border border-[#bfe8cb] dark:border-[#bfe8cb]/20 bg-white dark:bg-[#0b331d]/70 text-[#062415] dark:text-[#d5e5db] hover:bg-[#ebf8ef] dark:hover:bg-[#0b331d] transition-colors cursor-pointer overflow-hidden ${className}`}
     >
       <Sun
-        className={`w-4 h-4 text-amber-500 transition-all duration-300 transform ${
-          mounted && theme === 'light'
+        className={`w-4 h-4 text-[#b7f578] transition-all duration-300 transform ${
+          !mounted || theme === 'dark'
             ? 'rotate-0 scale-100 opacity-100'
             : '-rotate-90 scale-0 opacity-0 absolute'
         }`}
       />
       <Moon
-        className={`w-4 h-4 text-sky-400 transition-all duration-300 transform ${
-          !mounted || theme === 'dark'
+        className={`w-4 h-4 text-[#0b5a1e] transition-all duration-300 transform ${
+          mounted && theme === 'light'
             ? 'rotate-0 scale-100 opacity-100'
             : 'rotate-90 scale-0 opacity-0 absolute'
         }`}

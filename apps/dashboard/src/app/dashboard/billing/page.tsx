@@ -135,7 +135,7 @@ export default function BillingPage() {
         key: order.keyId,
         amount: order.amountPaise,
         currency: order.currency || 'INR',
-        name: 'CONVOZA WhatsApp Business',
+        name: 'WA IGNITE WhatsApp Business',
         description: `Prepaid Messaging Wallet Credit (₹${order.creditInr})`,
         order_id: order.orderId,
         handler: async (response: any) => {
@@ -191,7 +191,7 @@ export default function BillingPage() {
         key: order.keyId,
         amount: order.amountPaise,
         currency: order.currency || 'INR',
-        name: 'CONVOZA WhatsApp Business',
+        name: 'WA IGNITE WhatsApp Business',
         description: `${plan.name} (${interval}) Subscription`,
         order_id: order.orderId,
         handler: async (response: any) => {
@@ -436,7 +436,7 @@ export default function BillingPage() {
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
               {billingMode === 'PREPAID_WALLET'
-                ? 'Debited per outbound template from your Convoza Prepaid Wallet; failed deliveries are refunded automatically.'
+                ? 'Debited per outbound template from your WA IGNITE Prepaid Wallet; failed deliveries are refunded automatically.'
                 : 'Workspace is on Direct Meta Billing — Meta bills the card attached to your Business Portfolio directly.'}
             </p>
           </div>
@@ -725,7 +725,7 @@ export default function BillingPage() {
                 {invoices.map((inv) => (
                   <tr key={inv.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="py-4 px-6 font-mono font-bold text-slate-900">{inv.invoiceNumber}</td>
-                    <td className="py-4 px-6 text-slate-700 font-semibold">{inv.description || 'CONVOZA Service'}</td>
+                    <td className="py-4 px-6 text-slate-700 font-semibold">{inv.description || 'WA IGNITE Service'}</td>
                     <td className="py-4 px-6 font-mono text-slate-600">
                       ₹{Number(inv.subtotal ?? inv.amount ?? 0).toLocaleString('en-IN')}
                     </td>
@@ -770,7 +770,7 @@ export default function BillingPage() {
                 <div className="text-xs font-extrabold uppercase tracking-wider text-emerald-600">
                   Tax Invoice / Payment Receipt
                 </div>
-                <h3 className="text-xl font-black text-slate-900 mt-0.5">CONVOZA — Emperor Smart Solutions</h3>
+                <h3 className="text-xl font-black text-slate-900 mt-0.5">WA IGNITE — Emperor Smart Solutions</h3>
                 <p className="text-xs text-slate-500 mt-0.5">Official WhatsApp Business Platform</p>
               </div>
               <button
@@ -808,7 +808,7 @@ export default function BillingPage() {
               </div>
               <div className="p-4 space-y-2.5">
                 <div className="flex justify-between text-slate-800 font-semibold">
-                  <span>{selectedInvoice.description || 'CONVOZA Platform Charge'}</span>
+                  <span>{selectedInvoice.description || 'WA IGNITE Platform Charge'}</span>
                   <span className="font-mono">
                     ₹{Number(selectedInvoice.subtotal ?? selectedInvoice.amount ?? 0).toLocaleString('en-IN')}
                   </span>

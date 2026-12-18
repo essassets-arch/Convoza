@@ -823,8 +823,12 @@ export class TalkNexBridgeService {
       return this.handleRemoteMetaCallTerminate(organizationId, payload);
     }
 
+    if (event === 'call.initiate_whatsapp') {
+      return this.handleRemoteInitiateWhatsAppCall(organizationId, cfg, payload);
+    }
+
     if (event === 'tool.send_whatsapp') {
-      if (!cfg.allowInCallBrochureSend) {
+      if (!cfg.allowInCallBrochureSend && !payload.buttons && !payload.mediaUrl) {
         return { received: true, sent: false, reason: 'In-call WhatsApp sends are disabled in CONVOZA settings' };
       }
       return this.dispatchTemplateForTalkNex(organizationId, cfg, payload);
@@ -835,6 +839,195 @@ export class TalkNexBridgeService {
     }
 
     return { received: true, ignored: true, event };
+  }
+
+  /**
+   * Forwards inbound WhatsApp text, quick-reply button taps (`call_now_yes`/`call_now_no`),
+   * or Meta `call_permission_reply` events to EmperorNexus/TalkNex so pending "Call Now"
+   * requests confirm or decline immediately.
+   */
+  async relayInboundWhatsAppReplyToTalkNex(
+    organizationId: string,
+    params: {
+      contactPhone: string;
+      messageText?: string;
+      interactiveReplyId?: string;
+      interactiveReplyTitle?: string;
+      callPermissionResponse?: 'accept' | 'reject';
+      whatsappMessageId?: string;
+    }
+  ): Promise<{ handled: boolean; callInitiated?: boolean; status?: string }> {
+    const cfg = await this.prisma.talkNexBridgeConfig
+      .findUnique({ where: { organizationId } })
+      .catch(() => null);
+    if (!cfg || !cfg.enabled || !cfg.talknexOrgId) {
+      return { handled: false };
+    }
+
+    try {
+      const res = await this.postSignedToTalkNex(
+        cfg,
+        '/api/v1/integrations/convoza/whatsapp-reply',
+        {
+          convozaOrgId: organizationId,
+          contactPhone: params.contactPhone,
+          messageText: params.messageText || undefined,
+          interactiveReplyId: params.interactiveReplyId || undefined,
+          interactiveReplyTitle: params.interactiveReplyTitle || undefined,
+          callPermissionResponse: params.callPermissionResponse || undefined,
+          whatsappMessageId: params.whatsappMessageId || undefined,
+        },
+        6000
+      );
+      return {
+        handled: Boolean(res?.handled),
+        callInitiated: Boolean(res?.callInitiated),
+        status: res?.status,
+      };
+    } catch (err: any) {
+      this.logger.warn(
+        `relayInboundWhatsAppReplyToTalkNex warning: ${err.response?.data?.message || err.message}`
+      );
+      return { handled: false };
+    }
+  }
+
+  /**
+   * Handles signed `call.initiate_whatsapp` from EmperorNexus after a website "Call Now"
+   * visitor confirms YES on WhatsApp, placing the Meta Cloud API WebRTC outbound call.
+   */
+  private async handleRemoteInitiateWhatsAppCall(
+    organizationId: string,
+    cfg: any,
+    payload: Record<string, any>
+  ) {
+    const normalizedPhone = this.normalizePhoneDigits(String(payload.contactPhone || ''));
+    const sdpOffer = String(payload.sdpOffer || '').trim();
+    const sessionId = String(payload.sessionId || '').trim();
+    const contactName = String(payload.contactName || normalizedPhone).trim();
+    const agentName = String(payload.agentName || cfg.defaultAgentName || 'EmperorNexus AI').trim();
+
+    if (!normalizedPhone || !sdpOffer || !sessionId) {
+      throw new BadRequestException('contactPhone, sdpOffer, and sessionId are required');
+    }
+
+    const preferredPhoneId = payload.phoneNumberId || cfg.defaultPhoneNumberId;
+    const phone =
+      (preferredPhoneId
+        ? await this.prisma.phoneNumber.findFirst({
+            where: { organizationId, phoneNumberId: preferredPhoneId },
+            include: { whatsappAccount: { include: { credentials: true } } },
+          })
+        : null) ||
+      (await this.prisma.phoneNumber.findFirst({
+        where: { organizationId },
+        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+        include: { whatsappAccount: { include: { credentials: true } } },
+      }));
+
+    if (!phone || !phone.whatsappAccount?.credentials?.encryptedToken) {
+      throw new BadRequestException('No active WhatsApp number found in this CONVOZA workspace');
+    }
+
+    const token = decryptSecret(phone.whatsappAccount.credentials.encryptedToken);
+    const toDigits = normalizedPhone.replace(/[^\d]/g, '');
+    let metaCallId = `wacall_local_${sessionId}`;
+    let sdpAnswer: string | undefined;
+
+    if (token && token.length > 20) {
+      const metaRes = await axios.post(
+        `${META_CONFIG.GRAPH_API_BASE}/${phone.phoneNumberId}/calls`,
+        {
+          messaging_product: 'whatsapp',
+          to: toDigits,
+          action: 'connect',
+          session: {
+            sdp_type: 'offer',
+            sdp: sdpOffer,
+          },
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          timeout: 15000,
+        }
+      );
+      metaCallId = metaRes.data?.calls?.[0]?.id || metaRes.data?.id || metaCallId;
+      sdpAnswer = metaRes.data?.session?.sdp;
+    }
+
+    if (sdpAnswer) {
+      await this.relayOutboundWhatsAppAnswer(organizationId, sessionId, metaCallId, sdpAnswer);
+    }
+
+    const contact = await this.prisma.contact.upsert({
+      where: { organizationId_phone: { organizationId, phone: normalizedPhone } },
+      create: { organizationId, phone: normalizedPhone, name: contactName },
+      update: {},
+    });
+
+    const conv = await this.prisma.conversation.upsert({
+      where: {
+        organizationId_phoneNumberId_contactId: {
+          organizationId,
+          phoneNumberId: phone.phoneNumberId,
+          contactId: contact.id,
+        },
+      },
+      create: {
+        organizationId,
+        phoneNumberId: phone.phoneNumberId,
+        contactId: contact.id,
+        lastMessageAt: new Date(),
+        lastMessagePreview: `[AI Voice Call] ${agentName} calling after WhatsApp YES`,
+      },
+      update: {
+        lastMessageAt: new Date(),
+        lastMessagePreview: `[AI Voice Call] ${agentName} calling after WhatsApp YES`,
+      },
+    });
+
+    const call = await this.prisma.whatsAppCall
+      .create({
+        data: {
+          organizationId,
+          phoneNumberId: phone.phoneNumberId,
+          contactId: contact.id,
+          conversationId: conv.id,
+          metaCallId,
+          talknexSessionId: sessionId,
+          agentName,
+          direction: CallDirection.OUTBOUND,
+          status: sdpAnswer ? CallStatus.IN_PROGRESS : CallStatus.RINGING,
+          sdpOffer,
+          sdpAnswer: sdpAnswer || null,
+          transcriptSummary: `${agentName} initiated Call Now WhatsApp voice call after customer YES confirmation.`,
+        },
+      })
+      .catch(() => null);
+
+    if (call) {
+      this.inboxGateway.broadcastCallStatus(organizationId, {
+        callId: call.id,
+        metaCallId: call.metaCallId,
+        conversationId: call.conversationId,
+        talknexSessionId: call.talknexSessionId,
+        agentName: call.agentName,
+        status: call.status,
+        durationSeconds: 0,
+      });
+    }
+
+    return {
+      received: true,
+      initiated: true,
+      callId: call?.id || null,
+      metaCallId,
+      sessionId,
+      status: sdpAnswer ? 'IN_PROGRESS' : 'RINGING',
+    };
   }
 
   /**
@@ -1463,8 +1656,16 @@ export class TalkNexBridgeService {
   ) {
     const normalizedPhone = this.normalizePhoneDigits(String(payload.contactPhone || ''));
     const templateName = String(payload.templateName || '').trim();
-    if (!normalizedPhone || !templateName) {
-      throw new BadRequestException('contactPhone and templateName are required');
+    const mediaUrl = typeof payload.mediaUrl === 'string' ? payload.mediaUrl.trim() : '';
+    const mediaType =
+      payload.mediaType === 'document' || payload.mediaType === 'image'
+        ? payload.mediaType
+        : '';
+    const bodyText = typeof payload.bodyText === 'string' ? payload.bodyText.trim() : '';
+    const buttons = Array.isArray(payload.buttons) ? payload.buttons : [];
+
+    if (!normalizedPhone || (!templateName && !mediaUrl && !bodyText)) {
+      throw new BadRequestException('contactPhone and templateName, mediaUrl, or bodyText are required');
     }
 
     const preferredPhoneId = payload.phoneNumberId || cfg.defaultPhoneNumberId;
@@ -1485,30 +1686,106 @@ export class TalkNexBridgeService {
       throw new BadRequestException('No active WhatsApp number found in this CONVOZA workspace');
     }
 
-    const tpl = await this.prisma.template.findFirst({
-      where: { organizationId, name: templateName },
-    });
-    const langCode = tpl?.language || 'en_US';
     const token = decryptSecret(phone.whatsappAccount.credentials.encryptedToken);
-    const bodyParams: string[] = Array.isArray(payload.bodyParams)
-      ? payload.bodyParams.map((v: any) => String(v))
-      : [];
+    const toDigits = normalizedPhone.replace(/^\+/, '');
+    let metaPayload: Record<string, any>;
+    let msgType: MessageType = MessageType.TEMPLATE;
+    let previewText = `[EmperorNexus] ${templateName || 'WhatsApp Message'}`;
+    let storedBody = `[Sent via EmperorNexus AI] ${templateName || bodyText}`;
 
-    const metaPayload = buildMetaMessagePayload({
-      recipientPhone: normalizedPhone,
-      type: MessageType.TEMPLATE,
-      templateName,
-      templateLanguage: langCode,
-      templateComponents:
-        bodyParams.length > 0
-          ? [
-              {
-                type: 'body',
-                parameters: bodyParams.map((text) => ({ type: 'text', text })),
-              },
-            ]
-          : undefined,
-    });
+    if (mediaUrl && mediaType) {
+      await assertSafeExternalUrlResolved(mediaUrl, {
+        allowHttp: process.env.NODE_ENV !== 'production',
+      });
+      const caption = typeof payload.caption === 'string' ? payload.caption.trim().slice(0, 1024) : '';
+      const filename =
+        typeof payload.filename === 'string' && payload.filename.trim()
+          ? payload.filename.trim().slice(0, 120)
+          : 'EmperorNexus-Brochure.pdf';
+      if (mediaType === 'document') {
+        msgType = MessageType.DOCUMENT;
+        metaPayload = {
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: toDigits,
+          type: 'document',
+          document: { link: mediaUrl, ...(caption ? { caption } : {}), filename },
+        };
+      } else {
+        msgType = MessageType.IMAGE;
+        metaPayload = {
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: toDigits,
+          type: 'image',
+          image: { link: mediaUrl, ...(caption ? { caption } : {}) },
+        };
+      }
+      previewText = `[EmperorNexus Asset] ${caption || filename}`;
+      storedBody = caption || `Shared ${filename}`;
+    } else {
+      const tpl = templateName
+        ? await this.prisma.template.findFirst({
+            where: { organizationId, name: templateName },
+          })
+        : null;
+
+      if (!tpl && bodyText && buttons.length > 0) {
+        msgType = MessageType.INTERACTIVE;
+        metaPayload = {
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: toDigits,
+          type: 'interactive',
+          interactive: {
+            type: 'button',
+            body: { text: bodyText.slice(0, 1024) },
+            action: {
+              buttons: buttons.slice(0, 3).map((b: any, i: number) => ({
+                type: 'reply',
+                reply: {
+                  id: String(b.id || `btn_${i}`).slice(0, 256),
+                  title: String(b.title || 'OK').slice(0, 20),
+                },
+              })),
+            },
+          },
+        };
+        previewText = bodyText.slice(0, 120);
+        storedBody = bodyText;
+      } else if (!tpl && bodyText) {
+        msgType = MessageType.TEXT;
+        metaPayload = {
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: toDigits,
+          type: 'text',
+          text: { body: bodyText.slice(0, 4096) },
+        };
+        previewText = bodyText.slice(0, 120);
+        storedBody = bodyText;
+      } else {
+        const langCode = tpl?.language || 'en_US';
+        const bodyParams: string[] = Array.isArray(payload.bodyParams)
+          ? payload.bodyParams.map((v: any) => String(v))
+          : [];
+        metaPayload = buildMetaMessagePayload({
+          recipientPhone: normalizedPhone,
+          type: MessageType.TEMPLATE,
+          templateName,
+          templateLanguage: langCode,
+          templateComponents:
+            bodyParams.length > 0
+              ? [
+                  {
+                    type: 'body',
+                    parameters: bodyParams.map((text) => ({ type: 'text', text })),
+                  },
+                ]
+              : undefined,
+        });
+      }
+    }
 
     let wamid: string | undefined;
     try {
@@ -1554,11 +1831,11 @@ export class TalkNexBridgeService {
         phoneNumberId: phone.phoneNumberId,
         contactId: contact.id,
         lastMessageAt: new Date(),
-        lastMessagePreview: `[TalkNex Brochure] ${templateName}`,
+        lastMessagePreview: previewText,
       },
       update: {
         lastMessageAt: new Date(),
-        lastMessagePreview: `[TalkNex Brochure] ${templateName}`,
+        lastMessagePreview: previewText,
       },
     });
 
@@ -1569,11 +1846,12 @@ export class TalkNexBridgeService {
         contactId: contact.id,
         conversationId: conv.id,
         direction: MessageDirection.OUTBOUND,
-        type: MessageType.TEMPLATE,
+        type: msgType,
         status: MessageStatus.SENT,
         wamid,
         sentAt: new Date(),
-        body: `[Sent during TalkNex AI Call] Template: ${templateName}`,
+        body: storedBody,
+        ...(mediaUrl ? { mediaUrl } : {}),
       },
     });
 

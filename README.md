@@ -1,193 +1,139 @@
 # CONVOZA — Conversations. Connected.
-### Complete WhatsApp Business Automation SaaS Platform
+### Official Meta WhatsApp Cloud API Automation, AI Chatbot, Shared Team Inbox & Native WhatsApp Voice Calling Platform
 
 [![Node.js](https://img.shields.io/badge/Node.js-v20%2B-green.svg)](https://nodejs.org/)
-[![NestJS](https://img.shields.io/badge/Backend-NestJS-E0234E.svg)](https://nestjs.com/)
+[![NestJS](https://img.shields.io/badge/Backend-NestJS%2010-E0234E.svg)](https://nestjs.com/)
 [![Next.js](https://img.shields.io/badge/Frontend-Next.js%2014-black.svg)](https://nextjs.org/)
 [![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL%2016-336791.svg)](https://www.postgresql.org/)
-[![Prisma](https://img.shields.io/badge/ORM-Prisma-2D3748.svg)](https://www.prisma.io/)
-[![Docker](https://img.shields.io/badge/Containers-Docker%20Compose-2496ED.svg)](https://www.docker.com/)
-[![Meta Cloud API](https://img.shields.io/badge/Integration-Official%20Meta%20Cloud%20API%20v20.0-008069.svg)](https://developers.facebook.com/)
+[![Redis](https://img.shields.io/badge/Cache%20%26%20Security-Redis%207.4-DC382D.svg)](https://redis.io/)
+[![Meta Cloud API](https://img.shields.io/badge/Integration-Official%20Meta%20Cloud%20API-008069.svg)](https://developers.facebook.com/)
+
+> **Looking for the complete guide, every page/redirect URL, or swapping the public website UI?**  
+> Read the **[Complete Project & Every-Page Redirect Map (`docs/COMPLETE-PROJECT-AND-REDIRECT-MAP.md`)](./docs/COMPLETE-PROJECT-AND-REDIRECT-MAP.md)**, the **[Website UI Replacement & Integration Guide (`docs/WEBSITE-UI-SWAP-AND-INTEGRATION-GUIDE.md`)](./docs/WEBSITE-UI-SWAP-AND-INTEGRATION-GUIDE.md)**, and the **[Product Documentation & Capability Guide (`docs/PRODUCT-DOCUMENTATION.md`)](./docs/PRODUCT-DOCUMENTATION.md)**.
 
 ---
 
-## 1. Product Overview
+## 1. What CONVOZA Does
 
-**CONVOZA** is an enterprise-grade, independent WhatsApp Business Automation SaaS platform. Built on the official **Meta WhatsApp Business Platform Cloud API**, CONVOZA allows businesses, agencies, and e-commerce leaders to broadcast high-throughput campaigns, manage shared team inboxes, design approved message templates, configure rule-based automations, and manage multi-tenant organizations with strict isolation.
+**CONVOZA** (built by **Emperor Smart Solutions**) is a multi-tenant WhatsApp Business Automation & AI Communications SaaS built on the official, approved **Meta WhatsApp Business Platform Cloud API** (Meta App ID `4558736907726599`) and paired natively with the **TalkNex Unified AI Brain**.
 
-### Key Value Pillars
-- **Zero Scraping / Official Meta Cloud API:** 100% compliant with Meta business policies. No QR code browser scraping, no session hijacking, zero account ban risks.
-- **Dual Onboarding Paths:** One-click **Meta Embedded Signup** wizard via Facebook Login for Business dialogs, plus an authorized **Manual WABA Credentials** connector.
-- **Tenant-Safe Architecture:** Hardened tenant isolation via backend `TenantGuard`, preventing cross-tenant leakage and horizontal privilege escalation.
-- **Asynchronous Outbox Engine:** PostgreSQL-backed transactional worker queues (`FOR UPDATE SKIP LOCKED`) process up to 50 messages/second per phone number without impacting web UI latency.
-- **Capacity Validated:** Formally benchmarked for **1,000 concurrent authenticated virtual users** with sub-500ms P95 latency.
+### Core Capabilities
+- **Official WhatsApp Onboarding & Coexistence (`/dashboard/whatsapp`):** Connect existing WhatsApp Business mobile numbers via Meta Embedded Signup + QR Coexistence (keep using the mobile app simultaneously) or provision dedicated Cloud API numbers, with a live multi-number switcher across the entire dashboard.
+- **Real-Time Shared Team Inbox (`/dashboard/inbox`):** 3-column Socket.IO team inbox with `ROUND_ROBIN` / `LEAST_BUSY` routing, business hours out-of-office, canned `/quick-replies`, internal notes, 24-hour window guardrails, 1-tap CSAT, native WhatsApp Catalog cart ingestion, in-chat Razorpay payment links, and server-side agent phone masking.
+- **TalkNex AI Chatbot & Unified Brain (`/dashboard/automations`):** Train your business docs once (`pgvector` Hybrid RAG + 2-layer Redis cache) to power **both** 24/7 WhatsApp AI chat replies and AI voice calls, with 1-click auto-provisioning, Live Reply Playground, and real-time Shopify/WooCommerce/REST order lookups.
+- **Native Meta WhatsApp AI & Human Voice Calling (`/dashboard/calls`):** Place and receive native WhatsApp WebRTC calls directly from the browser softphone or autonomously via TalkNex AI (Hindi, Hinglish, Gujarati, English) backed by a **5-stage ₹0/min Neural Voice Isolation engine** (`RNNoise 48kHz` + `Silero VAD v5 ONNX` + `Soft AGC` + `DCT-II MFCC` caller voiceprint lock), instant `<1–2s` dual Meta+TalkNex hangup, full call transcript drawer, auto-CRM lead enrichment, and CSV export.
+- **Bulk Campaigns, Smart Retargeting & Drip Sequences (`/dashboard/campaigns`, `/dashboard/sequences`):** Transactional PostgreSQL outbox workers (`FOR UPDATE SKIP LOCKED`, up to 50 msg/sec/number), 1-click broadcast retargeting (`READ_NOT_REPLIED`, `DELIVERED_NOT_READ`, `CLICKED_BUTTON`, `FAILED_RETRYABLE`), automatic Meta `#131049` `+24h` retry, multi-step Drip Sequences (`stopOnReply`), and Interactive Bot Flows.
+- **CRM, Templates, CTWA & Meta CAPI (`/dashboard/contacts`, `/dashboard/templates`, `/dashboard/analytics`):** E.164 Contact CRM, Saved Smart Segments, official Meta Template Builder, Click-to-WhatsApp Ads attribution, and Meta Conversions API (`Lead` / `Purchase`) event firing.
+- **Enterprise Security Fortress & Multi-Tenant Billing (`/dashboard/billing`, `/dashboard/settings`, `/admin`):** Isolated `HttpOnly` cookie auth + CSRF, Argon2id, RFC 6238 TOTP 2FA, Redis distributed rate limiting, `AES-256-GCM` secret encryption, DNS-rebinding SSRF protection, integer-paise prepaid wallet ledger, isolated Super Admin console, and 6-hourly encrypted DR backups.
 
 ---
 
 ## 2. Technology Stack
 
-- **Frontend Presentation:** Next.js 14, React 18, TypeScript, Tailwind CSS, Lucide Icons, Recharts, Socket.IO Client.
-- **Backend API:** NestJS (Modular Monolith), TypeScript, Swagger / OpenAPI, Passport JWT, Socket.IO Gateway, Helmet, Compression.
-- **Database & Persistence:** PostgreSQL 16, Prisma ORM, Connection Pooling.
-- **Asynchronous Processing:** Standalone Node.js workers claiming jobs via PostgreSQL row locking (`FOR UPDATE SKIP LOCKED`).
-- **Edge Infrastructure:** Docker, Docker Compose, Nginx Reverse Proxy with SSL, Rate Limiting, and WebSocket upgrades.
+- **Frontends:** Next.js 14 (App Router), React 18, TypeScript, Tailwind CSS, Lucide Icons, Recharts, Socket.IO Client
+- **Backend API:** NestJS 10 (Modular Monolith), Prisma ORM, Swagger/OpenAPI, Socket.IO Gateway, Helmet, Argon2id
+- **Data & Queues:** PostgreSQL 16 (Transactional Outbox `FOR UPDATE SKIP LOCKED`), Redis 7.4 (Distributed Rate Limiting, Nonce Replay Locks, Session Security)
+- **AI & Voice Bridge:** Mutual `HMAC-SHA256` bridge to **TalkNex** (NestJS + Python 3.12 `aiortc` / LiveKit + `RNNoise` + `Silero VAD v5 ONNX` + `pgvector` Hybrid RAG)
+- **Infrastructure:** Docker Compose, Nginx Reverse Proxy (SSL + WebSockets), Automated Encrypted Backups (`AES-256-CBC` + Cloudflare R2 support)
 
 ---
 
 ## 3. Monorepo Structure
 
-```
+```text
 convoza/
-│
 ├── apps/
-│   ├── website/              # Public marketing site (15 complete pages) [:3000]
-│   ├── dashboard/            # Customer portal (Dark navy & WhatsApp green UI) [:3001]
-│   ├── admin/                # Super Admin portal (Platform metrics & tenant management) [:3002]
-│   └── api/                  # NestJS central REST API & WebSocket server [:4000]
-│
+│   ├── website/              # Public marketing site, free SEO tools, comparisons & guides [:3000]
+│   ├── dashboard/            # Customer multi-tenant workspace portal (/dashboard/*) [:3001]
+│   ├── admin/                # Isolated Super Admin control plane (/admin/*) [:3002]
+│   └── api/                  # NestJS REST v1 API & Socket.IO gateway [:4000]
 ├── workers/
-│   ├── message-worker/       # High-priority individual message outbox processor
-│   ├── campaign-worker/      # High-throughput batch campaign slicer
-│   └── webhook-worker/       # Meta delivery status and auto-reply trigger processor
-│
+│   ├── message-worker/       # High-priority single message outbox dispatcher
+│   ├── campaign-worker/      # Bulk campaign slicer, #131049 retries & drip sequences
+│   └── webhook-worker/       # Meta delivery statuses, echoes, CTWA & automation triggers
 ├── packages/
-│   ├── ui/                   # Shared UI primitives, design tokens, stat cards, badges
-│   ├── shared-types/         # Canonical TypeScript definitions, enums, API models
-│   ├── validation/           # E.164 normalization, contact validation, template rules
-│   └── configuration/        # AES-256-GCM encryption & environment constants
-│
+│   ├── shared-types/         # Shared TS enums, DTO contracts & socket models
+│   ├── configuration/        # AES-256-GCM crypto, TOTP 2FA, PoW, DNS-SSRF & Meta builders
+│   ├── validation/           # E.164 phone normalization, contact & template validators
+│   └── ui/                   # Shared React brand icons & UI primitives
 ├── infrastructure/
-│   ├── docker/               # Production multi-stage Dockerfiles
+│   ├── docker/               # Multi-stage production Dockerfiles
 │   ├── nginx/                # Production Nginx reverse proxy configuration
-│   ├── database/             # Prisma schema mirror & migrations
-│   └── scripts/              # Automated encrypted backup & restore utilities
-│
+│   ├── database/             # Synced Prisma schema mirror & migrations
+│   └── scripts/              # Backup & restore utilities
 ├── docs/
-│   ├── architecture.md       # High-level architecture, topology & data flow
-│   ├── database.md           # ER diagram, table schemas, indexes & pooling
-│   ├── api-reference.md      # Comprehensive REST API catalog
-│   ├── meta-integration.md   # Meta Embedded Signup & Cloud API integration guide
-│   ├── deployment.md         # Production Docker deployment runbook
-│   ├── security.md           # AES-256-GCM encryption, RTR, RBAC, threat model
-│   └── load-testing-report.md# k6 benchmark results for 1,000 concurrent VUs
-│
-├── tests/
-│   ├── unit/                 # Security, crypto, and normalization unit tests
-│   └── k6/                   # Distributed load-testing scripts
-│
-├── docker-compose.yml        # Development multi-container environment
-├── docker-compose.production.yml # Multi-replica production stack
-├── .env.example              # Environment variables template
-└── README.md
+│   ├── PRODUCT-DOCUMENTATION.md  # Complete product & capability guide (start here!)
+│   ├── 00-MEMORY-MAP.md          # Authoritative module, route & invariant map
+│   ├── 04-DECISIONS-AND-FIX-LOG.md # ADRs & regression fix ledger
+│   ├── 06-DISASTER-RECOVERY-RUNBOOK.md # Encrypted backup & restore runbook
+│   ├── architecture.md           # System topology & data flow
+│   ├── database.md               # Schema, indexes & pooling
+│   ├── api-reference.md          # REST API catalog
+│   ├── meta-integration.md       # Meta Embedded Signup, Coexistence & Calling guide
+│   ├── security.md               # 8-Layer Security Fortress & threat model
+│   └── deployment.md             # Production deployment runbook
+└── tests/
+    ├── unit/                 # 73+ unit, security, CRM & TalkNex bridge tests
+    └── k6/                   # Load-testing scripts (1,000 concurrent VUs)
 ```
 
 ---
 
-## 4. Quickstart Guide
+## 4. Local Development Quickstart
 
-### 4.1 Prerequisites
-- **Node.js:** v20.0.0 or higher
-- **npm:** v10.0.0 or higher
-- **Docker & Docker Compose:** Latest stable release
-- **PostgreSQL 16:** (Installed locally or run via Docker)
+### Prerequisites
+- Node.js `v20+`, npm `v10+`, Docker & Docker Compose, PostgreSQL `16`, Redis `7.4`
 
-### 4.2 Local Environment Setup
-1. Clone repository and install dependencies:
+### Setup Steps
+1. Install dependencies & configure environment:
    ```bash
-   git clone https://github.com/convoza/convoza.git
-   cd convoza
    npm install
-   ```
-
-2. Configure environment variables:
-   ```bash
    cp .env.example .env
    ```
-
-3. Build shared packages:
+2. Build shared workspace packages:
    ```bash
-   npm run build --workspace=@convoza/shared-types
-   npm run build --workspace=@convoza/configuration
-   npm run build --workspace=@convoza/validation
-   npm run build --workspace=@convoza/ui
+   npm run build -w @convoza/shared-types
+   npm run build -w @convoza/configuration
+   npm run build -w @convoza/validation
+   npm run build -w @convoza/ui
    ```
-
-4. Generate Prisma Client and apply migrations:
+3. Validate, generate Prisma client, run migrations, and seed base plans & settings:
    ```bash
-   npm run prisma:generate
+   npx prisma validate --schema=apps/api/prisma/schema.prisma
+   npx prisma generate --schema=apps/api/prisma/schema.prisma
    npm run prisma:migrate
    npm run prisma:seed
    ```
-
-5. Start the development servers:
+   *(Configure initial Super Admin bootstrap via `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` in `.env` — never commit real credentials.)*
+4. Run development servers:
    ```bash
-   # Terminal 1: Backend API
    npm run dev:api
-
-   # Terminal 2: Customer Dashboard
    npm run dev:dashboard
-
-   # Terminal 3: Marketing Website
    npm run dev:website
-
-   # Terminal 4: Background Message Worker
    npm run dev:message-worker
    ```
 
 ---
 
-## 5. Docker Deployment
+## 5. Production Deployment & Verification
 
-### 5.1 Development Stack
-To start the entire platform (PostgreSQL, NestJS API, Workers, Website, Dashboard, Admin) with a single command:
-```bash
-docker compose up --build
-```
-
-### 5.2 Production Multi-Replica Deployment
-```bash
-docker compose -f docker-compose.production.yml --env-file .env.production up -d --build
-```
-
----
-
-## 6. Access Endpoints & Default Credentials
-
-| Service | Port / URL | Description |
-|---|---|---|
-| **Marketing Website** | `http://localhost:3000` | 15 public pages, pricing, features, docs |
-| **Customer Dashboard** | `http://localhost:3001` | Customer operations, campaigns, inbox, templates |
-| **Super Admin Console**| `http://localhost:3002` | Platform health, tenant suspension, MRR metrics |
-| **NestJS REST API**    | `http://localhost:4000/api/v1` | Core API endpoints |
-| **OpenAPI / Swagger**  | `http://localhost:4000/api/docs` | Interactive API documentation |
-
-### Default Seeded Accounts
-- **Super Administrator:**  
-  Email: `admin@convoza.io`  
-  Password: `Admin@Convoza2026!`
-- **Demo Organization Owner (Apex Global Retail):**  
-  Email: `alex@apexretail.com`  
-  Password: `Demo@Convoza2026!`
+- **Production stack:**
+  ```bash
+  docker compose -f docker-compose.production.yml --env-file .env.production up -d --build
+  ```
+  *(When building `apps/dashboard` standalone, always pass `--build-arg NEXT_PUBLIC_ASSET_PREFIX=/dashboard-assets` and run `docker exec convoza-nginx nginx -s reload` after recreating upstream containers.)*
+- **Run API unit & security regression tests (`6` suites / `73` tests):**
+  ```bash
+  npm test -w @convoza/api
+  ```
+- **Typecheck & build all workspaces:**
+  ```bash
+  npm run build --workspaces --if-present
+  ```
 
 ---
 
-## 7. Testing & Verification
+## 6. Commercial Support
 
-### 7.1 Run Unit Tests
-Verifies AES-256-GCM token encryption, Meta HMAC SHA-256 signature verification, and E.164 phone normalization:
-```bash
-npm run test:unit
-```
-
-### 7.2 Run k6 Load Testing (1,000 Concurrent VUs)
-```bash
-npm run test:k6
-```
-*(Review `docs/load-testing-report.md` for full benchmark metrics, latency distributions, and throughput tables).*
-
----
-
-## 8. License & Commercial Support
-
-CONVOZA is licensed under proprietary commercial terms. For enterprise licensing, custom SLAs, or dedicated tech provider setup, visit [convoza.io](http://localhost:3000) or contact `enterprise@convoza.io`.
-
+**CONVOZA** is proprietary commercial software owned by **Emperor Smart Solutions**.  
+Live Portal: `https://convoza.emperorsmartsolutions.com` • Support: `support@emperorsmartsolutions.com`

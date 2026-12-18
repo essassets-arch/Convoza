@@ -39,6 +39,11 @@ async function bootstrap() {
     rawBody: true,
   });
 
+  // Hide Express framework banner & enforce explicit request payload size bounds (DoS protection)
+  app.disable('x-powered-by');
+  app.useBodyParser('json', { limit: '2mb' });
+  app.useBodyParser('urlencoded', { limit: '2mb', extended: true });
+
   // Exact verified reverse proxy hop count (Host Nginx + Docker Nginx = 2 hops; ignores spoofed leftmost XFF!)
   const trustProxyHops = Number(process.env.TRUST_PROXY_HOPS || 2);
   app.set('trust proxy', trustProxyHops);
@@ -107,8 +112,8 @@ async function bootstrap() {
     }
   });
 
-  // Compression for high performance responses
-  app.use(compression());
+  // Compression for high performance responses (skip tiny payloads < 1 KB)
+  app.use(compression({ threshold: 1024, level: 6 }));
 
   // Strict CORS Configuration
   const allowedOrigins = (

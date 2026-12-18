@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ShieldCheck, SlidersHorizontal, X } from 'lucide-react';
 
 const CONSENT_STORAGE_KEY = 'convoza_cookie_consent_v1';
+const WA_IGNITE_CONSENT_STORAGE_KEY = 'wa_ignite_cookie_consent_v1';
 
 interface ConsentPreferences {
   essential: true;
@@ -21,7 +22,9 @@ export const CookieConsentBanner: React.FC = () => {
 
   useEffect(() => {
     try {
-      const stored = localStorage.getItem(CONSENT_STORAGE_KEY);
+      const stored =
+        localStorage.getItem(CONSENT_STORAGE_KEY) ||
+        localStorage.getItem(WA_IGNITE_CONSENT_STORAGE_KEY);
       if (!stored) {
         setVisible(true);
       }
@@ -36,7 +39,9 @@ export const CookieConsentBanner: React.FC = () => {
       updatedAt: new Date().toISOString(),
     };
     try {
-      localStorage.setItem(CONSENT_STORAGE_KEY, JSON.stringify(payload));
+      const serialized = JSON.stringify(payload);
+      localStorage.setItem(CONSENT_STORAGE_KEY, serialized);
+      localStorage.setItem(WA_IGNITE_CONSENT_STORAGE_KEY, serialized);
     } catch {}
     setVisible(false);
     setShowManage(false);

@@ -438,7 +438,7 @@ export default function AdminSystemResourcePage() {
                 Website Contact & Sales Inquiries ({inquiries.length})
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Inbound leads submitted from the public marketing `/contact` form.
+                Inbound leads submitted from the public website contact and demo forms.
               </p>
             </div>
           </div>

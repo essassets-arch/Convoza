@@ -664,8 +664,36 @@ export class WebhooksService {
       .evaluateRules(orgId, AutomationTrigger.KEYWORD_DETECTED, autoCtx)
       .catch((err) => this.logger.error(`KEYWORD_DETECTED automation failed: ${err.message}`));
 
+    // Forward YES/NO/button/call_permission replies to EmperorNexus/TalkNex for pending Call Now confirmations
+    let handledByCallNow = false;
+    if (this.talknexBridge && !isOptOut && (body.trim() || interactiveReplyId || callPermReply)) {
+      const callNowRes = await this.talknexBridge
+        .relayInboundWhatsAppReplyToTalkNex(orgId, {
+          contactPhone: contact.phone,
+          messageText: body.trim() || undefined,
+          interactiveReplyId: interactiveReplyId || undefined,
+          interactiveReplyTitle:
+            messageObj.interactive?.button_reply?.title ||
+            messageObj.interactive?.list_reply?.title ||
+            undefined,
+          callPermissionResponse: callPermReply
+            ? String(callPermReply.response || '').toLowerCase() === 'accept'
+              ? 'accept'
+              : 'reject'
+            : undefined,
+          whatsappMessageId: messageObj.id,
+        })
+        .catch(() => ({ handled: false }));
+      handledByCallNow = Boolean(callNowRes?.handled);
+    }
+
     // Run Multi-Step Interactive Chatbot Flow FIRST; fall back to Custom LLM AI Agent only if no flow matched
-    if (!isOptOut && !interactiveReplyId.startsWith('csat_score_') && (body.trim() || interactiveReplyId)) {
+    if (
+      !handledByCallNow &&
+      !isOptOut &&
+      !interactiveReplyId.startsWith('csat_score_') &&
+      (body.trim() || interactiveReplyId)
+    ) {
       this.wave3Growth
         .handleInboundBotFlow({
           organizationId: orgId,

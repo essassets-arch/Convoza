@@ -1093,7 +1093,7 @@ export default function VoiceCallsPage() {
             <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
               {activeFilter !== 'ALL' || debouncedSearch
                 ? 'Clear your active filter or search term to view all voice sessions.'
-                : 'Enable WhatsApp Business Calling under Call & SIP Routing, or initiate a call directly from the Shared Team Inbox.'}
+                : 'Enable WhatsApp Business Calling under Voice Calling Settings, or initiate a call directly from the Shared Team Inbox.'}
             </p>
             {activeFilter !== 'ALL' || leadFilter !== 'ALL' || debouncedSearch ? (
               <button
@@ -1114,7 +1114,7 @@ export default function VoiceCallsPage() {
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
               >
                 <Sliders className="w-3.5 h-3.5" />
-                <span>Configure Call &amp; SIP Routing</span>
+                <span>Configure Voice Calling</span>
               </button>
             )}
           </div>
@@ -1887,7 +1887,7 @@ export default function VoiceCallsPage() {
                       className="w-4 h-4 mt-0.5 accent-indigo-600 rounded"
                     />
                     <span className="text-slate-700 dark:text-slate-300 leading-relaxed">
-                      <strong>Send WhatsApp brochures during calls:</strong> Let your TalkNex AI voice agent send pricing, brochures, or booking links via your verified CONVOZA WhatsApp number while speaking with a customer.
+                      <strong>Send WhatsApp brochures during calls:</strong> Let your TalkNex AI voice agent send pricing, brochures, or booking links via your verified WhatsApp Business number while speaking with a customer.
                     </span>
                   </label>
 

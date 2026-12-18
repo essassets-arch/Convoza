@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
+import { buildLoginRedirectWithNext } from '@convoza/shared-types';
 import { AdminSidebar } from '../../components/AdminSidebar';
 import { ThemeToggle } from '../../components/ThemeToggle';
 import { ExternalLink, Menu, LogOut, Loader2 } from 'lucide-react';
@@ -39,7 +40,8 @@ export default function AdminLayout({
         if (!me?.isSuperAdmin) {
           localStorage.removeItem('convoza_admin_session_active');
           localStorage.removeItem('convoza_admin_user');
-          window.location.replace('/admin/login');
+          const currentTarget = `${window.location.pathname}${window.location.search}`;
+          window.location.replace(buildLoginRedirectWithNext(currentTarget, 'admin'));
           return;
         }
         localStorage.setItem('convoza_admin_session_active', '1');
@@ -50,7 +52,8 @@ export default function AdminLayout({
         if (cancelled) return;
         const status = Number(err?.status || 0);
         if (status === 401 || status === 403) {
-          window.location.replace('/admin/login');
+          const currentTarget = `${window.location.pathname}${window.location.search}`;
+          window.location.replace(buildLoginRedirectWithNext(currentTarget, 'admin'));
           return;
         }
         setSessionRetryError(err?.message || 'Unable to verify administrator session right now.');
@@ -67,14 +70,14 @@ export default function AdminLayout({
 
   if (!verifiedAdmin && sessionRetryError) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center p-6 text-center gap-4">
-        <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 max-w-md">
+      <div className="min-h-screen bg-[#f4fbf6] dark:bg-[#04190e] flex flex-col items-center justify-center p-6 text-center gap-4">
+        <p className="text-sm font-semibold text-[#395244] dark:text-[#d5e5db] max-w-md">
           {sessionRetryError}
         </p>
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition-colors"
+          className="wa-primary-pill-btn px-5 py-2.5 text-white text-xs font-semibold cursor-pointer"
         >
           Retry Connection
         </button>
@@ -84,8 +87,8 @@ export default function AdminLayout({
 
   if (!verifiedAdmin) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center text-slate-600 dark:text-slate-300 text-xs gap-2 font-semibold">
-        <Loader2 className="w-4 h-4 animate-spin text-rose-500" />
+      <div className="min-h-screen bg-[#f4fbf6] dark:bg-[#04190e] flex items-center justify-center text-[#4f6b5b] dark:text-[#b7cebf] text-xs gap-2 font-semibold">
+        <Loader2 className="w-4 h-4 animate-spin text-[#138a24] dark:text-[#6ce000]" />
         <span>Verifying Super Administrator session...</span>
       </div>
     );
@@ -99,31 +102,31 @@ export default function AdminLayout({
   };
 
   return (
-    <div className="flex h-screen bg-slate-100 dark:bg-slate-950 overflow-hidden font-sans">
+    <div className="flex h-screen bg-[#f4fbf6] dark:bg-[#04190e] overflow-hidden font-sans">
       <AdminSidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Top App Header */}
-        <header className="h-16 bg-white dark:bg-slate-900 border-b border-slate-200/90 dark:border-slate-800 px-3 sm:px-6 flex items-center justify-between shrink-0 shadow-xs z-20">
+        <header className="h-16 bg-[#f4faf6]/95 dark:bg-[#062415]/95 backdrop-blur-md border-b border-[#d5e5db] dark:border-[#bfe8cb]/15 px-3 sm:px-6 flex items-center justify-between shrink-0 shadow-xs z-20">
           <div className="flex items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="lg:hidden p-2 rounded-xl text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus:outline-none"
+              className="lg:hidden p-2 rounded-xl text-[#062415] dark:text-[#d5e5db] hover:bg-[#ebf8ef] dark:hover:bg-[#0b331d] transition-colors focus:outline-none"
               aria-label="Toggle admin navigation drawer"
             >
               <Menu className="w-5 h-5" />
             </button>
 
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-600 animate-pulse shrink-0" />
-              <span className="text-xs font-black text-slate-800 dark:text-slate-100 uppercase tracking-wider truncate max-w-[140px] sm:max-w-none">
-                Root System Control Plane
+              <span className="w-2.5 h-2.5 rounded-full bg-[#138a24] dark:bg-[#6ce000] animate-pulse shrink-0" />
+              <span className="text-xs font-extrabold text-[#062415] dark:text-white uppercase tracking-wider truncate max-w-[140px] sm:max-w-none">
+                WA IGNITE Control Plane
               </span>
             </div>
 
-            <span className="hidden xl:inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800/80">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              Emperor Smart Solutions • Production Control
+            <span className="hidden xl:inline-flex items-center gap-1.5 text-[11px] font-bold text-[#0b4f24] dark:text-[#b7f578] bg-[#ebf8ef] dark:bg-[#138a24]/25 px-3 py-0.5 rounded-full border border-[#bfe8cb] dark:border-[#6ce000]/30">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#138a24] dark:bg-[#6ce000]" />
+              Emperor Smart Solutions • Root Control
             </span>
           </div>
 
@@ -134,21 +137,21 @@ export default function AdminLayout({
               href={dashboardUrl}
               target="_blank"
               rel="noreferrer"
-              className="hidden sm:flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white font-bold px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shadow-xs"
+              className="hidden sm:flex items-center gap-1.5 text-xs text-[#062415] dark:text-[#d5e5db] hover:text-[#138a24] dark:hover:text-[#6ce000] font-bold px-3 py-1.5 rounded-full border border-[#bfe8cb] dark:border-[#bfe8cb]/20 bg-white dark:bg-[#0b331d]/70 hover:bg-[#ebf8ef] dark:hover:bg-[#0b331d] transition-colors shadow-xs"
             >
               <span>Open User Dashboard</span>
-              <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+              <ExternalLink className="w-3.5 h-3.5 text-[#7c9686]" />
             </a>
 
-            <div className="flex items-center gap-2 sm:gap-2.5 bg-slate-900 dark:bg-slate-800 text-white px-2.5 sm:px-3.5 py-1.5 rounded-xl border border-slate-800 dark:border-slate-700 shadow-xs">
-              <div className="w-6 h-6 rounded-lg bg-rose-600 flex items-center justify-center font-bold text-[10px] text-white shrink-0">
+            <div className="flex items-center gap-2 sm:gap-2.5 bg-[#04190e] dark:bg-[#0b331d] text-white px-2.5 sm:px-3.5 py-1.5 rounded-full border border-[#6ce000]/25 shadow-xs">
+              <div className="w-6 h-6 rounded-full bg-[#138a24] flex items-center justify-center font-bold text-[10px] text-white shrink-0">
                 SA
               </div>
               <div className="text-left hidden md:block">
                 <div className="text-xs font-extrabold leading-tight text-white">
                   {verifiedAdmin.email}
                 </div>
-                <div className="text-[9px] text-rose-300 font-bold uppercase tracking-wider">
+                <div className="text-[9px] text-[#b7f578] font-bold uppercase tracking-wider">
                   Super Admin
                 </div>
               </div>
@@ -159,7 +162,7 @@ export default function AdminLayout({
               onClick={handleLogout}
               disabled={loggingOut}
               title="Sign out of Root Console"
-              className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors disabled:opacity-50"
+              className="p-2 rounded-full border border-[#d5e5db] dark:border-[#bfe8cb]/20 text-[#395244] dark:text-[#b7cebf] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors disabled:opacity-50"
             >
               {loggingOut ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -171,7 +174,7 @@ export default function AdminLayout({
         </header>
 
         {/* Content Area */}
-        <main className="flex-1 overflow-y-auto p-3 sm:p-5 md:p-8 bg-slate-50 dark:bg-slate-950">
+        <main className="flex-1 overflow-y-auto p-3 sm:p-5 md:p-8 bg-[#f4fbf6] dark:bg-[#04190e]">
           <div className="max-w-7xl mx-auto">{children}</div>
         </main>
       </div>

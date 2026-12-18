@@ -707,11 +707,17 @@ export default function SettingsPage() {
           <form onSubmit={handleSaveProfile} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1.5">
+                <label
+                  htmlFor="profile-full-name"
+                  className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1.5"
+                >
                   Full Name <span className="text-rose-500">*</span>
                 </label>
                 <input
+                  id="profile-full-name"
+                  name="name"
                   type="text"
+                  autoComplete="name"
                   required
                   value={profileName}
                   onChange={(e) => setProfileName(e.target.value)}
@@ -720,11 +726,17 @@ export default function SettingsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1.5">
+                <label
+                  htmlFor="profile-phone"
+                  className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1.5"
+                >
                   Phone Number
                 </label>
                 <input
-                  type="text"
+                  id="profile-phone"
+                  name="tel"
+                  type="tel"
+                  autoComplete="tel"
                   value={profilePhone}
                   onChange={(e) => setProfilePhone(e.target.value)}
                   placeholder="+91..."
@@ -734,11 +746,17 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1.5">
+              <label
+                htmlFor="profile-email"
+                className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-1.5"
+              >
                 Login Email Address <span className="text-rose-500">*</span>
               </label>
               <input
+                id="profile-email"
+                name="email"
                 type="email"
+                autoComplete="email"
                 required
                 value={profileEmail}
                 onChange={(e) => setProfileEmail(e.target.value)}
@@ -753,12 +771,18 @@ export default function SettingsPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  <label
+                    htmlFor="profile-current-password"
+                    className="block text-xs font-bold text-slate-700 mb-1.5"
+                  >
                     Current Password
                   </label>
                   <div className="relative">
                     <input
+                      id="profile-current-password"
+                      name="current_password"
                       type={showCurrentPw ? 'text' : 'password'}
+                      autoComplete="current-password"
                       value={currentPassword}
                       onChange={(e) => setCurrentPassword(e.target.value)}
                       placeholder="••••••••"
@@ -775,12 +799,18 @@ export default function SettingsPage() {
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  <label
+                    htmlFor="profile-new-password"
+                    className="block text-xs font-bold text-slate-700 mb-1.5"
+                  >
                     New Password (min 8 characters)
                   </label>
                   <div className="relative">
                     <input
+                      id="profile-new-password"
+                      name="new_password"
                       type={showNewPw ? 'text' : 'password'}
+                      autoComplete="new-password"
                       minLength={8}
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}

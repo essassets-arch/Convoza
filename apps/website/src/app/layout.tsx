@@ -1,8 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
-import { Navbar } from '../components/Navbar';
-import { Footer } from '../components/Footer';
-import { CookieConsentBanner } from '../components/CookieConsentBanner';
+import { WebsiteChrome } from '../components/WebsiteChrome';
 import {
   SITE_URL,
   buildPageMetadata,
@@ -10,19 +8,18 @@ import {
 } from '../lib/seo';
 
 const homeMetadata = buildPageMetadata({
-  title: 'CONVOZA — Official WhatsApp Business API & Automation SaaS',
+  title: 'WA IGNITE — AI-Powered WhatsApp Business Automation by Emperor Smart Solutions',
   description:
-    'Grow revenue with CONVOZA on Official Meta WhatsApp Business Platform. Zero message markup, 50 msg/s bulk broadcasts, AI chatbots & multi-agent shared inbox.',
+    'Turn everyday WhatsApp conversations into business growth with WA IGNITE — AI chatbots, bulk WhatsApp messaging, shared team inbox & CRM, AI voice calling, and UPI payment links.',
   path: '/',
   keywords: [
+    'wa ignite',
     'whatsapp business api provider india',
-    'official meta whatsapp cloud api platform',
     'whatsapp business automation software',
-    'zero markup whatsapp api',
-    'meta embedded signup whatsapp provider',
+    'ai whatsapp chatbot',
     'bulk whatsapp marketing software official',
     'whatsapp shared team inbox',
-    'convoza',
+    'emperor smart solutions',
   ],
 });
 
@@ -31,15 +28,13 @@ export const metadata: Metadata = {
   ...homeMetadata,
   icons: {
     icon: [
-      { url: '/icon.svg', type: 'image/svg+xml' },
-      { url: '/favicon.ico', sizes: '32x32' },
-      { url: '/favicon.png', type: 'image/png', sizes: '32x32' },
+      { url: '/wa-ignite/images/wa-ignite-favicon-32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/wa-ignite/images/wa-ignite-favicon-64.png', sizes: '64x64', type: 'image/png' },
     ],
     apple: [
-      { url: '/apple-icon.svg', type: 'image/svg+xml' },
-      { url: '/apple-touch-icon.png', sizes: '32x32' },
+      { url: '/wa-ignite/images/wa-ignite-apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
     ],
-    shortcut: '/icon.svg',
+    shortcut: '/wa-ignite/images/wa-ignite-favicon-32.png',
   },
 };
 
@@ -57,12 +52,7 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(globalJsonLd) }}
         />
-        <div>
-          <Navbar />
-          <main>{children}</main>
-        </div>
-        <Footer />
-        <CookieConsentBanner />
+        <WebsiteChrome>{children}</WebsiteChrome>
       </body>
     </html>
   );

@@ -11,10 +11,12 @@ import {
   HttpStatus,
   ForbiddenException,
   UnauthorizedException,
+  ServiceUnavailableException,
   Res,
   RawBodyRequest,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import * as crypto from 'crypto';
 import { Request, Response } from 'express';
 import { WebhooksService } from './webhooks.service';
 import { ConnectorsService } from '../connectors/connectors.service';
@@ -23,6 +25,13 @@ import {
   verifyMetaWebhookSignature,
   verifyRazorpaySignature,
 } from '@convoza/configuration';
+
+function safeTimingEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 @ApiTags('Webhooks Ingestion')
 @Controller('webhooks')
@@ -40,10 +49,21 @@ export class WebhooksController {
     @Query('hub.challenge') challenge: string,
     @Res() res: Response
   ) {
-    const expectedToken =
-      process.env.META_WEBHOOK_VERIFY_TOKEN || META_CONFIG.WEBHOOK_VERIFY_TOKEN;
-    if (mode === 'subscribe' && token === expectedToken) {
-      return res.status(HttpStatus.OK).send(challenge);
+    const expectedToken = (
+      process.env.META_WEBHOOK_VERIFY_TOKEN ||
+      META_CONFIG.WEBHOOK_VERIFY_TOKEN ||
+      ''
+    ).trim();
+    if (
+      mode === 'subscribe' &&
+      expectedToken &&
+      typeof token === 'string' &&
+      safeTimingEqual(token, expectedToken)
+    ) {
+      return res
+        .status(HttpStatus.OK)
+        .type('text/plain; charset=utf-8')
+        .send(String(challenge || ''));
     }
     throw new ForbiddenException('Meta webhook challenge verification failed: token mismatch');
   }
@@ -56,8 +76,21 @@ export class WebhooksController {
     @Body() payload: any,
     @Headers('x-hub-signature-256') signature?: string
   ) {
+    const isProd = process.env.NODE_ENV === 'production';
     const appSecret = (process.env.META_APP_SECRET || '').trim();
-    if (appSecret && !appSecret.includes('placeholder') && req.rawBody) {
+    const secretConfigured = Boolean(appSecret && !appSecret.includes('placeholder'));
+
+    // Fail-closed in production (and whenever META_APP_SECRET is configured)
+    if (isProd && !secretConfigured) {
+      throw new ServiceUnavailableException(
+        'Meta webhook verification secret is not configured in production.'
+      );
+    }
+
+    if (secretConfigured) {
+      if (!req.rawBody || !signature) {
+        throw new UnauthorizedException('Missing raw body or X-Hub-Signature-256 header');
+      }
       const valid = verifyMetaWebhookSignature(req.rawBody, signature, appSecret);
       if (!valid) {
         throw new UnauthorizedException('Invalid X-Hub-Signature-256 Meta webhook signature');
@@ -74,11 +107,24 @@ export class WebhooksController {
     @Body() payload: any,
     @Headers('x-razorpay-signature') signature?: string
   ) {
+    const isProd = process.env.NODE_ENV === 'production';
     const webhookSecret = (process.env.RAZORPAY_WEBHOOK_SECRET || '').trim();
-    if (webhookSecret && req.rawBody) {
+    const secretConfigured = Boolean(webhookSecret && !webhookSecret.includes('placeholder'));
+
+    // Fail-closed on payment webhooks in production (and whenever RAZORPAY_WEBHOOK_SECRET is configured)
+    if (isProd && !secretConfigured) {
+      throw new ServiceUnavailableException(
+        'Razorpay webhook secret is not configured in production.'
+      );
+    }
+
+    if (secretConfigured) {
+      if (!req.rawBody || !signature) {
+        throw new UnauthorizedException('Missing raw body or X-Razorpay-Signature header');
+      }
       const valid = verifyRazorpaySignature(
         req.rawBody.toString('utf8'),
-        signature || '',
+        signature,
         webhookSecret
       );
       if (!valid) {

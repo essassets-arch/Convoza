@@ -2,15 +2,15 @@ import type { Metadata } from 'next';
 import { buildPageMetadata, buildBreadcrumbJsonLd } from '../../lib/seo';
 
 export const metadata: Metadata = buildPageMetadata({
-  title: 'Start Your 14-Day Free WhatsApp Cloud API Trial | CONVOZA',
+  title: 'Start Your 14-Day Free Trial | WA IGNITE by Emperor Smart Solutions',
   description:
-    'Create your CONVOZA workspace in 2 minutes with Official Meta Embedded Signup. Connect your WhatsApp number with ₹0 message markup and 14-day free trial.',
+    'Create your WA IGNITE workspace in 2 minutes. Launch multilingual AI WhatsApp chatbots, shared team inbox, bulk campaigns, and AI voice calling.',
   path: '/register',
   keywords: [
-    'convoza free trial',
-    'whatsapp business api free trial india',
-    'meta embedded signup whatsapp register',
-    'create whatsapp cloud api account',
+    'wa ignite free trial',
+    'whatsapp business automation free trial india',
+    'whatsapp ai chatbot signup',
+    'create whatsapp business workspace',
   ],
 });
 

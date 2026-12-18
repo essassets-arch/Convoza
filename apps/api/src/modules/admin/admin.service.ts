@@ -8,6 +8,7 @@ import * as bcrypt from 'bcryptjs';
 import axios from 'axios';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SpamShieldService } from '../../common/services/spam-shield.service';
+import { RedisSecurityService } from '../../common/security/redis-security.service';
 import {
   SuspendOrganizationDto,
   UpdateOrgBillingAdminDto,
@@ -34,7 +35,8 @@ import {
 export class AdminService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly spamShield: SpamShieldService
+    private readonly spamShield: SpamShieldService,
+    private readonly redisSecurity?: RedisSecurityService
   ) {}
 
   private getTelemetrySnapshot() {
@@ -849,6 +851,8 @@ export class AdminService {
       },
     });
 
+    await this.redisSecurity?.deleteCacheKeys('cache:billing:active-plans');
+
     return updated;
   }
 
@@ -878,6 +882,7 @@ export class AdminService {
     ]);
 
     const encryptedAtRestKeys = new Set([
+      'RAZORPAY_KEY_SECRET',
       'PLATFORM_LLM_API_KEY',
       'PLATFORM_LLM_WEBHOOK_SECRET',
     ]);
@@ -920,6 +925,8 @@ export class AdminService {
         },
       },
     });
+
+    await this.redisSecurity?.deleteCacheKeys('cache:billing:system-settings');
 
     return { updated: true };
   }

@@ -5,6 +5,13 @@ import { decryptSecret, META_CONFIG, buildMetaMessagePayload } from '@convoza/co
 const prisma = new PrismaClient();
 let isRunning = true;
 
+if (
+  process.env.NODE_ENV === 'production' &&
+  (!process.env.CREDENTIALS_ENCRYPTION_KEY || process.env.CREDENTIALS_ENCRYPTION_KEY.length < 24)
+) {
+  throw new Error('FATAL: CREDENTIALS_ENCRYPTION_KEY must be >=24 chars in production message-worker.');
+}
+
 async function processMessageJob(job: any) {
   const payload = job.payload as any;
   const messageId = payload.messageId;

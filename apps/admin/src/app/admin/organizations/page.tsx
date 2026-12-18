@@ -423,11 +423,14 @@ function OrganizationsContent() {
         <div className="relative w-full sm:w-96">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
+            id="admin-orgs-search"
+            name="admin_orgs_search"
+            aria-label="Search organizations by name or slug"
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search organizations by name or slug..."
-            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500"
+            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#138a24]"
           />
         </div>
 
@@ -437,9 +440,9 @@ function OrganizationsContent() {
               key={filter}
               type="button"
               onClick={() => setStatusFilter(filter)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                 statusFilter === filter
-                  ? 'bg-slate-900 dark:bg-rose-600 text-white'
+                  ? 'bg-[#062415] dark:bg-[#138a24] text-white shadow-xs'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
             >
@@ -560,7 +563,7 @@ function OrganizationsContent() {
                           <button
                             type="button"
                             onClick={() => handleToggleVerifySender(org)}
-                            className={`block text-[10px] font-bold px-2 py-0.5 rounded border cursor-pointer ${
+                            className={`block whitespace-nowrap text-[10px] font-bold px-2.5 py-0.5 rounded-full border cursor-pointer ${
                               org.isVerifiedSender
                                 ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800'
                                 : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
@@ -574,11 +577,11 @@ function OrganizationsContent() {
                     </td>
 
                     <td className="py-4 px-5 text-right">
-                      <div className="inline-flex items-center gap-2">
+                      <div className="inline-flex items-center gap-2 whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => openInspectDrawer(org.id)}
-                          className="px-3 py-1.5 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer"
+                          className="px-3.5 py-1.5 whitespace-nowrap bg-[#062415] dark:bg-[#0b331d] hover:bg-[#0b3a22] dark:hover:bg-[#138a24] text-white border border-transparent dark:border-[#bfe8cb]/20 font-bold rounded-full text-xs transition-colors cursor-pointer"
                         >
                           Inspect / Manage
                         </button>
@@ -586,7 +589,7 @@ function OrganizationsContent() {
                           <button
                             type="button"
                             onClick={() => handleRestore(org)}
-                            className="px-3 py-1.5 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 border border-emerald-200 dark:border-emerald-800 font-bold rounded-xl text-xs transition-colors cursor-pointer"
+                            className="px-3.5 py-1.5 whitespace-nowrap bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 border border-emerald-200 dark:border-emerald-800 font-bold rounded-full text-xs transition-colors cursor-pointer"
                           >
                             Restore
                           </button>
@@ -594,7 +597,7 @@ function OrganizationsContent() {
                           <button
                             type="button"
                             onClick={() => setOrgToSuspend(org)}
-                            className="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 border border-rose-200 dark:border-rose-800 font-bold rounded-xl text-xs transition-colors cursor-pointer"
+                            className="px-3.5 py-1.5 whitespace-nowrap bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 border border-rose-200 dark:border-rose-800 font-bold rounded-full text-xs transition-colors cursor-pointer"
                           >
                             Suspend
                           </button>

@@ -3,7 +3,7 @@
 - **Project Type:** `SAAS_APP` + `WEBSITE`
 - **Primary Stack:** NestJS 10 + Prisma + PostgreSQL 16 + Redis 7.4 + Socket.IO + Next.js 14 + Tailwind CSS
 - **Hosting Target:** Contabo Ubuntu VPS (`95.111.242.173` — Meta App Review **APPROVED** on `2026-12-08` for `whatsapp_business_messaging` & `whatsapp_business_management` on App ID `4558736907726599`)
-- **Last Updated:** `2026-12-09`
+- **Last Updated:** `2026-12-18`
 
 ## 1. Authoritative Directory Ownership
 | Directory | Owns | Strictly Forbidden Here |
@@ -19,6 +19,10 @@
 | `apps/website/` | Public Marketing Site, `CookieConsentBanner`, SEO Sitemap/Robots/JSON-LD, Free Tools (`/tools/*`), Comparisons (`/compare/*`), Integrations (`/integrations/*`) | Unindexed private app state |
 
 ## 2. Critical Source-of-Truth Files
+- **Complete Project & Every-Page Redirect Map:** `docs/COMPLETE-PROJECT-AND-REDIRECT-MAP.md` (single master reference of all 4 apps, Nginx rules, all 40+ website/tool/compare/integration URLs, all 15 dashboard routes, all 10 admin routes, API prefixes & every programmatic redirect)
+- **Website UI Replacement & Integration Guide:** `docs/WEBSITE-UI-SWAP-AND-INTEGRATION-GUIDE.md` (step-by-step drop-in swap blueprint for replacing only `apps/website` without touching API, Customer Dashboard, Super Admin, Meta compliance URLs, or redirects)
+- **Master Product & Capability Guide:** `docs/PRODUCT-DOCUMENTATION.md` (complete module-by-module product & ecosystem overview, workflows, security & live readiness status)
+- **Portals, Login Redirects & Shortcuts Guide:** `docs/PORTALS-LOGIN-AND-REDIRECTS.md` (all CONVOZA portals, direct workspace/admin shortcuts, CWE-601 safe `?next=` redirect flow & dual-surface session isolation)
 - **Database Schema:** `apps/api/prisma/schema.prisma` (+ synced copy `infrastructure/database/schema.prisma`)
 - **Crypto, TOTP, PoW, DNS-SSRF, Masking & Meta Payload Builder:** `packages/configuration/src/index.ts`
 - **8-Layer Security Fortress:** `apps/api/src/common/security/redis-security.service.ts`, `bot-shield.service.ts`, `cookie-auth.util.ts`, `security-audit.service.ts`, `apps/api/src/common/guards/csrf.guard.ts`, `jwt-auth.guard.ts`
@@ -36,7 +40,7 @@
 - **API Modules (`/api/v1/*`):** `auth` (`HttpOnly` cookies, Refresh family theft revocation, Argon2id, TOTP 2FA, active sessions, security logs, forgot/reset password, Turnstile/PoW challenge), `organizations` (+ `requireTwoFactor`, `inboxAssignmentMode`, `businessHoursConfig`, `csatEnabled`), `whatsapp`, `templates`, `contacts` (+ `customFields` & `/contacts/segments`), `messages`, `campaigns` (+ `/campaigns/retarget` & `segmentId`), `sequences` (`/sequences`, `/sequences/:id/enroll`), `bot-flows` (`/bot-flows`), `inbox` (+ server-side `?phoneNumberId=` filter, `/inbox/quick-replies` & `/inbox/payment-links`), `calls` (+ `/calls/readiness/:conversationId`, `/calls/export` CWE-1236-safe CSV, `/calls/:id` detail + transcript, `/calls/:id/hangup` dual Meta+TalkNex terminate), `talknex-bridge` (`/talknex/{config,test,agents,auto-provision,default-agent,agent-studio,trigger-call}` + signed `/webhooks/talknex` supporting `call.terminate_meta`, enriched `call.completed`, `tool.send_whatsapp`), `ai-agent` (default `TALKNEX_BRAIN`), `connectors`, `analytics`, `billing`, `api-keys` (scoped + CIDR IP allowlist + per-key rate limits), `webhooks`, `admin`.
 - **Dashboard Routes:** `/dashboard`, `/dashboard/inbox`, `/dashboard/campaigns`, `/dashboard/sequences`, `/dashboard/messages`, `/dashboard/templates`, `/dashboard/contacts`, `/dashboard/whatsapp`, `/dashboard/calls`, `/dashboard/analytics`, `/dashboard/automations`, `/dashboard/billing`, `/dashboard/settings` (`?tab=security` for 2FA/Devices).
 - **Admin Routes:** `/admin`, `/admin/organizations`, `/admin/users`, `/admin/whatsapp`, `/admin/templates`, `/admin/billing`, `/admin/system`, `/admin/audit-logs`.
-- **Website Routes:** `/`, `/features`, `/pricing`, `/whatsapp-automation`, `/bulk-messaging`, `/shared-inbox`, `/templates`, `/api-docs`, `/about`, `/contact`, `/privacy`, `/terms`, `/tools`, `/tools/[slug]`, `/compare`, `/compare/[slug]`, `/integrations`, `/integrations/[slug]`, `/sitemap.xml`, `/robots.txt`, `/llms.txt`.
+- **Website Routes:** `/`, `/wa-ignite/runtime-config.js`, `/features`, `/pricing`, `/whatsapp-automation`, `/bulk-messaging`, `/shared-inbox`, `/templates`, `/api-docs`, `/about`, `/contact`, `/privacy`, `/terms`, `/tools`, `/tools/[slug]`, `/compare`, `/compare/[slug]`, `/integrations`, `/integrations/[slug]`, `/sitemap.xml`, `/robots.txt`, `/llms.txt`.
 
 ## 4. Non-Negotiable Local Invariants
 1. Zero JWTs in `localStorage`: Browser auth uses `HttpOnly`, `Secure` (prod), `SameSite=Lax`/`Strict` cookies + signed double-submit `X-CSRF-Token`.

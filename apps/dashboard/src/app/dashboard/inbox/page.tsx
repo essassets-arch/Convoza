@@ -2102,7 +2102,7 @@ export default function SharedInboxPage() {
             <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
               <InboxIcon className="w-7 h-7" />
             </div>
-            <h3 className="text-base font-black text-slate-900">CONVOZA Live WhatsApp Desk</h3>
+            <h3 className="text-base font-black text-slate-900">WA IGNITE Live WhatsApp Desk</h3>
             <p className="text-xs text-slate-600 max-w-md leading-relaxed">
               Connect your WhatsApp Business number under WhatsApp Numbers. Every incoming customer message will pop up here live in real time so your team can reply instantly.
             </p>

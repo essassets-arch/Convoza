@@ -1,3 +1,5 @@
+import { resolveSafePostLoginPath } from '@convoza/shared-types';
+
 export function getApiBaseUrl(): string {
   if (process.env.NEXT_PUBLIC_API_URL) {
     return process.env.NEXT_PUBLIC_API_URL.replace(/\/$/, '');
@@ -13,6 +15,9 @@ export function getApiBaseUrl(): string {
 }
 
 export function getDashboardUrl(): string {
+  if (process.env.NEXT_PUBLIC_DASHBOARD_URL) {
+    return process.env.NEXT_PUBLIC_DASHBOARD_URL.replace(/\/$/, '');
+  }
   if (typeof window !== 'undefined') {
     const { protocol, hostname, port, origin } = window.location;
     if (port === '3000') {
@@ -64,13 +69,21 @@ export function persistWorkspaceSessionUiState(params: {
 export function buildDashboardRedirectUrl(meta?: {
   orgId?: string;
   orgName?: string;
+  nextPath?: string | null;
 }): string {
+  const safePath = resolveSafePostLoginPath(meta?.nextPath, 'dashboard');
   const base = getDashboardUrl();
-  if (!meta?.orgId) return base;
-  const qs = new URLSearchParams();
-  qs.set('orgId', meta.orgId);
-  if (meta.orgName) qs.set('orgName', meta.orgName);
-  return `${base}?${qs.toString()}`;
+  const baseOrigin = base.endsWith('/dashboard')
+    ? base.slice(0, -'/dashboard'.length)
+    : '';
+  const targetUrl = new URL(`${baseOrigin}${safePath}`, 'https://convoza.local');
+  if (meta?.orgId) {
+    targetUrl.searchParams.set('orgId', meta.orgId);
+    if (meta.orgName) targetUrl.searchParams.set('orgName', meta.orgName);
+  }
+  return baseOrigin
+    ? `${baseOrigin}${targetUrl.pathname}${targetUrl.search}${targetUrl.hash}`
+    : `${targetUrl.pathname}${targetUrl.search}${targetUrl.hash}`;
 }
 
 async function sha256HexBrowser(input: string): Promise<string> {
