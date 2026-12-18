@@ -515,7 +515,14 @@ a.w-webflow-badge {
 /* ==========================================================================
    LOGOS & NAVIGATION
    ========================================================================== */
+html {
+  scrollbar-gutter: stable;
+}
+
 .navbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
   padding-top: 14px;
   padding-bottom: 14px;
   width: 100%;
@@ -528,6 +535,7 @@ a.w-webflow-badge {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
+  padding-left: 0 !important;
 }
 
 .brand-logo-image {
@@ -538,6 +546,8 @@ a.w-webflow-badge {
 }
 
 .nav-menu-wrap {
+  display: flex;
+  align-items: center;
   background-color: rgba(255, 255, 255, 0.94);
   border: 1px solid rgba(6, 36, 21, 0.08);
   box-shadow: 0 4px 18px rgba(4, 25, 14, 0.05);
@@ -5500,6 +5510,7 @@ a.w-webflow-badge {
   border-radius: 999px;
   color: var(--wa-forest);
   font-size: 14px;
+  line-height: 1.5;
   font-weight: 600;
   text-decoration: none;
   transition: color 0.18s ease, background-color 0.18s ease;
@@ -5523,6 +5534,7 @@ a.w-webflow-badge {
   color: var(--wa-forest);
   font-family: inherit;
   font-size: 14px;
+  line-height: 1.5;
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;

@@ -6,15 +6,16 @@ import { Navbar } from './Navbar';
 import { Footer } from './Footer';
 import { CookieConsentBanner } from './CookieConsentBanner';
 
-const STANDALONE_WA_IGNITE_PATHS = new Set(['/login', '/register']);
+const COMPACT_FOOTER_PATHS = new Set(['/login', '/register']);
 
 export const WebsiteChrome: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const pathname = usePathname();
-  const isWaIgniteStandalone = pathname ? STANDALONE_WA_IGNITE_PATHS.has(pathname) : false;
+  const useCompactFooter = pathname ? COMPACT_FOOTER_PATHS.has(pathname) : false;
 
-  if (isWaIgniteStandalone) {
+  if (useCompactFooter) {
     return (
       <>
+        <Navbar />
         <main className="flex-1 flex flex-col">{children}</main>
         <CookieConsentBanner />
       </>
@@ -23,10 +24,8 @@ export const WebsiteChrome: React.FC<{ children: React.ReactNode }> = ({ childre
 
   return (
     <>
-      <div>
-        <Navbar />
-        <main>{children}</main>
-      </div>
+      <Navbar />
+      <main className="flex-1">{children}</main>
       <Footer />
       <CookieConsentBanner />
     </>

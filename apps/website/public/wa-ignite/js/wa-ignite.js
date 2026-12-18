@@ -265,6 +265,9 @@
       backdrop.classList.remove('is-open');
       backdrop.setAttribute('aria-hidden', 'true');
       document.body.style.overflow = '';
+      if (window.location.hash === '#demo' && window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
       if (lastTriggerEl && typeof lastTriggerEl.focus === 'function' && document.contains(lastTriggerEl)) {
         lastTriggerEl.focus({ preventScroll: true });
       }
@@ -279,6 +282,14 @@
         openModal(plan, heading, trigger);
       });
     });
+
+    function checkDemoHash() {
+      if (window.location.hash === '#demo') {
+        openModal('Growth Plan', 'Book Your Free WA IGNITE Demo');
+      }
+    }
+    checkDemoHash();
+    window.addEventListener('hashchange', checkDemoHash);
 
     if (closeBtn) closeBtn.addEventListener('click', closeModal);
     if (resetBtn) resetBtn.addEventListener('click', closeModal);

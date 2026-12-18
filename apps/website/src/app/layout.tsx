@@ -47,7 +47,7 @@ export default function RootLayout({
 
   return (
     <html lang="en">
-      <body className="antialiased min-h-screen flex flex-col justify-between overflow-x-hidden">
+      <body className="antialiased min-h-screen flex flex-col justify-between overflow-x-clip">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(globalJsonLd) }}

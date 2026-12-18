@@ -6,6 +6,30 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: 'Satoshi';
+  src: url('/wa-ignite/fonts/6a89f57cfdf6770621943257_Satoshi-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Satoshi';
+  src: url('/wa-ignite/fonts/6a89f5825eeb1e728fc204d6_Satoshi-Medium.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Satoshi';
+  src: url('/wa-ignite/fonts/6a8af419193feffbac100d56_Satoshi-Bold.ttf') format('truetype');
+  font-weight: 600 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --foreground-rgb: 6, 36, 21;
   --background-start-rgb: 244, 251, 246;
@@ -20,6 +44,10 @@
   --wa-mint-border: #bfe8cb;
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   color: #062415;
   background: #f4fbf6;
@@ -27,7 +55,215 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  overflow-x: hidden;
+  overflow-x: clip;
+}
+
+/* ==========================================================================
+   Centralized WA IGNITE Navbar (Pixel-Matched to Homepage /wa-ignite/index.html)
+   ========================================================================== */
+.wa-unified-navbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  width: 100%;
+  font-family: 'Satoshi', Arial, sans-serif;
+  padding-top: 14px;
+  padding-bottom: 14px;
+  padding-left: clamp(20px, 4vw, 48px);
+  padding-right: clamp(20px, 4vw, 48px);
+  background-color: rgba(244, 250, 246, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(6, 36, 21, 0.08);
+  box-sizing: border-box;
+}
+
+.wa-unified-navbar-container {
+  width: 100%;
+  max-width: 1320px;
+  margin-left: auto;
+  margin-right: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+}
+
+.wa-unified-brand-logo {
+  height: 60px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+}
+
+.wa-unified-nav-pill {
+  display: flex;
+  align-items: center;
+  padding: 8px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(6, 36, 21, 0.08);
+  box-shadow: 0 4px 18px rgba(4, 25, 14, 0.05);
+}
+
+.wa-unified-nav-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 24px;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+  color: #062415;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.18s ease;
+}
+
+.wa-unified-nav-link:hover,
+.wa-unified-nav-link.is-active {
+  color: #138a24;
+}
+
+.wa-unified-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.wa-unified-login-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 14px;
+  border-radius: 999px;
+  color: #062415;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.18s ease, background-color 0.18s ease;
+}
+
+.wa-unified-login-link:hover,
+.wa-unified-login-link.is-active {
+  color: #138a24;
+  background-color: #ebf8ef;
+}
+
+.wa-unified-signup-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(19, 138, 36, 0.28);
+  background-color: rgba(255, 255, 255, 0.96);
+  color: #062415;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease;
+}
+
+.wa-unified-signup-btn:hover,
+.wa-unified-signup-btn.is-active {
+  border-color: #138a24;
+  background-color: #ebf8ef;
+  color: #138a24;
+}
+
+.wa-unified-admin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(225, 29, 72, 0.28);
+  background-color: rgba(255, 241, 242, 0.95);
+  color: #be123c;
+  font-size: 13px;
+  line-height: 1.25;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.wa-unified-admin-btn:hover {
+  background-color: #ffe4e6;
+  border-color: rgba(225, 29, 72, 0.48);
+}
+
+.wa-unified-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 24px;
+  border-radius: 999px;
+  background-color: #062415;
+  background-image: linear-gradient(180deg, #138a24 0%, #0b5a1e 62%, #063418 100%);
+  color: #ffffff;
+  border: 1px solid rgba(108, 224, 0, 0.28);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow:
+    0 3px #042111,
+    0 -1px rgba(183, 245, 120, 0.35) inset,
+    0 8px 22px rgba(6, 52, 24, 0.24);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.wa-unified-primary-btn:hover {
+  filter: brightness(1.07);
+  box-shadow:
+    0 3px #042111,
+    0 -1px rgba(183, 245, 120, 0.45) inset,
+    0 12px 28px rgba(19, 138, 36, 0.32);
+}
+
+.wa-unified-mobile-toggle {
+  display: none;
+}
+
+@media screen and (max-width: 991px) {
+  .wa-unified-nav-pill,
+  .wa-unified-actions {
+    display: none;
+  }
+
+  .wa-unified-mobile-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    border: 1px solid rgba(19, 138, 36, 0.3);
+    background-color: #ffffff;
+    color: #062415;
+    cursor: pointer;
+  }
+}
+
+@media screen and (max-width: 767px) {
+  .wa-unified-navbar {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .wa-unified-brand-logo {
+    height: 46px;
+  }
 }
 
 /* Custom Animations */
