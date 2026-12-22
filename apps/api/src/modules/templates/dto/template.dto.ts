@@ -72,12 +72,21 @@ export class UpdateTemplateDto {
   @IsOptional()
   @IsArray()
   components?: TemplateComponent[];
+
+  @ApiPropertyOptional({ description: 'Submit updated template to Meta immediately after saving' })
+  @IsOptional()
+  @IsBoolean()
+  submitImmediately?: boolean;
 }
 
 export class CreateFromLibraryDto {
   @IsString()
   @IsNotEmpty()
   libraryTemplateName!: string;
+
+  @IsOptional()
+  @IsString()
+  source?: 'META_API' | 'CURATED_PRESET';
 
   @IsOptional()
   @IsString()
@@ -97,11 +106,28 @@ export class CreateFromLibraryDto {
 
   @IsOptional()
   @IsString()
+  headerText?: string;
+
+  @IsOptional()
+  @IsString()
   bodyText?: string;
 
   @IsOptional()
   @IsArray()
+  bodyParams?: string[];
+
+  @IsOptional()
+  @IsArray()
   buttons?: any[];
+
+  @IsOptional()
+  @IsArray()
+  buttonInputs?: Array<{
+    type: 'URL' | 'PHONE_NUMBER' | 'QUICK_REPLY';
+    url?: string;
+    phoneNumber?: string;
+    text?: string;
+  }>;
 
   @IsOptional()
   @IsBoolean()

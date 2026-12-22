@@ -20,7 +20,9 @@ import {
   Timer,
   X,
   Image as ImageIcon,
+  Pencil,
 } from 'lucide-react';
+import { validateMetaTemplateBody } from '@convoza/validation';
 import { WhatsAppChatMockup } from '../../../components/WhatsAppChatMockup';
 import { apiFetch } from '../../../lib/api';
 
@@ -47,14 +49,17 @@ export interface TemplateItem {
 }
 
 interface MetaLibraryItem {
+  id?: string;
   name: string;
   topic: string;
   category: 'MARKETING' | 'UTILITY' | 'AUTHENTICATION' | string;
   language: string;
   header?: string;
   body: string;
-  buttons?: Array<{ type: string; text: string; url?: string }>;
+  bodyParams?: string[];
+  buttons?: Array<{ type: string; text: string; url?: string; phone_number?: string }>;
   useCase?: string;
+  source?: 'META_API' | 'CURATED_PRESET';
 }
 
 interface CarouselCardDraft {
@@ -132,16 +137,22 @@ export default function TemplatesPage() {
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [libSearch, setLibSearch] = useState('');
   const [libTopic, setLibTopic] = useState('');
-  const [libLanguage, setLibLanguage] = useState('');
+  const [libLanguage, setLibLanguage] = useState('en_US');
   const [selectedLibPreset, setSelectedLibPreset] = useState<MetaLibraryItem | null>(null);
   const [customLibName, setCustomLibName] = useState('');
   const [customLibLang, setCustomLibLang] = useState('en_US');
   const [customLibCategory, setCustomLibCategory] = useState<'UTILITY' | 'AUTHENTICATION' | 'MARKETING'>(
     'UTILITY'
   );
+  const [libButtonInputs, setLibButtonInputs] = useState<
+    Array<{ type: 'URL' | 'PHONE_NUMBER' | 'QUICK_REPLY'; text: string; url?: string; phoneNumber?: string }>
+  >([]);
+  const [libModalError, setLibModalError] = useState<string | null>(null);
   const [creatingFromLib, setCreatingFromLib] = useState(false);
 
   // Template Builder Form State
+  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
+  const [editingRejectionReason, setEditingRejectionReason] = useState<string | null>(null);
   const [templateFormat, setTemplateFormat] = useState<
     'STANDARD' | 'CAROUSEL' | 'LIMITED_TIME_OFFER'
   >('STANDARD');
@@ -268,8 +279,11 @@ export default function TemplatesPage() {
         body: JSON.stringify(selectedWabaId ? { whatsappAccountId: selectedWabaId } : {}),
       });
       await loadData();
+      const count = Number(res?.syncedCount ?? 0);
       setMessage(
-        `Synced ${res?.syncedCount ?? 0} template(s) from Meta!`
+        count > 0
+          ? `Synced ${count} template(s) from Meta!`
+          : 'Connected to Meta — 0 templates exist on this WhatsApp Business Account yet. Pick one from Pre-Approved Meta Library or create a new template.'
       );
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to sync templates from Meta');
@@ -280,6 +294,7 @@ export default function TemplatesPage() {
 
   const openUseLibraryModal = (item: MetaLibraryItem) => {
     setSelectedLibPreset(item);
+    setLibModalError(null);
     setCustomLibName(`${item.name.toLowerCase().replace(/[^a-z0-9_]/g, '_')}_v1`);
     setCustomLibLang(item.language || 'en_US');
     setCustomLibCategory(
@@ -287,12 +302,36 @@ export default function TemplatesPage() {
         ? String(item.category).toUpperCase()
         : 'UTILITY') as 'UTILITY' | 'AUTHENTICATION' | 'MARKETING'
     );
+    const defaultOrigin =
+      typeof window !== 'undefined' && window.location.origin.startsWith('https://')
+        ? window.location.origin
+        : 'https://waignite.com';
+    const mappedButtons = Array.isArray(item.buttons)
+      ? item.buttons.map((b) => {
+          const bType = String(b.type || 'QUICK_REPLY').toUpperCase() as
+            | 'URL'
+            | 'PHONE_NUMBER'
+            | 'QUICK_REPLY';
+          let url = b.url || '';
+          if (bType === 'URL' && (!url || /example\.com/i.test(url))) {
+            url = url ? url.replace(/https?:\/\/(www\.)?example\.com/i, defaultOrigin) : defaultOrigin;
+          }
+          return {
+            type: bType,
+            text: b.text || (bType === 'URL' ? 'View Details' : 'Action'),
+            url: bType === 'URL' ? url : undefined,
+            phoneNumber: bType === 'PHONE_NUMBER' ? b.phone_number || '' : undefined,
+          };
+        })
+      : [];
+    setLibButtonInputs(mappedButtons);
   };
 
   const handleCreateFromLibrary = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedLibPreset) return;
     setCreatingFromLib(true);
+    setLibModalError(null);
     setErrorMsg(null);
     setMessage(null);
 
@@ -301,10 +340,16 @@ export default function TemplatesPage() {
         method: 'POST',
         body: JSON.stringify({
           libraryTemplateName: selectedLibPreset.name,
+          source: selectedLibPreset.source || 'META_API',
           customName: customLibName.trim().toLowerCase(),
           language: customLibLang,
           category: customLibCategory,
           whatsappAccountId: selectedWabaId || undefined,
+          headerText: selectedLibPreset.header || undefined,
+          bodyText: selectedLibPreset.body || undefined,
+          bodyParams: selectedLibPreset.bodyParams || undefined,
+          buttons: selectedLibPreset.buttons || undefined,
+          buttonInputs: libButtonInputs.length > 0 ? libButtonInputs : undefined,
           submitImmediately: true,
         }),
       });
@@ -315,19 +360,89 @@ export default function TemplatesPage() {
       setMessage(
         `Created "${created?.name || customLibName}" from Meta Pre-Approved Library! Status: ${
           created?.status || 'APPROVED'
-        }`
+        }${created?.metaTemplateId ? ` (Ref: ${created.metaTemplateId})` : ''}`
       );
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Failed to instantiate template from Meta Library');
+      const msg = err?.message || 'Failed to instantiate template from Meta Library';
+      setLibModalError(msg);
+      setErrorMsg(msg);
+      await loadData().catch(() => {});
     } finally {
       setCreatingFromLib(false);
     }
   };
 
+  const openEditTemplate = (tpl: TemplateItem) => {
+    setErrorMsg(null);
+    setMessage(null);
+    setEditingTemplateId(tpl.id);
+    setEditingRejectionReason(tpl.rejectionReason || null);
+    setTemplateFormat('STANDARD');
+    setName(tpl.name);
+    setCategory(
+      (['UTILITY', 'AUTHENTICATION', 'MARKETING'].includes(tpl.category.toUpperCase())
+        ? tpl.category.toUpperCase()
+        : 'UTILITY') as 'MARKETING' | 'UTILITY' | 'AUTHENTICATION'
+    );
+    setLanguage(tpl.language || 'en_US');
+    setHeaderType(tpl.header?.type || 'NONE');
+    setHeaderText(tpl.header?.text || '');
+    setBodyText(tpl.body || '');
+    setFooterText(tpl.footer || '');
+    setButtons(
+      (tpl.buttons || [])
+        .filter((b) => b.type !== 'OTP')
+        .map((b) => ({
+          type: b.type as 'QUICK_REPLY' | 'URL' | 'PHONE_NUMBER',
+          text: b.text,
+          url: b.url,
+        }))
+    );
+    const vars = Array.from(new Set((tpl.body || '').match(/\{\{(\d+)\}\}/g) || []));
+    const nextSamples: Record<string, string> = {};
+    vars.forEach((tok, idx) => {
+      const num = tok.replace(/\D/g, '');
+      nextSamples[num] = idx === 0 ? 'Aarav' : idx === 1 ? 'ORD-4820' : `Sample_${num}`;
+    });
+    setSampleVariables(nextSamples);
+    setStudioTab('my-templates');
+    setViewMode('builder');
+  };
+
+  const resetBuilderForNew = () => {
+    setErrorMsg(null);
+    setMessage(null);
+    setEditingTemplateId(null);
+    setEditingRejectionReason(null);
+    setTemplateFormat('STANDARD');
+    setName('order_status_update_v1');
+    setCategory('UTILITY');
+    setLanguage('en_US');
+    setHeaderType('TEXT');
+    setHeaderText('Order Update #{{1}}');
+    setBodyText(
+      'Hello {{1}}, your order #{{2}} has been confirmed and is scheduled for dispatch.'
+    );
+    setFooterText('Thank you for choosing us');
+    setButtons([{ type: 'QUICK_REPLY', text: 'Track Shipment' }]);
+    setSampleVariables({ '1': 'Aarav', '2': 'ORD-4912' });
+    setStudioTab('my-templates');
+    setViewMode('builder');
+  };
+
   const insertVariable = () => {
-    const matches = bodyText.match(/\{\{(\d+)\}\}/g) || [];
+    const matches = Array.from(new Set(bodyText.match(/\{\{(\d+)\}\}/g) || []));
     const nextIdx = matches.length + 1;
-    setBodyText(bodyText + ` {{${nextIdx}}}`);
+    // Insert safely with trailing closing text so Meta never rejects a trailing variable
+    const trimmed = bodyText.trimEnd();
+    if (!trimmed) {
+      setBodyText(`Hello {{${nextIdx}}}, thank you for reaching out to us.`);
+    } else if (/[.!?]$/.test(trimmed)) {
+      const punct = trimmed.slice(-1);
+      setBodyText(`${trimmed.slice(0, -1)} {{${nextIdx}}} for your reference${punct}`);
+    } else {
+      setBodyText(`${trimmed} {{${nextIdx}}} — please reply if you need assistance.`);
+    }
     setSampleVariables((prev) => ({ ...prev, [String(nextIdx)]: `Sample_${nextIdx}` }));
   };
 
@@ -490,29 +605,40 @@ export default function TemplatesPage() {
     }
 
     try {
-      const created = await apiFetch('/templates', {
-        method: 'POST',
-        body: JSON.stringify({
-          whatsappAccountId: selectedWabaId || undefined,
-          name: name.trim().toLowerCase(),
-          category: effectiveCategory,
-          language,
-          components,
-          submitImmediately,
-        }),
-      });
+      const saved = editingTemplateId
+        ? await apiFetch(`/templates/${editingTemplateId}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              category: effectiveCategory,
+              components,
+              submitImmediately,
+            }),
+          })
+        : await apiFetch('/templates', {
+            method: 'POST',
+            body: JSON.stringify({
+              whatsappAccountId: selectedWabaId || undefined,
+              name: name.trim().toLowerCase(),
+              category: effectiveCategory,
+              language,
+              components,
+              submitImmediately,
+            }),
+          });
 
       await loadData();
+      setEditingTemplateId(null);
+      setEditingRejectionReason(null);
       setMessage(
         submitImmediately
-          ? `Template "${created.name}" submitted to Meta for approval! Status: ${created.status}${
-              created.metaTemplateId ? ` (Ref: ${created.metaTemplateId})` : ''
+          ? `Template "${saved.name}" submitted to Meta for approval! Status: ${saved.status}${
+              saved.metaTemplateId ? ` (Ref: ${saved.metaTemplateId})` : ''
             }`
-          : `Template "${created.name}" saved as local draft.`
+          : `Template "${saved.name}" saved as local draft.`
       );
       setViewMode('list');
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to create or submit template');
+      setErrorMsg(err.message || 'Failed to save or submit template');
     } finally {
       setIsSubmitting(false);
     }
@@ -557,6 +683,15 @@ export default function TemplatesPage() {
       tpl.body.toLowerCase().includes(searchTerm.toLowerCase());
     return matchesCategory && matchesSearch;
   });
+
+  const effectiveBuilderCategory =
+    templateFormat === 'CAROUSEL' || templateFormat === 'LIMITED_TIME_OFFER'
+      ? 'MARKETING'
+      : category;
+  const bodyCompliance =
+    templateFormat === 'STANDARD' && effectiveBuilderCategory === 'AUTHENTICATION'
+      ? { isValid: true, errors: [] as string[] }
+      : validateMetaTemplateBody(bodyText, effectiveBuilderCategory);
 
   const bodyVarTokens = Array.from(new Set(bodyText.match(/\{\{(\d+)\}\}/g) || []));
   const selectedAccount = accounts.find((a) => a.id === selectedWabaId) || accounts[0];
@@ -603,12 +738,7 @@ export default function TemplatesPage() {
           {viewMode === 'list' ? (
             <button
               type="button"
-              onClick={() => {
-                setErrorMsg(null);
-                setMessage(null);
-                setStudioTab('my-templates');
-                setViewMode('builder');
-              }}
+              onClick={resetBuilderForNew}
               className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm shadow-emerald-600/20 transition-all cursor-pointer"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" /> Create Template
@@ -616,7 +746,11 @@ export default function TemplatesPage() {
           ) : (
             <button
               type="button"
-              onClick={() => setViewMode('list')}
+              onClick={() => {
+                setEditingTemplateId(null);
+                setEditingRejectionReason(null);
+                setViewMode('list');
+              }}
               className="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" /> Back to Catalog
@@ -834,19 +968,30 @@ export default function TemplatesPage() {
                     <span className="text-[10px] text-slate-400">{tpl.updatedAt}</span>
                     <div className="flex items-center gap-2">
                       {(tpl.status === 'DRAFT' || tpl.status === 'REJECTED') && (
-                        <button
-                          type="button"
-                          onClick={() => handleSubmitExistingToMeta(tpl.id)}
-                          disabled={submittingTplId === tpl.id}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold disabled:opacity-50 cursor-pointer"
-                        >
-                          {submittingTplId === tpl.id ? (
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                          ) : (
-                            <Send className="w-3 h-3" />
-                          )}
-                          <span>Submit to Meta</span>
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEditTemplate(tpl)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold cursor-pointer"
+                            title="Edit template before submitting"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSubmitExistingToMeta(tpl.id)}
+                            disabled={submittingTplId === tpl.id}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold disabled:opacity-50 cursor-pointer"
+                          >
+                            {submittingTplId === tpl.id ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Send className="w-3 h-3" />
+                            )}
+                            <span>Submit to Meta</span>
+                          </button>
+                        </>
                       )}
                       <button
                         type="button"
@@ -923,10 +1068,11 @@ export default function TemplatesPage() {
                 onChange={(e) => setLibLanguage(e.target.value)}
                 className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700"
               >
-                <option value="">All Languages</option>
                 <option value="en_US">English (en_US)</option>
                 <option value="en">English (en)</option>
                 <option value="hi">Hindi (hi)</option>
+                <option value="gu">Gujarati (gu)</option>
+                <option value="ALL">All Languages</option>
               </select>
             </div>
           </div>
@@ -1008,8 +1154,14 @@ export default function TemplatesPage() {
                         </div>
                       </div>
 
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 shrink-0">
-                        Instant
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                          item.source === 'META_API'
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : 'bg-sky-50 text-sky-800 border-sky-200'
+                        }`}
+                      >
+                        {item.source === 'META_API' ? 'Meta Official · Instant' : 'Ready Preset'}
                       </span>
                     </div>
 
@@ -1057,6 +1209,19 @@ export default function TemplatesPage() {
       {viewMode === 'builder' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-xs space-y-5">
+            {editingTemplateId && (
+              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-1 text-xs text-amber-950">
+                <div className="font-black text-amber-900">
+                  Editing Template: <span className="font-mono">{name}</span>
+                </div>
+                {editingRejectionReason && (
+                  <p className="text-amber-800">
+                    <strong>Previous Meta rejection:</strong> {editingRejectionReason}
+                  </p>
+                )}
+              </div>
+            )}
+
             {/* Format Selector: Standard vs Carousel vs Limited-Time Offer */}
             <div>
               <span className="block text-xs font-bold uppercase text-slate-700 tracking-wider mb-2">
@@ -1155,12 +1320,13 @@ export default function TemplatesPage() {
                 <input
                   id="builder-tpl-name"
                   type="text"
+                  disabled={Boolean(editingTemplateId)}
                   value={name}
                   onChange={(e) =>
                     setName(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_'))
                   }
                   placeholder="order_update_v1"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono disabled:bg-slate-100 disabled:text-slate-500"
                 />
                 <span className="text-[10px] text-slate-400 mt-1 block">
                   Lowercase letters, numbers &amp; _
@@ -1356,8 +1522,27 @@ export default function TemplatesPage() {
                     rows={4}
                     value={bodyText}
                     onChange={(e) => setBodyText(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl border border-slate-300 text-xs leading-relaxed"
+                    className={`w-full px-4 py-3 rounded-xl border text-xs leading-relaxed ${
+                      bodyCompliance.isValid
+                        ? 'border-slate-300'
+                        : 'border-rose-400 bg-rose-50/30 focus:outline-none focus:ring-2 focus:ring-rose-500'
+                    }`}
                   />
+                  {!bodyCompliance.isValid ? (
+                    <div className="mt-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-700 space-y-1">
+                      {bodyCompliance.errors.map((errText, idx) => (
+                        <div key={idx} className="flex items-start gap-1.5 font-semibold">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-600" />
+                          <span>{errText}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                      <span>Passes Meta variable placement &amp; numbering checks</span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Sample Variables */}
@@ -1532,7 +1717,7 @@ export default function TemplatesPage() {
             <div className="pt-3 flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                disabled={isSubmitting || !name}
+                disabled={isSubmitting || !name || !bodyCompliance.isValid}
                 onClick={() => handleCreateTemplate(true)}
                 className="px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-600/20 flex items-center gap-2 disabled:opacity-50 cursor-pointer"
               >
@@ -1541,16 +1726,20 @@ export default function TemplatesPage() {
                 ) : (
                   <Send className="w-4 h-4" />
                 )}
-                <span>Create &amp; Submit for Meta Approval</span>
+                <span>
+                  {editingTemplateId
+                    ? 'Save Fixes & Submit to Meta'
+                    : 'Create & Submit for Meta Approval'}
+                </span>
               </button>
 
               <button
                 type="button"
-                disabled={isSubmitting || !name}
+                disabled={isSubmitting || !name || !bodyCompliance.isValid}
                 onClick={() => handleCreateTemplate(false)}
                 className="px-4 py-3 rounded-2xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-xs disabled:opacity-50 cursor-pointer"
               >
-                Save Local Draft Only
+                {editingTemplateId ? 'Save Draft Only' : 'Save Local Draft Only'}
               </button>
             </div>
           </div>
@@ -1668,12 +1857,31 @@ export default function TemplatesPage() {
               </button>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-[#E7FFDB]/70 border border-emerald-200 text-xs text-slate-900 space-y-1">
-              <div className="text-[10px] font-mono text-emerald-800 font-bold">
-                Preset: {selectedLibPreset.name}
+            <div className="p-3.5 rounded-2xl bg-[#E7FFDB]/70 border border-emerald-200 text-xs text-slate-900 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-mono text-emerald-800 font-bold">
+                  {selectedLibPreset.source === 'META_API' ? 'Meta Official:' : 'Ready Preset:'}{' '}
+                  {selectedLibPreset.name}
+                </span>
+                <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-white text-emerald-700 border border-emerald-200">
+                  {selectedLibPreset.source === 'META_API' ? 'Instant Approval' : 'Standard Review'}
+                </span>
               </div>
+              {selectedLibPreset.header && (
+                <div className="font-black text-slate-900 text-xs">{selectedLibPreset.header}</div>
+              )}
               <p className="whitespace-pre-wrap leading-relaxed">{selectedLibPreset.body}</p>
             </div>
+
+            {libModalError && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-700 flex items-start gap-2"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
+                <span>{libModalError}</span>
+              </div>
+            )}
 
             <form onSubmit={handleCreateFromLibrary} className="space-y-4">
               <div>
@@ -1695,6 +1903,59 @@ export default function TemplatesPage() {
                 />
               </div>
 
+              {libButtonInputs.some((b) => b.type === 'URL' || b.type === 'PHONE_NUMBER') && (
+                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                  <div className="text-[11px] font-bold text-slate-700">
+                    Button Destination Details (Required by Meta)
+                  </div>
+                  {libButtonInputs.map((btn, idx) => {
+                    if (btn.type === 'URL') {
+                      return (
+                        <div key={idx}>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Website URL for &ldquo;{btn.text}&rdquo;
+                          </label>
+                          <input
+                            type="url"
+                            required
+                            value={btn.url || ''}
+                            onChange={(e) => {
+                              const next = [...libButtonInputs];
+                              next[idx] = { ...btn, url: e.target.value };
+                              setLibButtonInputs(next);
+                            }}
+                            placeholder="https://yourdomain.com"
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono"
+                          />
+                        </div>
+                      );
+                    }
+                    if (btn.type === 'PHONE_NUMBER') {
+                      return (
+                        <div key={idx}>
+                          <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                            Phone Number for &ldquo;{btn.text}&rdquo;
+                          </label>
+                          <input
+                            type="tel"
+                            required
+                            value={btn.phoneNumber || ''}
+                            onChange={(e) => {
+                              const next = [...libButtonInputs];
+                              next[idx] = { ...btn, phoneNumber: e.target.value };
+                              setLibButtonInputs(next);
+                            }}
+                            placeholder="+919316872859"
+                            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono"
+                          />
+                        </div>
+                      );
+                    }
+                    return null;
+                  })}
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label
@@ -1706,8 +1967,9 @@ export default function TemplatesPage() {
                   <select
                     id="lib-custom-cat"
                     value={customLibCategory}
+                    disabled={selectedLibPreset.source === 'META_API'}
                     onChange={(e) => setCustomLibCategory(e.target.value as any)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold disabled:bg-slate-100 disabled:text-slate-600"
                   >
                     <option value="UTILITY">UTILITY</option>
                     <option value="AUTHENTICATION">AUTHENTICATION</option>
@@ -1725,12 +1987,17 @@ export default function TemplatesPage() {
                   <select
                     id="lib-custom-lang"
                     value={customLibLang}
+                    disabled={selectedLibPreset.source === 'META_API'}
                     onChange={(e) => setCustomLibLang(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold disabled:bg-slate-100 disabled:text-slate-600"
                   >
                     <option value="en_US">en_US</option>
                     <option value="en">en</option>
                     <option value="hi">hi</option>
+                    <option value="gu">gu</option>
+                    {!['en_US', 'en', 'hi', 'gu'].includes(customLibLang) && (
+                      <option value={customLibLang}>{customLibLang}</option>
+                    )}
                   </select>
                 </div>
               </div>

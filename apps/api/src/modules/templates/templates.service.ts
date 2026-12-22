@@ -243,9 +243,9 @@ export class TemplatesService {
       ['CAROUSEL', 'LIMITED_TIME_OFFER'].includes(String(c?.type || '').toUpperCase())
     );
     if (!hasRichComponent) {
-      const componentsValidation = validateTemplateComponents(dto.components);
+      const componentsValidation = validateTemplateComponents(dto.components, dto.category);
       if (!componentsValidation.isValid) {
-        throw new BadRequestException(componentsValidation.errors.join(', '));
+        throw new BadRequestException(componentsValidation.errors.join(' '));
       }
     }
 
@@ -322,21 +322,35 @@ export class TemplatesService {
       throw new BadRequestException('Cannot edit a template that is already pending or approved by Meta');
     }
 
+    const nextCategory = dto.category || template.category;
     if (dto.components) {
-      const compValidation = validateTemplateComponents(dto.components);
-      if (!compValidation.isValid) {
-        throw new BadRequestException(compValidation.errors.join(', '));
+      const hasRichComponent = dto.components.some((c: any) =>
+        ['CAROUSEL', 'LIMITED_TIME_OFFER'].includes(String(c?.type || '').toUpperCase())
+      );
+      if (!hasRichComponent) {
+        const compValidation = validateTemplateComponents(dto.components, nextCategory);
+        if (!compValidation.isValid) {
+          throw new BadRequestException(compValidation.errors.join(' '));
+        }
       }
     }
 
-    return this.prisma.template.update({
+    const updated = await this.prisma.template.update({
       where: { id },
       data: {
         ...(dto.category && { category: dto.category }),
         ...(dto.components && { components: dto.components as any }),
         status: TemplateStatus.DRAFT,
+        rejectionReason: null,
       },
     });
+
+    if (dto.submitImmediately) {
+      const submitted = await this.submitToMeta(organizationId, updated.id);
+      return submitted.template;
+    }
+
+    return updated;
   }
 
   async deleteTemplate(organizationId: string, id: string) {
@@ -378,10 +392,21 @@ export class TemplatesService {
       );
     }
 
+    const rawComponents = (template.components as any[]) || [];
+    const hasRichComponent = rawComponents.some((c: any) =>
+      ['CAROUSEL', 'LIMITED_TIME_OFFER'].includes(String(c?.type || '').toUpperCase())
+    );
+    if (!hasRichComponent) {
+      const preCheck = validateTemplateComponents(rawComponents, template.category);
+      if (!preCheck.isValid) {
+        throw new BadRequestException(preCheck.errors.join(' '));
+      }
+    }
+
     const decryptedToken = decryptSecret(template.whatsappAccount.credentials.encryptedToken);
     const metaComponents = this.buildMetaSubmissionComponents(
       template.category,
-      (template.components as any[]) || []
+      rawComponents
     );
 
     try {
@@ -469,50 +494,57 @@ export class TemplatesService {
       const decryptedToken = decryptSecret(account.credentials!.encryptedToken);
 
       try {
-        const res = await axios.get(
-          `${META_CONFIG.GRAPH_API_BASE}/${account.wabaId}/message_templates`,
-          {
+        let nextUrl: string | null = `${META_CONFIG.GRAPH_API_BASE}/${account.wabaId}/message_templates`;
+        let pagesFetched = 0;
+
+        while (nextUrl && pagesFetched < 10) {
+          const res: any = await axios.get(nextUrl, {
             headers: { Authorization: `Bearer ${decryptedToken}` },
-            params: { limit: 100 },
+            params: pagesFetched === 0 ? { limit: 100 } : undefined,
             timeout: 15000,
-          }
-        );
+          });
 
-        const metaTemplates = res.data?.data || [];
+          const metaTemplates = res.data?.data || [];
 
-        for (const mt of metaTemplates) {
-          const localStatus = this.mapMetaStatus(mt.status);
-          const mappedCategory = this.mapMetaCategory(mt.category);
+          for (const mt of metaTemplates) {
+            const localStatus = this.mapMetaStatus(mt.status);
+            const mappedCategory = this.mapMetaCategory(mt.category);
 
-          const upserted = await this.prisma.template.upsert({
-            where: {
-              organizationId_name_language: {
+            const upserted = await this.prisma.template.upsert({
+              where: {
+                organizationId_name_language: {
+                  organizationId,
+                  name: mt.name,
+                  language: mt.language,
+                },
+              },
+              create: {
                 organizationId,
+                whatsappAccountId: account.id,
                 name: mt.name,
                 language: mt.language,
+                category: mappedCategory,
+                status: localStatus,
+                metaTemplateId: mt.id,
+                components: mt.components || [],
+                rejectionReason:
+                  mt.rejected_reason && mt.rejected_reason !== 'NONE' ? mt.rejected_reason : null,
               },
-            },
-            create: {
-              organizationId,
-              whatsappAccountId: account.id,
-              name: mt.name,
-              language: mt.language,
-              category: mappedCategory,
-              status: localStatus,
-              metaTemplateId: mt.id,
-              components: mt.components || [],
-              rejectionReason: mt.rejected_reason && mt.rejected_reason !== 'NONE' ? mt.rejected_reason : null,
-            },
-            update: {
-              whatsappAccountId: account.id,
-              category: mappedCategory,
-              status: localStatus,
-              metaTemplateId: mt.id,
-              components: mt.components || [],
-              rejectionReason: mt.rejected_reason && mt.rejected_reason !== 'NONE' ? mt.rejected_reason : null,
-            },
-          });
-          updatedList.push(upserted);
+              update: {
+                whatsappAccountId: account.id,
+                category: mappedCategory,
+                status: localStatus,
+                metaTemplateId: mt.id,
+                components: mt.components || [],
+                rejectionReason:
+                  mt.rejected_reason && mt.rejected_reason !== 'NONE' ? mt.rejected_reason : null,
+              },
+            });
+            updatedList.push(upserted);
+          }
+
+          nextUrl = typeof res.data?.paging?.next === 'string' ? res.data.paging.next : null;
+          pagesFetched++;
         }
       } catch (err: any) {
         const msg = err.response?.data?.error?.message || err.message;
@@ -528,7 +560,7 @@ export class TemplatesService {
 
   /**
    * Fetch Meta's official Pre-Approved Template Library (GET /message_template_library)
-   * merged with CONVOZA's curated India/UAE B2B & D2C instant-ready presets.
+   * merged with WA IGNITE's curated India/UAE B2B & D2C instant-ready presets.
    */
   async getMetaTemplateLibrary(
     organizationId: string,
@@ -536,7 +568,10 @@ export class TemplatesService {
   ) {
     const search = (query.search || '').trim().toLowerCase();
     const topic = (query.topic || '').trim().toUpperCase();
-    const language = (query.language || '').trim();
+    const rawLang = (query.language || '').trim();
+    // Default to en_US when no language filter is explicitly chosen, unless "ALL" is requested
+    const effectiveLanguage =
+      rawLang.toUpperCase() === 'ALL' ? '' : rawLang || 'en_US';
 
     let liveMetaItems: any[] = [];
     const account = await this.prisma.whatsAppAccount.findFirst({
@@ -549,29 +584,55 @@ export class TemplatesService {
       const token = decryptSecret(account.credentials.encryptedToken);
       if (token && !token.includes('placeholder')) {
         try {
+          const isCategoryTopic = ['UTILITY', 'AUTHENTICATION', 'MARKETING'].includes(topic);
           const res = await axios.get(
             `${META_CONFIG.GRAPH_API_BASE}/message_template_library`,
             {
               headers: { Authorization: `Bearer ${token}` },
               params: {
                 ...(search ? { name_or_content: search } : {}),
-                ...(language ? { language } : {}),
-                limit: 30,
+                ...(effectiveLanguage ? { language: effectiveLanguage } : {}),
+                ...(topic && topic !== 'ALL' && !isCategoryTopic ? { topic } : {}),
+                limit: 40,
               },
               timeout: 8000,
             }
           );
-          liveMetaItems = (res.data?.data || []).map((item: any) => ({
-            name: item.name,
-            topic: item.topic || 'UTILITY',
-            category: this.mapMetaCategory(item.category || 'UTILITY'),
-            language: item.language || 'en_US',
-            header: item.header || undefined,
-            body: item.body || '',
-            buttons: item.buttons || [],
-            useCase: item.usecase || 'Official Meta Pre-Approved Library Template',
-            source: 'META_API',
-          }));
+          liveMetaItems = (res.data?.data || [])
+            .map((item: any) => ({
+              id: item.id,
+              name: item.name,
+              topic: item.topic || 'UTILITY',
+              category: this.mapMetaCategory(item.category || 'UTILITY'),
+              language: item.language || effectiveLanguage || 'en_US',
+              header: item.header || undefined,
+              body: typeof item.body === 'string' ? item.body.trim() : '',
+              bodyParams: Array.isArray(item.body_params) ? item.body_params : [],
+              buttons: Array.isArray(item.buttons) ? item.buttons : [],
+              useCase: item.usecase
+                ? String(item.usecase).replace(/_/g, ' ')
+                : 'Official Meta Pre-Approved Library Template',
+              source: 'META_API' as const,
+            }))
+            .filter((item: any) => {
+              if (
+                topic &&
+                topic !== 'ALL' &&
+                String(item.topic).toUpperCase() !== topic &&
+                String(item.category).toUpperCase() !== topic
+              ) {
+                return false;
+              }
+              if (
+                search &&
+                !`${item.name} ${item.header || ''} ${item.body} ${item.useCase} ${item.topic}`
+                  .toLowerCase()
+                  .includes(search)
+              ) {
+                return false;
+              }
+              return true;
+            });
         } catch (err: any) {
           this.logger.debug(`Meta Template Library API fallback to presets: ${err.message}`);
         }
@@ -580,28 +641,41 @@ export class TemplatesService {
 
     const presets = CURATED_META_LIBRARY_PRESETS.filter((p) => {
       if (topic && topic !== 'ALL' && p.topic !== topic && p.category !== topic) return false;
-      if (language && p.language !== language) return false;
+      if (effectiveLanguage && p.language !== effectiveLanguage) return false;
       if (
         search &&
-        !`${p.name} ${p.body} ${p.useCase} ${p.topic}`.toLowerCase().includes(search)
+        !`${p.name} ${p.header || ''} ${p.body} ${p.useCase} ${p.topic}`
+          .toLowerCase()
+          .includes(search)
       ) {
         return false;
       }
       return true;
-    }).map((p) => ({ ...p, source: 'CURATED_PRESET' }));
+    }).map((p) => ({ ...p, source: 'CURATED_PRESET' as const }));
+
+    const seen = new Set<string>();
+    const merged = [...liveMetaItems, ...presets].filter((item) => {
+      const key = `${item.name}::${item.language}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
 
     return {
-      items: [...liveMetaItems, ...presets],
+      items: merged,
     };
   }
 
   /**
-   * Create a template directly from the Pre-Approved Meta Library (1-click instant approval)
+   * Create a template directly from Meta's Official Pre-Approved Library (true Instant Approval
+   * via `library_template_name`) or from a curated WA IGNITE ready-to-submit preset.
    */
   async createFromMetaLibrary(organizationId: string, dto: CreateFromLibraryDto) {
     const preset = CURATED_META_LIBRARY_PRESETS.find(
       (p) => p.name === dto.libraryTemplateName
     );
+    const isOfficialMetaLibrary = dto.source === 'META_API' || !preset;
+
     const rawName = (
       dto.customName?.trim() ||
       `${dto.libraryTemplateName}_${Math.floor(100 + Math.random() * 900)}`
@@ -609,26 +683,245 @@ export class TemplatesService {
       .toLowerCase()
       .replace(/[^a-z0-9_]/g, '_');
 
+    const nameValidation = validateTemplateName(rawName);
+    if (!nameValidation.isValid) {
+      throw new BadRequestException(nameValidation.errors.join(' '));
+    }
+
     const category = dto.category || preset?.category || TemplateCategory.UTILITY;
     const language = dto.language || preset?.language || 'en_US';
-    const bodyText =
-      dto.bodyText?.trim() ||
-      preset?.body ||
-      'Hello {{1}}, here is an update regarding {{2}}.';
 
-    const components: any[] = [];
-    if (preset?.header && category !== TemplateCategory.AUTHENTICATION) {
-      components.push({ type: 'HEADER', format: 'TEXT', text: preset.header });
+    // Resolve target WABA + encrypted Meta credentials
+    let account = dto.whatsappAccountId
+      ? await this.prisma.whatsAppAccount.findFirst({
+          where: { id: dto.whatsappAccountId, organizationId },
+          include: { credentials: true },
+        })
+      : null;
+
+    if (!account) {
+      account = await this.prisma.whatsAppAccount.findFirst({
+        where: { organizationId },
+        include: { credentials: true },
+        orderBy: { createdAt: 'desc' },
+      });
     }
-    components.push({ type: 'BODY', text: bodyText });
-    const btns = dto.buttons || preset?.buttons || [];
-    if (btns.length > 0 && category !== TemplateCategory.AUTHENTICATION) {
-      components.push({ type: 'BUTTONS', buttons: btns });
+
+    if (!account) {
+      throw new NotFoundException(
+        'No connected WhatsApp Business Account (WABA) found in this organization. Connect a WhatsApp number first.'
+      );
+    }
+
+    const existing = await this.prisma.template.findFirst({
+      where: {
+        organizationId,
+        name: nameValidation.data!,
+        language,
+      },
+    });
+    if (existing) {
+      throw new ConflictException(
+        `Template with name "${nameValidation.data}" and language "${language}" already exists.`
+      );
+    }
+
+    // PATH A: Official Meta Template Library -> use Meta's `library_template_name` Instant Approval API
+    if (isOfficialMetaLibrary) {
+      if (!account.credentials?.encryptedToken) {
+        throw new BadRequestException(
+          'WhatsApp account access token is missing. Please reconnect your WhatsApp number first.'
+        );
+      }
+
+      const decryptedToken = decryptSecret(account.credentials.encryptedToken);
+      const rawButtons =
+        Array.isArray(dto.buttonInputs) && dto.buttonInputs.length > 0
+          ? dto.buttonInputs
+          : Array.isArray(dto.buttons)
+          ? dto.buttons
+          : [];
+
+      const libraryButtonInputs: any[] = [];
+      for (const btn of rawButtons) {
+        const bType = String(btn?.type || '').toUpperCase();
+        if (bType === 'URL') {
+          const rawUrl = String(btn?.url || '').trim();
+          if (rawUrl) {
+            const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+            if (normalizedUrl.includes('{{')) {
+              libraryButtonInputs.push({
+                type: 'URL',
+                url: {
+                  base_url: normalizedUrl,
+                  url_suffix_example: normalizedUrl.replace(/\{\{\d+\}\}/g, '12345'),
+                },
+              });
+            } else {
+              libraryButtonInputs.push({
+                type: 'URL',
+                url: {
+                  base_url: normalizedUrl,
+                },
+              });
+            }
+          }
+        } else if (bType === 'PHONE_NUMBER') {
+          const rawPhone = String(btn?.phoneNumber || btn?.phone_number || '').trim();
+          if (rawPhone) {
+            libraryButtonInputs.push({
+              type: 'PHONE_NUMBER',
+              phone_number: rawPhone,
+            });
+          }
+        }
+      }
+
+      const metaPayload: Record<string, any> = {
+        name: nameValidation.data!,
+        category,
+        language,
+        library_template_name: dto.libraryTemplateName,
+      };
+      if (libraryButtonInputs.length > 0) {
+        metaPayload.library_template_button_inputs = libraryButtonInputs;
+      }
+
+      try {
+        const res = await axios.post(
+          `${META_CONFIG.GRAPH_API_BASE}/${account.wabaId}/message_templates`,
+          metaPayload,
+          {
+            headers: {
+              Authorization: `Bearer ${decryptedToken}`,
+              'Content-Type': 'application/json',
+            },
+            timeout: 15000,
+          }
+        );
+
+        const metaTemplateId: string | undefined = res.data?.id;
+        let metaStatus: string = res.data?.status || 'APPROVED';
+        let finalComponents: any[] = [];
+
+        // Fetch exact approved components directly from Meta so preview matches 100%
+        if (metaTemplateId) {
+          try {
+            const detailRes = await axios.get(
+              `${META_CONFIG.GRAPH_API_BASE}/${metaTemplateId}`,
+              {
+                headers: { Authorization: `Bearer ${decryptedToken}` },
+                params: { fields: 'id,name,status,category,language,components' },
+                timeout: 8000,
+              }
+            );
+            if (Array.isArray(detailRes.data?.components) && detailRes.data.components.length > 0) {
+              finalComponents = detailRes.data.components;
+            }
+            if (detailRes.data?.status) {
+              metaStatus = detailRes.data.status;
+            }
+          } catch (fetchErr: any) {
+            this.logger.warn(
+              `Created Meta library template ${metaTemplateId} but could not fetch components: ${fetchErr.message}`
+            );
+          }
+        }
+
+        // Fallback to real library template preview fields (NEVER a broken placeholder body)
+        if (finalComponents.length === 0) {
+          if (dto.headerText?.trim() && category !== TemplateCategory.AUTHENTICATION) {
+            finalComponents.push({
+              type: 'HEADER',
+              format: 'TEXT',
+              text: dto.headerText.trim(),
+            });
+          }
+          if (dto.bodyText?.trim()) {
+            finalComponents.push({
+              type: 'BODY',
+              text: dto.bodyText.trim(),
+              ...(Array.isArray(dto.bodyParams) && dto.bodyParams.length > 0
+                ? { example: { body_text: [dto.bodyParams] } }
+                : {}),
+            });
+          }
+          if (rawButtons.length > 0 && category !== TemplateCategory.AUTHENTICATION) {
+            finalComponents.push({
+              type: 'BUTTONS',
+              buttons: rawButtons,
+            });
+          }
+        }
+
+        return this.prisma.template.create({
+          data: {
+            organizationId,
+            whatsappAccountId: account.id,
+            name: nameValidation.data!,
+            language,
+            category,
+            status: this.mapMetaStatus(metaStatus),
+            metaTemplateId: metaTemplateId || null,
+            components: finalComponents as any,
+            rejectionReason: null,
+          },
+        });
+      } catch (err: any) {
+        const errorMsg =
+          err.response?.data?.error?.error_user_msg ||
+          err.response?.data?.error?.message ||
+          err.message;
+        this.logger.error(
+          `Meta Library adoption failed for "${dto.libraryTemplateName}": ${errorMsg}`
+        );
+        throw new BadRequestException(`Meta Template Library error: ${errorMsg}`);
+      }
+    }
+
+    // PATH B: Curated WA IGNITE Preset -> build real preset components with user button overrides
+    const bodyText = dto.bodyText?.trim() || preset!.body;
+    const components: any[] = [];
+    const headerStr = dto.headerText?.trim() || preset!.header;
+    if (headerStr && category !== TemplateCategory.AUTHENTICATION) {
+      components.push({ type: 'HEADER', format: 'TEXT', text: headerStr });
+    }
+
+    const bodyVars = Array.from(new Set(bodyText.match(/\{\{(\d+)\}\}/g) || []));
+    components.push({
+      type: 'BODY',
+      text: bodyText,
+      ...(bodyVars.length > 0 && Array.isArray(dto.bodyParams) && dto.bodyParams.length > 0
+        ? { example: { body_text: [dto.bodyParams.slice(0, bodyVars.length)] } }
+        : {}),
+    });
+
+    const baseButtons = dto.buttons || preset!.buttons || [];
+    const mergedButtons = baseButtons.map((b: any, idx: number) => {
+      const override = Array.isArray(dto.buttonInputs) ? dto.buttonInputs[idx] : undefined;
+      if (String(b?.type || '').toUpperCase() === 'URL' && override?.url?.trim()) {
+        const rawUrl = override.url.trim();
+        return {
+          ...b,
+          url: /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`,
+        };
+      }
+      if (String(b?.type || '').toUpperCase() === 'PHONE_NUMBER' && override?.phoneNumber?.trim()) {
+        return {
+          ...b,
+          phone_number: override.phoneNumber.trim(),
+        };
+      }
+      return b;
+    });
+
+    if (mergedButtons.length > 0 && category !== TemplateCategory.AUTHENTICATION) {
+      components.push({ type: 'BUTTONS', buttons: mergedButtons });
     }
 
     return this.createTemplate(organizationId, {
-      whatsappAccountId: dto.whatsappAccountId,
-      name: rawName,
+      whatsappAccountId: account.id,
+      name: nameValidation.data!,
       language,
       category,
       components,
@@ -679,39 +972,33 @@ export class TemplatesService {
               example: { header_text: ['ORD-1024'] },
             };
           }
-          return { type: 'HEADER', format: 'TEXT', text: comp.text, ...(comp.example ? { example: comp.example } : {}) };
+          return {
+            type: 'HEADER',
+            format: 'TEXT',
+            text: comp.text,
+            ...(comp.example ? { example: comp.example } : {}),
+          };
         }
-        if (type === 'LIMITED_TIME_OFFER') {
-        return {
-          type: 'LIMITED_TIME_OFFER',
-          limited_time_offer: {
-            text: (comp.text || 'Limited time offer!').slice(0, 16),
-            has_expiration: true,
-          },
-        };
-      }
-
-      if (type === 'CAROUSEL' && Array.isArray(comp.cards)) {
-        return {
-          type: 'CAROUSEL',
-          cards: comp.cards,
-        };
-      }
-
-      return comp;
+        return comp;
       }
 
       if (type === 'BODY' && typeof comp.text === 'string') {
         const vars = Array.from(new Set(comp.text.match(/\{\{(\d+)\}\}/g) || []));
         if (vars.length > 0 && !comp.example?.body_text) {
-          const sampleRow = vars.map((_, idx) => (idx === 0 ? 'Alex' : `VAL${idx + 1}`));
+          const sampleRow = vars.map((_, idx) =>
+            idx === 0 ? 'Aarav' : idx === 1 ? 'ORD-4820' : `Sample${idx + 1}`
+          );
           return {
             type: 'BODY',
             text: comp.text,
             example: { body_text: [sampleRow] },
           };
         }
-        return { type: 'BODY', text: comp.text, ...(comp.example ? { example: comp.example } : {}) };
+        return {
+          type: 'BODY',
+          text: comp.text,
+          ...(comp.example ? { example: comp.example } : {}),
+        };
       }
 
       if (type === 'FOOTER' && typeof comp.text === 'string') {
@@ -730,10 +1017,32 @@ export class TemplatesService {
                 example: [b.url.replace(/\{\{\d+\}\}/g, 'track123')],
               };
             }
-            return { type: 'URL', text: b.text, url: b.url, ...(b.example ? { example: b.example } : {}) };
+            return {
+              type: 'URL',
+              text: b.text,
+              url: b.url,
+              ...(b.example ? { example: b.example } : {}),
+            };
           }
           if (bType === 'PHONE_NUMBER') {
-            return { type: 'PHONE_NUMBER', text: b.text, phone_number: b.phoneNumber || b.phone_number };
+            return {
+              type: 'PHONE_NUMBER',
+              text: b.text,
+              phone_number: b.phoneNumber || b.phone_number,
+            };
+          }
+          if (bType === 'COPY_CODE') {
+            return {
+              type: 'COPY_CODE',
+              example: b.example || 'SAVE20',
+            };
+          }
+          if (bType === 'OTP') {
+            return {
+              type: 'OTP',
+              otp_type: b.otp_type || 'COPY_CODE',
+              text: b.text || 'Copy code',
+            };
           }
           return { type: 'QUICK_REPLY', text: b.text };
         });

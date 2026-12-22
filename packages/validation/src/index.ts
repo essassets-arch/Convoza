@@ -54,30 +54,128 @@ export function validateTemplateName(name: string): ValidationResult<string> {
 }
 
 /**
- * Validate template components (Body required, max variables, buttons limits)
+ * Validate Meta WhatsApp template BODY text against official Cloud API rules:
+ * - Non-AUTHENTICATION templates cannot start or end with a {{n}} variable (ignoring boundary punctuation)
+ * - Placeholders must be numbered sequentially starting at {{1}} without gaps
+ * - Placeholders cannot be directly adjacent without separating text
+ * - Must contain sufficient surrounding static text relative to placeholder count
  */
-export function validateTemplateComponents(components: any[]): ValidationResult<any[]> {
+export function validateMetaTemplateBody(
+  bodyText: string,
+  category?: string
+): ValidationResult<string> {
+  const errors: string[] = [];
+  const trimmed = (bodyText || '').trim();
+  if (!trimmed) {
+    errors.push('Template body text is required.');
+    return { isValid: false, errors };
+  }
+
+  const normalizedCategory = String(category || '').toUpperCase();
+  if (normalizedCategory === TemplateCategory.AUTHENTICATION) {
+    return { isValid: true, errors: [], data: trimmed };
+  }
+
+  // Meta strips leading/trailing whitespace & punctuation before checking variable boundaries
+  const boundaryStripped = trimmed
+    .replace(/^[\s.,!?;:\-–—"'()[\]]+/, '')
+    .replace(/[\s.,!?;:\-–—"'()[\]]+$/, '');
+
+  if (/^\{\{\d+\}\}/.test(boundaryStripped)) {
+    errors.push(
+      "Variables can't be at the start of the template. Add introductory text before {{1}}."
+    );
+  }
+  if (/\{\{\d+\}\}$/.test(boundaryStripped)) {
+    errors.push(
+      "Variables can't be at the end of the template. Add closing words after the last variable."
+    );
+  }
+
+  if (/\{\{\d+\}\}\s*\{\{\d+\}\}/.test(trimmed)) {
+    errors.push(
+      'Variables cannot be placed right next to each other. Add words between placeholders.'
+    );
+  }
+
+  const rawMatches = trimmed.match(/\{\{(\d+)\}\}/g) || [];
+  if (rawMatches.length > 0) {
+    const uniqueNums = Array.from(
+      new Set(rawMatches.map((m) => Number(m.replace(/\D/g, ''))))
+    ).sort((a, b) => a - b);
+
+    if (uniqueNums[0] !== 1) {
+      errors.push('Template variables must start at {{1}}.');
+    } else {
+      for (let i = 0; i < uniqueNums.length; i++) {
+        if (uniqueNums[i] !== i + 1) {
+          errors.push(
+            `Template variables must be numbered sequentially starting at {{1}} (missing {{${i + 1}}}).`
+          );
+          break;
+        }
+      }
+    }
+
+    const staticWords = trimmed
+      .replace(/\{\{\d+\}\}/g, ' ')
+      .replace(/[^\p{L}\p{N}\s₹$€£%]/gu, ' ')
+      .split(/\s+/)
+      .filter(Boolean);
+
+    if (staticWords.length < uniqueNums.length * 2) {
+      errors.push(
+        'Add more words around your variables — Meta requires sufficient static text relative to placeholders.'
+      );
+    }
+  }
+
+  return {
+    isValid: errors.length === 0,
+    errors,
+    data: trimmed,
+  };
+}
+
+/**
+ * Validate template components (Body required, Meta variable rules, header/footer limits)
+ */
+export function validateTemplateComponents(
+  components: any[],
+  category?: string
+): ValidationResult<any[]> {
   const errors: string[] = [];
   if (!Array.isArray(components) || components.length === 0) {
     errors.push('Template must contain at least a BODY component');
     return { isValid: false, errors };
   }
 
-  const hasBody = components.some(
-    (c) =>
-      c.type === TemplateComponentType.BODY &&
-      ((c.text && c.text.trim().length > 0) || c.add_security_recommendation !== undefined)
+  const bodyComp = components.find(
+    (c) => String(c?.type || '').toUpperCase() === TemplateComponentType.BODY
   );
+  const hasBody =
+    Boolean(bodyComp) &&
+    ((typeof bodyComp.text === 'string' && bodyComp.text.trim().length > 0) ||
+      bodyComp.add_security_recommendation !== undefined);
   if (!hasBody) {
     errors.push('Template must have a non-empty BODY component');
+  } else if (typeof bodyComp.text === 'string' && bodyComp.text.trim().length > 0) {
+    const bodyCheck = validateMetaTemplateBody(bodyComp.text, category);
+    if (!bodyCheck.isValid) {
+      errors.push(...bodyCheck.errors);
+    }
   }
 
-  const headerComponents = components.filter((c) => c.type === TemplateComponentType.HEADER);
+  const headerComponents = components.filter(
+    (c) => String(c?.type || '').toUpperCase() === TemplateComponentType.HEADER
+  );
   if (headerComponents.length > 1) {
     errors.push('Template cannot have more than 1 HEADER component');
   }
 
-  const footerComponents = components.filter((c) => c.type === TemplateComponentType.FOOTER);
+  const footerComponents = components.filter(
+    (c) => String(c?.type || '').toUpperCase() === TemplateComponentType.FOOTER
+  );
   if (footerComponents.length > 1) {
     errors.push('Template cannot have more than 1 FOOTER component');
   }

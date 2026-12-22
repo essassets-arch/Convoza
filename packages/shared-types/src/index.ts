@@ -593,14 +593,17 @@ export interface InteractivePayloadConfig {
 }
 
 export interface MetaLibraryTemplatePreset {
+  id?: string;
   name: string;
   topic: string;
   category: TemplateCategory;
   language: string;
   header?: string;
   body: string;
-  buttons?: Array<{ type: string; text: string; url?: string }>;
+  bodyParams?: string[];
+  buttons?: Array<{ type: string; text: string; url?: string; phone_number?: string }>;
   useCase: string;
+  source?: 'META_API' | 'CURATED_PRESET';
 }
 
 // ------------------------------------------
