@@ -472,13 +472,32 @@ export default function SharedInboxPage() {
 
   // Persistent Real-Time Socket.IO Connection (Cookie-Authenticated + Softphone)
   useEffect(() => {
+    const activeOrgId =
+      typeof window !== 'undefined' ? localStorage.getItem('convoza_org_id') || undefined : undefined;
     const socket = io(`${getApiOrigin()}/inbox`, {
       withCredentials: true,
+      auth: activeOrgId ? { organizationId: activeOrgId } : undefined,
       transports: ['websocket', 'polling'],
     });
     setInboxSocket(socket);
 
-    socket.on('connect', () => setSocketConnected(true));
+    let hasConnectedOnce = false;
+
+    socket.on('connect', () => {
+      setSocketConnected(true);
+      const currentOrgId =
+        typeof window !== 'undefined' ? localStorage.getItem('convoza_org_id') || '' : '';
+      if (currentOrgId) {
+        socket.emit('org:join', { organizationId: currentOrgId });
+      }
+      if (hasConnectedOnce) {
+        loadConversations();
+        if (selectedIdRef.current) {
+          loadConversationDetail(selectedIdRef.current);
+        }
+      }
+      hasConnectedOnce = true;
+    });
     socket.on('disconnect', () => setSocketConnected(false));
 
     socket.on('conversation:update', (updatedConv: any) => {
@@ -501,6 +520,10 @@ export default function SharedInboxPage() {
               ? {
                   ...c,
                   ...mapped,
+                  phoneNumberId: mapped.phoneNumberId || c.phoneNumberId,
+                  metaPhoneNumberId: mapped.metaPhoneNumberId || c.metaPhoneNumberId,
+                  senderDisplayPhone: mapped.senderDisplayPhone || c.senderDisplayPhone,
+                  senderVerifiedName: mapped.senderVerifiedName || c.senderVerifiedName,
                   contact: mapped.contact.phone ? mapped.contact : c.contact,
                   unreadCount: selectedIdRef.current === mapped.id ? 0 : mapped.unreadCount,
                 }
@@ -510,6 +533,7 @@ export default function SharedInboxPage() {
           return [target, ...updatedList.filter((c) => c.id !== mapped.id)];
         }
         if (!selectedIdRef.current) {
+          selectedIdRef.current = mapped.id;
           setSelectedConvId(mapped.id);
         }
         return [mapped, ...prev];
@@ -528,6 +552,35 @@ export default function SharedInboxPage() {
     });
 
     socket.on('message:new', (msg: any) => {
+      const formattedTime = msg?.createdAt
+        ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+      if (msg?.conversationId) {
+        setConversations((prev) => {
+          const exists = prev.some((c) => c.id === msg.conversationId);
+          if (!exists) return prev;
+          const updated = prev.map((c) =>
+            c.id === msg.conversationId
+              ? {
+                  ...c,
+                  lastMessagePreview: msg.body || c.lastMessagePreview,
+                  lastMessageAt: formattedTime,
+                  isWindowActive: msg.direction === 'INBOUND' ? true : c.isWindowActive,
+                  unreadCount:
+                    selectedIdRef.current === msg.conversationId
+                      ? 0
+                      : msg.direction === 'INBOUND'
+                      ? c.unreadCount + 1
+                      : c.unreadCount,
+                }
+              : c
+          );
+          const target = updated.find((c) => c.id === msg.conversationId)!;
+          return [target, ...updated.filter((c) => c.id !== msg.conversationId)];
+        });
+      }
+
       if (msg.conversationId === selectedIdRef.current) {
         setMessages((prev) => {
           if (prev.some((p) => p.id === msg.id)) return prev;
@@ -537,9 +590,11 @@ export default function SharedInboxPage() {
               id: msg.id,
               direction: msg.direction,
               type: msg.type || 'TEXT',
-              body: msg.body || '',
-              time: 'Just now',
+              templateName: msg.template?.name || null,
+              body: msg.body || (msg.template?.name ? `[Template: ${msg.template.name}]` : ''),
+              time: formattedTime,
               status: msg.status || 'DELIVERED',
+              errorMessage: msg.errorMessage,
             },
           ];
         });
@@ -1192,7 +1247,12 @@ export default function SharedInboxPage() {
               <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => loadConversations()}
+                  onClick={() => {
+                    loadConversations();
+                    if (selectedIdRef.current) {
+                      loadConversationDetail(selectedIdRef.current);
+                    }
+                  }}
                   className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
                   title="Refresh chats"
                   aria-label="Refresh conversations"

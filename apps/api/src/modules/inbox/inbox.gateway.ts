@@ -158,6 +158,7 @@ export class InboxGateway implements OnGatewayConnection, OnGatewayDisconnect {
       (client as any).user = user;
 
       // Join both base tenant room and role-scoped visibility room (full vs masked)
+      const joinedOrgIds = new Set<string>();
       for (const m of user.memberships) {
         const orgId = m.organizationId;
         client.join(`org_${orgId}`);
@@ -165,9 +166,45 @@ export class InboxGateway implements OnGatewayConnection, OnGatewayDisconnect {
           !user.isSuperAdmin &&
           shouldMaskPhoneForRole(m.role, m.organization?.maskAgentPhones);
         client.join(shouldMask ? `org_${orgId}_masked` : `org_${orgId}_full`);
+        joinedOrgIds.add(orgId);
       }
 
-      this.logger.log(`WebSocket client connected: user=${user.email}, socket=${client.id}`);
+      // Super Admins inspecting a workspace often have 0 explicit membership rows;
+      // mirror TenantGuard's organization resolution so they receive real-time events cleanly.
+      if (user.isSuperAdmin) {
+        const rawRequestedOrg =
+          client.handshake.auth?.organizationId || client.handshake.query?.organizationId;
+        const requestedOrgId =
+          typeof rawRequestedOrg === 'string' ? rawRequestedOrg.trim() : '';
+
+        if (requestedOrgId && !joinedOrgIds.has(requestedOrgId)) {
+          const targetOrg = await this.prisma.organization.findUnique({
+            where: { id: requestedOrgId },
+            select: { id: true },
+          });
+          if (targetOrg) {
+            client.join(`org_${targetOrg.id}`);
+            client.join(`org_${targetOrg.id}_full`);
+            joinedOrgIds.add(targetOrg.id);
+          }
+        }
+
+        if (joinedOrgIds.size === 0) {
+          const fallbackOrg = await this.prisma.organization.findFirst({
+            orderBy: { createdAt: 'asc' },
+            select: { id: true },
+          });
+          if (fallbackOrg) {
+            client.join(`org_${fallbackOrg.id}`);
+            client.join(`org_${fallbackOrg.id}_full`);
+            joinedOrgIds.add(fallbackOrg.id);
+          }
+        }
+      }
+
+      this.logger.log(
+        `WebSocket client connected: user=${user.email}, socket=${client.id}, orgRooms=${joinedOrgIds.size}`
+      );
     } catch (err: any) {
       this.logger.warn(`WebSocket connection rejected: ${err.message}`);
       client.disconnect(true);
@@ -185,6 +222,35 @@ export class InboxGateway implements OnGatewayConnection, OnGatewayDisconnect {
       }
     }
     this.logger.log(`WebSocket client disconnected: socket=${client.id}`);
+  }
+
+  @SubscribeMessage('org:join')
+  async handleOrgJoin(client: Socket, data: { organizationId?: string }) {
+    if (!this.allowSocketEvent(client)) return;
+    const user = (client as any).user;
+    const orgId = typeof data?.organizationId === 'string' ? data.organizationId.trim() : '';
+    if (!user || !orgId) return;
+
+    const membership = user.memberships?.find((m: any) => m.organizationId === orgId);
+    if (membership) {
+      client.join(`org_${orgId}`);
+      const shouldMask =
+        !user.isSuperAdmin &&
+        shouldMaskPhoneForRole(membership.role, membership.organization?.maskAgentPhones);
+      client.join(shouldMask ? `org_${orgId}_masked` : `org_${orgId}_full`);
+      return;
+    }
+
+    if (user.isSuperAdmin) {
+      const targetOrg = await this.prisma.organization.findUnique({
+        where: { id: orgId },
+        select: { id: true },
+      });
+      if (targetOrg) {
+        client.join(`org_${targetOrg.id}`);
+        client.join(`org_${targetOrg.id}_full`);
+      }
+    }
   }
 
   @SubscribeMessage('agent:typing')
