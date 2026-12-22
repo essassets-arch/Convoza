@@ -1,4 +1,3 @@
-import { APP_CONFIG } from '@convoza/configuration';
 import {
   TemplateCategory,
   TemplateComponentType,
@@ -6,6 +5,8 @@ import {
   UserRole,
   OnboardingType,
 } from '@convoza/shared-types';
+
+const E164_PHONE_REGEX = /^\+[1-9]\d{1,14}$/;
 
 export interface ValidationResult<T = unknown> {
   isValid: boolean;
@@ -26,7 +27,7 @@ export function normalizeE164(phone: string): { isValid: boolean; normalized: st
     clean = '+' + clean;
   }
   
-  if (!APP_CONFIG.E164_PHONE_REGEX.test(clean)) {
+  if (!E164_PHONE_REGEX.test(clean)) {
     return {
       isValid: false,
       normalized: clean,
