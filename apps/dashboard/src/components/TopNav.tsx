@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { apiFetch, getWebsiteUrl } from '../lib/api';
+import { apiFetch, buildWebsiteLoginRedirectUrl, getWebsiteUrl } from '../lib/api';
 import {
   ACTIVE_PHONE_EVENT,
   WHATSAPP_ACCOUNTS_CHANGED_EVENT,
@@ -247,7 +247,7 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
       if (savedTheme) {
         localStorage.setItem('convoza_theme', savedTheme);
       }
-      window.location.href = '/dashboard/login';
+      window.location.href = buildWebsiteLoginRedirectUrl();
     }
   };
 
@@ -541,12 +541,12 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
       {/* Right Controls: Docs, New Broadcast, ThemeToggle, Notifications, User Menu */}
       <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
         {!isAuthenticated && (
-          <Link
-            href="/dashboard/login"
+          <a
+            href={buildWebsiteLoginRedirectUrl()}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors"
           >
             Sign In
-          </Link>
+          </a>
         )}
 
         <a

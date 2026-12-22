@@ -85,15 +85,15 @@ describe('CONVOZA Portal Login Redirect Security (CWE-601)', () => {
   );
 
   test('buildLoginRedirectWithNext preserves deep-link shortcuts and omits root default', () => {
-    expect(buildLoginRedirectWithNext('/dashboard', 'dashboard')).toBe('/dashboard/login');
-    expect(buildLoginRedirectWithNext('/dashboard/login', 'dashboard')).toBe('/dashboard/login');
+    expect(buildLoginRedirectWithNext('/dashboard', 'dashboard')).toBe('/login');
+    expect(buildLoginRedirectWithNext('/dashboard/login', 'dashboard')).toBe('/login');
     expect(buildLoginRedirectWithNext('/dashboard/inbox', 'dashboard')).toBe(
-      '/dashboard/login?next=%2Fdashboard%2Finbox'
+      '/login?next=%2Fdashboard%2Finbox'
     );
     expect(
       buildLoginRedirectWithNext('/dashboard/automations?tab=ai', 'dashboard')
-    ).toBe('/dashboard/login?next=%2Fdashboard%2Fautomations%3Ftab%3Dai');
-    expect(buildLoginRedirectWithNext('https://evil.com', 'dashboard')).toBe('/dashboard/login');
+    ).toBe('/login?next=%2Fdashboard%2Fautomations%3Ftab%3Dai');
+    expect(buildLoginRedirectWithNext('https://evil.com', 'dashboard')).toBe('/login');
 
     expect(buildLoginRedirectWithNext('/admin', 'admin')).toBe('/admin/login');
     expect(buildLoginRedirectWithNext('/admin/audit-logs', 'admin')).toBe(

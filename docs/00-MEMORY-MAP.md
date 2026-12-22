@@ -3,7 +3,7 @@
 - **Project Type:** `SAAS_APP` + `WEBSITE`
 - **Primary Stack:** NestJS 10 + Prisma + PostgreSQL 16 + Redis 7.4 + Socket.IO + Next.js 14 + Tailwind CSS
 - **Hosting Target:** Contabo Ubuntu VPS (`95.111.242.173`) — Primary Live Domain **`https://waignite.com`** (+ `www.waignite.com`, Let's Encrypt SSL via Hostinger DNS) & Dual-Domain Meta/TalkNex Alias **`https://convoza.emperorsmartsolutions.com`** (Meta App Review **APPROVED** on `2026-12-08` for `whatsapp_business_messaging` & `whatsapp_business_management` on App ID `4558736907726599`)
-- **Last Updated:** `2026-12-18`
+- **Last Updated:** `2026-12-22`
 
 ## 1. Authoritative Directory Ownership
 | Directory | Owns | Strictly Forbidden Here |
@@ -38,9 +38,9 @@
 
 ## 3. Active Modules & Routes Index
 - **API Modules (`/api/v1/*`):** `auth` (`HttpOnly` cookies, Refresh family theft revocation, Argon2id, TOTP 2FA, active sessions, security logs, forgot/reset password, Turnstile/PoW challenge), `organizations` (+ `requireTwoFactor`, `inboxAssignmentMode`, `businessHoursConfig`, `csatEnabled`), `whatsapp`, `templates`, `contacts` (+ `customFields` & `/contacts/segments`), `messages`, `campaigns` (+ `/campaigns/retarget` & `segmentId`), `sequences` (`/sequences`, `/sequences/:id/enroll`), `bot-flows` (`/bot-flows`), `inbox` (+ server-side `?phoneNumberId=` filter, `/inbox/quick-replies` & `/inbox/payment-links`), `calls` (+ `/calls/readiness/:conversationId`, `/calls/export` CWE-1236-safe CSV, `/calls/:id` detail + transcript, `/calls/:id/hangup` dual Meta+TalkNex terminate), `talknex-bridge` (`/talknex/{config,test,agents,auto-provision,default-agent,agent-studio,trigger-call}` + signed `/webhooks/talknex` supporting `call.terminate_meta`, enriched `call.completed`, `tool.send_whatsapp`), `ai-agent` (default `TALKNEX_BRAIN`), `connectors`, `analytics`, `billing`, `api-keys` (scoped + CIDR IP allowlist + per-key rate limits), `webhooks`, `admin`.
-- **Dashboard Routes:** `/dashboard`, `/dashboard/inbox`, `/dashboard/campaigns`, `/dashboard/sequences`, `/dashboard/messages`, `/dashboard/templates`, `/dashboard/contacts`, `/dashboard/whatsapp`, `/dashboard/calls`, `/dashboard/analytics`, `/dashboard/automations`, `/dashboard/billing`, `/dashboard/settings` (`?tab=security` for 2FA/Devices).
-- **Admin Routes:** `/admin`, `/admin/organizations`, `/admin/users`, `/admin/whatsapp`, `/admin/templates`, `/admin/billing`, `/admin/system`, `/admin/audit-logs`.
-- **Website Routes:** `/`, `/wa-ignite/runtime-config.js`, `/features`, `/pricing`, `/whatsapp-automation`, `/bulk-messaging`, `/shared-inbox`, `/templates`, `/api-docs`, `/about`, `/contact`, `/privacy`, `/terms`, `/tools`, `/tools/[slug]`, `/compare`, `/compare/[slug]`, `/integrations`, `/integrations/[slug]`, `/sitemap.xml`, `/robots.txt`, `/llms.txt`.
+- **Dashboard Routes:** `/dashboard`, `/dashboard/inbox`, `/dashboard/campaigns`, `/dashboard/sequences`, `/dashboard/messages`, `/dashboard/templates`, `/dashboard/contacts`, `/dashboard/whatsapp`, `/dashboard/calls`, `/dashboard/analytics`, `/dashboard/automations`, `/dashboard/billing`, `/dashboard/settings` (`?tab=security` for 2FA/Devices); legacy `/dashboard/login` forwards cleanly to `/login`.
+- **Admin Routes:** `/admin`, `/admin/login`, `/admin/organizations`, `/admin/users`, `/admin/whatsapp`, `/admin/templates`, `/admin/billing`, `/admin/system`, `/admin/audit-logs`.
+- **Website Routes:** `/`, `/login` (single canonical customer login), `/register`, `/wa-ignite/runtime-config.js`, `/features`, `/pricing`, `/whatsapp-automation`, `/bulk-messaging`, `/shared-inbox`, `/templates`, `/api-docs`, `/about`, `/contact`, `/privacy`, `/terms`, `/tools`, `/tools/[slug]`, `/compare`, `/compare/[slug]`, `/integrations`, `/integrations/[slug]`, `/sitemap.xml`, `/robots.txt`, `/llms.txt`.
 
 ## 4. Non-Negotiable Local Invariants
 1. Zero JWTs in `localStorage`: Browser auth uses `HttpOnly`, `Secure` (prod), `SameSite=Lax`/`Strict` cookies + signed double-submit `X-CSRF-Token`.

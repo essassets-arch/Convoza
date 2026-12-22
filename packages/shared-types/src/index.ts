@@ -808,7 +808,7 @@ export function buildLoginRedirectWithNext(
   surface: AuthRedirectSurface
 ): string {
   const rootPath = surface === 'admin' ? '/admin' : '/dashboard';
-  const loginPath = `${rootPath}/login`;
+  const loginPath = surface === 'admin' ? '/admin/login' : '/login';
   const safeTarget = resolveSafePostLoginPath(currentPathWithSearch, surface);
 
   if (safeTarget === rootPath) {

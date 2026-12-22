@@ -267,11 +267,11 @@ describe('CONVOZA Fixed UI Regression Checks (Milestone A)', () => {
     expect(src).toContain('className="fixed inset-0 !mt-0 z-50 flex justify-end');
   });
 
-  it('login/page.tsx starts with /register on SSR and updates via getWebsiteUrl() on mount', () => {
+  it('legacy /dashboard/login forwards cleanly to single canonical /login via buildWebsiteLoginRedirectUrl()', () => {
     const src = readDashboardFile('app/dashboard/login/page.tsx');
-    expect(src).toContain("useState('/register')");
-    expect(src).toContain('getWebsiteUrl()');
-    expect(src).toContain('href={registerHref}');
+    expect(src).toContain("useState('/login')");
+    expect(src).toContain('buildWebsiteLoginRedirectUrl');
+    expect(src).toContain('window.location.replace(destination)');
     expect(src).not.toContain('http://localhost:3000/register');
   });
 

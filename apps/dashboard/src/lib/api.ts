@@ -35,6 +35,12 @@ export function getWebsiteUrl(): string {
   return process.env.NODE_ENV === 'production' ? '' : 'http://localhost:3000';
 }
 
+export function buildWebsiteLoginRedirectUrl(currentPathWithSearch?: string | null): string {
+  const relPath = buildLoginRedirectWithNext(currentPathWithSearch, 'dashboard');
+  const websiteOrigin = getWebsiteUrl();
+  return websiteOrigin ? `${websiteOrigin}${relPath}` : relPath;
+}
+
 export function readCsrfToken(): string {
   if (typeof document === 'undefined') return '';
   const match = document.cookie.match(/(?:^|;\s*)cvz_csrf=([^;]+)/);
@@ -251,7 +257,7 @@ export async function apiFetch<T = any>(path: string, init?: RequestInit): Promi
     if (res.status === 401 && !path.includes('/auth/me')) {
       clearWorkspaceSessionUiState();
       const currentTarget = `${window.location.pathname}${window.location.search}`;
-      window.location.href = buildLoginRedirectWithNext(currentTarget, 'dashboard');
+      window.location.href = buildWebsiteLoginRedirectUrl(currentTarget);
       const authErr: any = new Error('Your session has ended. Please sign in again.');
       authErr.status = 401;
       throw authErr;

@@ -2,11 +2,11 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
-import { buildLoginRedirectWithNext } from '@convoza/shared-types';
 import { Sidebar } from '../../components/Sidebar';
 import { TopNav } from '../../components/TopNav';
 import {
   apiFetch,
+  buildWebsiteLoginRedirectUrl,
   clearWorkspaceSessionUiState,
   consumeAuthHandoffFromHash,
   persistWorkspaceSessionUiState,
@@ -45,7 +45,7 @@ export default function DashboardLayout({
           authVerifiedRef.current = false;
           clearWorkspaceSessionUiState();
           const currentTarget = `${window.location.pathname}${window.location.search}`;
-          window.location.replace(buildLoginRedirectWithNext(currentTarget, 'dashboard'));
+          window.location.replace(buildWebsiteLoginRedirectUrl(currentTarget));
           return;
         }
         const storedOrgId = localStorage.getItem('convoza_org_id') || '';
@@ -75,7 +75,7 @@ export default function DashboardLayout({
           authVerifiedRef.current = false;
           clearWorkspaceSessionUiState();
           const currentTarget = `${window.location.pathname}${window.location.search}`;
-          window.location.replace(buildLoginRedirectWithNext(currentTarget, 'dashboard'));
+          window.location.replace(buildWebsiteLoginRedirectUrl(currentTarget));
           return;
         }
         // Transient 429 / 5xx / network hiccup — do NOT clear session or auto-logout
