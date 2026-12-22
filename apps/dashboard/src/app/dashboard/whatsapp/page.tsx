@@ -35,6 +35,7 @@ import {
   formatConnectionStatus,
   formatQualityLabel,
   formatTierLabel,
+  notifyWhatsAppAccountsChanged,
 } from '../../../lib/active-phone';
 
 declare global {
@@ -130,6 +131,7 @@ export default function WhatsAppAccountsPage() {
       const data = await apiFetch<any[]>('/whatsapp/accounts');
       if (Array.isArray(data)) {
         setAccounts(data);
+        notifyWhatsAppAccountsChanged(data);
       }
     } catch {
       // Unauthenticated or initial fallback
@@ -259,7 +261,7 @@ export default function WhatsAppAccountsPage() {
     try {
       const data = await apiFetch<any>(`/whatsapp/phones/${encodeURIComponent(pn.id)}/profile`);
       const p = data?.profile || data || pn.businessProfile || {};
-      setBpAbout(p.about || 'Official Business Account powered by CONVOZA');
+      setBpAbout(p.about || 'Official Business Account powered by WA IGNITE');
       setBpDescription(p.description || '');
       setBpAddress(p.address || '');
       setBpEmail(p.email || '');
@@ -472,7 +474,7 @@ export default function WhatsAppAccountsPage() {
               await loadAccounts();
               setMessage(
                 isCoexistence
-                  ? 'WhatsApp Business number connected! Your mobile WhatsApp Business app stays active and synced with CONVOZA.'
+                  ? 'WhatsApp Business number connected! Your mobile WhatsApp Business app stays active and synced with WA IGNITE.'
                   : 'WhatsApp Business number connected and ready to send and receive messages!'
               );
               setActiveTab('connected');
@@ -498,7 +500,8 @@ export default function WhatsAppAccountsPage() {
   const cleanWidgetPhone = qrDrawerPhone
     ? String(qrDrawerPhone.displayPhoneNumber || '').replace(/[^\d]/g, '')
     : '919000000000';
-  const widgetScriptSnippet = `<script src="https://convoza.emperorsmartsolutions.com/widget/convoza-whatsapp.js" data-phone="${cleanWidgetPhone}" data-brand="${qrDrawerPhone?.verifiedName || 'Support'}" data-cta="${widgetCta}" data-color="${widgetBrandColor}" data-message="${qrPrefilledMsg.replace(/"/g, '&quot;')}" async></script>`;
+  const widgetOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://waignite.com';
+  const widgetScriptSnippet = `<script src="${widgetOrigin}/widget/convoza-whatsapp.js" data-phone="${cleanWidgetPhone}" data-brand="${qrDrawerPhone?.verifiedName || 'Support'}" data-cta="${widgetCta}" data-color="${widgetBrandColor}" data-message="${qrPrefilledMsg.replace(/"/g, '&quot;')}" async></script>`;
 
   return (
     <div className="space-y-8 pb-10">
@@ -645,7 +648,7 @@ export default function WhatsAppAccountsPage() {
               : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
           }`}
         >
-          <Smartphone className="w-4 h-4" /> Connected Numbers ({accounts.length})
+          <Smartphone className="w-4 h-4" /> Connected Numbers ({totalPhones})
         </button>
         <button
           type="button"
@@ -775,7 +778,7 @@ export default function WhatsAppAccountsPage() {
                               )}
                               {pn.isCoexistence && (
                                 <span className="text-[10px] bg-purple-100 dark:bg-purple-500/15 text-purple-800 dark:text-purple-300 px-2 py-0.5 rounded-full font-bold border border-purple-200 dark:border-purple-500/30">
-                                  Mobile App + CONVOZA Synced
+                                  Mobile App + WA IGNITE Synced
                                 </span>
                               )}
                             </div>
@@ -949,7 +952,7 @@ export default function WhatsAppAccountsPage() {
                     Keep Your WhatsApp Business App
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Already using the WhatsApp Business app on your phone? Keep replying on your phone while syncing chats, team inbox, and broadcasts inside CONVOZA.
+                    Already using the WhatsApp Business app on your phone? Keep replying on your phone while syncing chats, team inbox, and broadcasts inside WA IGNITE.
                   </p>
                 </div>
                 <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5 pt-2 border-t border-slate-200/60 dark:border-slate-800">
@@ -987,7 +990,7 @@ export default function WhatsAppAccountsPage() {
                     Connect a New Dedicated Number
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Best for a fresh business number managed completely inside CONVOZA for high-volume bulk broadcasts, chatbots, and multi-agent support.
+                    Best for a fresh business number managed completely inside WA IGNITE for high-volume bulk broadcasts, chatbots, and multi-agent support.
                   </p>
                 </div>
                 <div className="text-[11px] font-bold text-slate-600 dark:text-slate-400 flex items-center gap-1.5 pt-2 border-t border-slate-200/60 dark:border-slate-800">
@@ -1161,7 +1164,7 @@ export default function WhatsAppAccountsPage() {
                     &ldquo;Number is already registered on WhatsApp&rdquo;
                   </div>
                   <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-                    <strong>How to fix:</strong> To keep using your mobile app alongside CONVOZA, select <strong>Keep Your WhatsApp Business App</strong> above and scan the QR code. To move a number into dedicated team-only mode, first back up chats and tap <strong>Settings → Account → Delete my account</strong> inside the phone app, then retry.
+                    <strong>How to fix:</strong> To keep using your mobile app alongside WA IGNITE, select <strong>Keep Your WhatsApp Business App</strong> above and scan the QR code. To move a number into dedicated team-only mode, first back up chats and tap <strong>Settings → Account → Delete my account</strong> inside the phone app, then retry.
                   </p>
                 </div>
               </div>

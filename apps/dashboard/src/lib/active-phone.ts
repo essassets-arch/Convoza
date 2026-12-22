@@ -2,6 +2,7 @@
 
 export const ACTIVE_PHONE_STORAGE_KEY = 'convoza_active_phone_id';
 export const ACTIVE_PHONE_EVENT = 'convoza:phone-changed';
+export const WHATSAPP_ACCOUNTS_CHANGED_EVENT = 'convoza:whatsapp-accounts-changed';
 
 export interface ActivePhoneOption {
   id: string;
@@ -13,6 +14,44 @@ export interface ActivePhoneOption {
   codeVerificationStatus?: string;
   isCoexistence?: boolean;
   callingEnabled?: boolean;
+}
+
+export function extractConnectedPhones(accounts: any[]): ActivePhoneOption[] {
+  if (!Array.isArray(accounts)) return [];
+  return accounts
+    .filter((a: any) => {
+      const status = String(a?.status || 'CONNECTED').toUpperCase();
+      return status !== 'DISCONNECTED' && status !== 'REVOKED';
+    })
+    .flatMap((a: any) =>
+      (Array.isArray(a?.phoneNumbers) ? a.phoneNumbers : []).map((p: any) => ({
+        id: p.id,
+        phoneNumberId: p.phoneNumberId,
+        displayPhoneNumber: p.displayPhoneNumber,
+        verifiedName: p.verifiedName || a.name || 'WhatsApp Business',
+        qualityRating: p.qualityRating,
+        messagingLimitTier: p.messagingLimitTier,
+        codeVerificationStatus: p.codeVerificationStatus,
+        isCoexistence: Boolean(p.isCoexistence),
+        callingEnabled: Boolean(p.callingEnabled),
+      }))
+    );
+}
+
+export function notifyWhatsAppAccountsChanged(accounts?: any[]): void {
+  if (typeof window === 'undefined') return;
+  if (Array.isArray(accounts)) {
+    const phones = extractConnectedPhones(accounts);
+    const current = getStoredActivePhoneId();
+    if (current !== 'ALL' && !phones.some((p) => p.phoneNumberId === current)) {
+      setStoredActivePhoneId('ALL');
+    }
+  }
+  window.dispatchEvent(
+    new CustomEvent(WHATSAPP_ACCOUNTS_CHANGED_EVENT, {
+      detail: { accounts: Array.isArray(accounts) ? accounts : undefined },
+    })
+  );
 }
 
 export function getStoredActivePhoneId(): string {

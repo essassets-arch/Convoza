@@ -5,7 +5,9 @@ import Link from 'next/link';
 import { apiFetch, getWebsiteUrl } from '../lib/api';
 import {
   ACTIVE_PHONE_EVENT,
+  WHATSAPP_ACCOUNTS_CHANGED_EVENT,
   ActivePhoneOption,
+  extractConnectedPhones,
   formatQualityLabel,
   formatTierLabel,
   getStoredActivePhoneId,
@@ -113,11 +115,33 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
       const next = (e as CustomEvent)?.detail?.phoneNumberId;
       if (next) setActivePhoneId(next);
     };
+    const applyPhonesFromAccounts = (list: any[]) => {
+      const phones = extractConnectedPhones(list);
+      setConnectedPhones(phones);
+      const stored = getStoredActivePhoneId();
+      if (stored !== 'ALL' && phones.some((p) => p.phoneNumberId === stored)) {
+        setActivePhoneId(stored);
+      } else {
+        setActivePhoneId('ALL');
+      }
+    };
+    const handleAccountsChanged = (e: Event) => {
+      const detailAccounts = (e as CustomEvent)?.detail?.accounts;
+      if (Array.isArray(detailAccounts)) {
+        applyPhonesFromAccounts(detailAccounts);
+        return;
+      }
+      apiFetch<any[]>('/whatsapp/accounts')
+        .then((list) => applyPhonesFromAccounts(Array.isArray(list) ? list : []))
+        .catch(() => {});
+    };
     document.addEventListener('mousedown', handleOutside);
     window.addEventListener(ACTIVE_PHONE_EVENT, handlePhoneChanged);
+    window.addEventListener(WHATSAPP_ACCOUNTS_CHANGED_EVENT, handleAccountsChanged);
     return () => {
       document.removeEventListener('mousedown', handleOutside);
       window.removeEventListener(ACTIVE_PHONE_EVENT, handlePhoneChanged);
+      window.removeEventListener(WHATSAPP_ACCOUNTS_CHANGED_EVENT, handleAccountsChanged);
     };
   }, []);
 
@@ -159,19 +183,7 @@ export const TopNav: React.FC<TopNavProps> = ({ onToggleSidebar }) => {
 
         if (accsRes.status === 'fulfilled') {
           const list = Array.isArray(accsRes.value) ? accsRes.value : [];
-          const phones: ActivePhoneOption[] = list.flatMap((a: any) =>
-            (a?.phoneNumbers || []).map((p: any) => ({
-              id: p.id,
-              phoneNumberId: p.phoneNumberId,
-              displayPhoneNumber: p.displayPhoneNumber,
-              verifiedName: p.verifiedName || a.name || 'WhatsApp Business',
-              qualityRating: p.qualityRating,
-              messagingLimitTier: p.messagingLimitTier,
-              codeVerificationStatus: p.codeVerificationStatus,
-              isCoexistence: Boolean(p.isCoexistence),
-              callingEnabled: Boolean(p.callingEnabled),
-            }))
-          );
+          const phones = extractConnectedPhones(list);
           setConnectedPhones(phones);
           const stored = getStoredActivePhoneId();
           if (stored !== 'ALL' && phones.some((p) => p.phoneNumberId === stored)) {

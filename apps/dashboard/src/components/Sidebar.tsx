@@ -7,6 +7,8 @@ import { WhatsAppIcon } from '@convoza/ui';
 import { apiFetch } from '../lib/api';
 import {
   ACTIVE_PHONE_EVENT,
+  WHATSAPP_ACCOUNTS_CHANGED_EVENT,
+  extractConnectedPhones,
   formatQualityLabel,
   formatTierLabel,
   getStoredActivePhoneId,
@@ -77,11 +79,30 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
         }
       };
 
+      const applyAccountsList = (list: any[]) => {
+        loadedPhones = extractConnectedPhones(list);
+        setConnectedCount(loadedPhones.length);
+        applySelectedPhone(getStoredActivePhoneId());
+      };
+
       const onPhoneSwitch = (e: Event) => {
         const next = (e as CustomEvent)?.detail?.phoneNumberId || 'ALL';
-        if (loadedPhones.length > 0) applySelectedPhone(next);
+        applySelectedPhone(next);
       };
+
+      const onAccountsChanged = (e: Event) => {
+        const detailAccounts = (e as CustomEvent)?.detail?.accounts;
+        if (Array.isArray(detailAccounts)) {
+          applyAccountsList(detailAccounts);
+          return;
+        }
+        apiFetch<any[]>('/whatsapp/accounts')
+          .then((list) => applyAccountsList(Array.isArray(list) ? list : []))
+          .catch(() => {});
+      };
+
       window.addEventListener(ACTIVE_PHONE_EVENT, onPhoneSwitch);
+      window.addEventListener(WHATSAPP_ACCOUNTS_CHANGED_EVENT, onAccountsChanged);
 
       Promise.allSettled([
         apiFetch<any[]>('/whatsapp/accounts'),
@@ -90,9 +111,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
       ]).then(([accOutcome, dashOutcome, usageOutcome]) => {
         if (accOutcome.status === 'fulfilled') {
           const list = Array.isArray(accOutcome.value) ? accOutcome.value : [];
-          loadedPhones = list.flatMap((a: any) => a?.phoneNumbers || []);
-          setConnectedCount(loadedPhones.length);
-          applySelectedPhone(getStoredActivePhoneId());
+          applyAccountsList(list);
         }
 
         if (dashOutcome.status === 'fulfilled' && dashOutcome.value) {
@@ -111,6 +130,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => 
 
       return () => {
         window.removeEventListener(ACTIVE_PHONE_EVENT, onPhoneSwitch);
+        window.removeEventListener(WHATSAPP_ACCOUNTS_CHANGED_EVENT, onAccountsChanged);
       };
     } catch {}
   }, []);
